@@ -13,6 +13,7 @@ Breakdown adopted on December 6, 2026, based on specification version 0.5 (incor
 | 5 | MCP server | Two MCP tools over stdio | Complete (two review rounds, closure confirmed) |
 | 6 | Graphical interface | Tauri v2 application | Complete (two review rounds, closure confirmed) |
 | 7 | Hardening and release | Tagged v0.1.0, signed and notarized packaging | Not started |
+| 8 | Interface finishing | Dark professional theme, restyled application | Planned (decided with the owner at the end of phase 7) |
 
 Phase 4 review trail: the first external review found three blockers and eight important findings, all settled on commit 403badb; the re-check verified the fixes adversarially, kept two of them open (per-read-syscall bounding, the Heartbleed conformant echo) and both were settled on commit c2914c5 together with the end-to-end budget enforcement; the final closure check reproduced every measurement itself and confirmed: phase 4 closes. Its two remaining nits (a path hint firing on address literals, the missing dribble regression test) and a title symmetry were settled on the closure commit.
 
@@ -63,6 +64,12 @@ Exit criteria: the application scans a folder chosen by drag and drop and displa
 Content: optimization on the load corpus, speed non-regression guard on a pinned CI runner, archive signing (SHA-256, minisign), locked builds and vendored dependencies, Apple notarization (Developer ID, `notarytool`), CI matrix ubuntu, macos, windows (version, fixture scan, GUI test), crates.io publication (`scancipher-core` first, then the `scancipher-rs` binary, MCP server included), complete README, tag `v0.1.0`.
 
 Exit criteria: the specification's performance target is met on the load corpus, the number is published, and the non-regression guard protects it; every published archive passes its signature verification and the macOS bundle passes notarization on a fresh machine; `cargo install scancipher-rs` installs the CLI from crates.io; `cargo-audit` reports no known vulnerability at tag time.
+
+## Phase 8: interface finishing (decided at the end of phase 7)
+
+Content: a dedicated visual polish pass of the desktop application, asked for by the owner after phase 6 delivered a functional but visually minimal interface. Direction decided with the owner: a dark, professional theme (the classic aesthetic of security tooling), the quantum block as the visual anchor of the report view. Scope: styling only in `crates/gui/ui` (Tailwind classes, no framework, no logic change), hover/active/disabled states, empty and loading states, keyboard focus, refined spacing and hierarchy; the frontend bundle rebuilt and recommitted, the Xvfb behavioral harness re-run (drop, filters, export) as the regression net, fresh screenshots for the README.
+
+Exit criteria: the four views restyled under the dark theme; the phase 6 behavioral verification (drag and drop, filters, actions, export through the save dialog) re-run green on the restyled bundle; the README screenshots replaced; the existing guards (bundle coherence, architecture boundary, export identity) untouched and green.
 
 ## Known risks and fallbacks
 
