@@ -146,11 +146,13 @@ jobs:
           "$bin" --version
           expect_labeled="32 findings (5 critical, 11 high, 7 medium, 1 low, 8 info, 0 suppressed) - quantum exposure: at-risk"
           expect_healthy="53 findings (1 critical, 17 high, 30 medium, 0 low, 5 info, 0 suppressed) - quantum exposure: legacy-only"
-          out=$("$bin" --quiet --fail-severity critical corpus/labeled)
-          [ "$?" -eq 1 ] || { echo "labeled corpus: expected exit 1"; exit 1; }
+          code=0
+          out=$("$bin" --quiet --fail-severity critical corpus/labeled) || code=$?
+          [ "$code" -eq 1 ] || { echo "labeled corpus: expected exit 1, got $code"; exit 1; }
           [ "$out" = "$expect_labeled" ] || { echo "labeled corpus: unexpected summary: $out"; exit 1; }
-          out=$("$bin" --quiet --fail-severity critical corpus/healthy)
-          [ "$?" -eq 1 ] || { echo "healthy corpus: expected exit 1"; exit 1; }
+          code=0
+          out=$("$bin" --quiet --fail-severity critical corpus/healthy) || code=$?
+          [ "$code" -eq 1 ] || { echo "healthy corpus: expected exit 1, got $code"; exit 1; }
           [ "$out" = "$expect_healthy" ] || { echo "healthy corpus: unexpected summary: $out"; exit 1; }
           echo "cross-platform smoke passed"
       - name: GUI tests (headless; architecture, bundle, export identity)

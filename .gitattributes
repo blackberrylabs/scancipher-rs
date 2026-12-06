@@ -1,0 +1,6 @@
+# Byte-identical corpora on every platform: the CI matrix legs
+# compare scan summaries across OSes, and a CRLF checkout on
+# Windows would change the scanned bytes. Text files stay LF
+# everywhere; git's binary detection leaves images and archives
+# alone.
+* text=auto eol=lf
