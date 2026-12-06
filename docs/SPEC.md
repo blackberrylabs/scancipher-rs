@@ -1,6 +1,6 @@
 # scancipher-rs specification
 
-Version 0.5, December 6, 2026. Incorporates the two independent counter-reviews of the same day, the four owner arbitrations (GUI without Tauri in phase 1, `mcp` subcommand, MPL-2.0 accepted, MSRV 1.94), the rename to scancipher-rs, and the switch to an all-English codebase and documentation.
+Version 0.6, December 6, 2026. Incorporates the two independent counter-reviews of the earlier draft, the four owner arbitrations (GUI without Tauri in phase 1, `mcp` subcommand, MPL-2.0 accepted, MSRV 1.94), the rename to scancipher-rs, the switch to an all-English codebase and documentation, and the phase 4 arbitrations: not-yet-valid certificates reported, key sizes checked across the chain, an explicit finding when the certificate analysis is skipped, failure semantics of a hostile endpoint (every read syscall bounded, the endpoint budget enforced end to end), the Heartbleed probe reading the echoed payload length instead of the record size, the probe version cross-check, and broader RFC 5280 linting plus revocation checking deferred after phase 4.
 
 ## 1. Purpose
 
