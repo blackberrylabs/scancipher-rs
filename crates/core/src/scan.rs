@@ -766,7 +766,27 @@ fn alternative_of(spec: &AlternativeSpec) -> crate::models::Alternative {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode, is_comment, scan_single_file, scan_single_file_at, stable_id};
+    use std::path::Path;
+
+    use super::{
+        decode, display_relative, is_comment, scan_single_file, scan_single_file_at, stable_id,
+    };
+
+    /// Walk-relative paths are normalized to forward slashes on
+    /// every platform (the phase 7 Windows CI leg caught native
+    /// backslashes reaching the reports, the SARIF URIs, the ids
+    /// and breaking the .scancipher.toml exclusions): on Windows
+    /// the walker hands out `a\b\c.py`, on Linux the backslash is
+    /// an ordinary byte, and either way the surfaces must see
+    /// `a/b/c.py`. The contract is pinned here, not only through
+    /// the golden comparison of the Windows CI leg.
+    #[test]
+    fn relative_paths_use_forward_slashes_on_every_platform() {
+        assert_eq!(display_relative(Path::new(r"a\b\c.py")), "a/b/c.py");
+        assert_eq!(display_relative(Path::new("a/b/c.py")), "a/b/c.py");
+        assert_eq!(display_relative(Path::new("weak.py")), "weak.py");
+        assert_eq!(display_relative(Path::new("a\\b")), "a/b");
+    }
 
     /// A unique scratch directory per test run.
     fn scratch(name: &str) -> std::path::PathBuf {

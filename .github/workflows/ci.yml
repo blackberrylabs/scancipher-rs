@@ -86,6 +86,9 @@ jobs:
     # prints the measured number every run; the published figure in
     # the README cites the runner and its vCPU count.
     runs-on: ubuntu-24.04
+    # A hung scan must fail the job in minutes, not burn the default
+    # six hours - a guard that cannot time out is not a guard.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.94.0
@@ -98,12 +101,23 @@ jobs:
         # matching engine, not the disk.
         run: python3 scripts/make_perf_corpus.py "$RUNNER_TEMP/load-corpus" 100000 10240 100
       - name: Scan the load corpus and enforce the specification target
+        # The scan writes its JSON report so the guard can assert the
+        # work was done: a regression that skips files (a lower size
+        # cap, a wider skip filter) would otherwise read as a speed
+        # improvement and pass green. The report's files_scanned must
+        # equal the corpus size before the 60 s floor means anything.
         # 60 s is twice the specification target; the target is
         # written for an 8-core laptop and this runner has 4 vCPU.
         run: |
           start=$(date +%s.%N)
-          ./target/release/scancipher-rs --quiet --fail-severity critical "$RUNNER_TEMP/load-corpus" > /dev/null
+          ./target/release/scancipher-rs --format json --output "$RUNNER_TEMP/load.json" --fail-severity critical "$RUNNER_TEMP/load-corpus"
           end=$(date +%s.%N)
+          files=$(jq -r '.files_scanned' "$RUNNER_TEMP/load.json")
+          echo "the scan reports $files files scanned"
+          if [ "$files" != "100000" ]; then
+            echo "guard failed: the scan reports $files files, not 100000 - the corpus was not fully scanned"
+            exit 1
+          fi
           seconds=$(awk -v s="$start" -v e="$end" 'BEGIN { printf "%.2f", e - s }')
           rate=$(awk -v s="$seconds" 'BEGIN { printf "%.0f", 100000 / s }')
           echo "100,000 files (1 GB) scanned in ${seconds} s on $(nproc) vCPU (~${rate} files/s)"

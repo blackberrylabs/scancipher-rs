@@ -41,18 +41,26 @@ jobs:
       - name: Package the archive
         # One archive per platform, tar.gz on all of them (Windows
         # ships a built-in tar since 1809). The version in the name
-        # comes from the binary itself, so a tag and the built
-        # version can never drift apart.
+        # comes from the binary itself, and the tag must match it:
+        # a drifted tag fails the step instead of shipping a
+        # misnamed release (the runbook says the same).
         shell: bash
         run: |
           set -euo pipefail
           bin=target/release/scancipher-rs
           if [ "$RUNNER_OS" = "Windows" ]; then bin="target/release/scancipher-rs.exe"; fi
           version=$("$bin" --version | awk '{print $2}')
+          if [ "${GITHUB_REF#refs/tags/}" != "$GITHUB_REF" ] && [ "${GITHUB_REF#refs/tags/}" != "v$version" ]; then
+            echo "tag ${GITHUB_REF#refs/tags/} does not match the built version $version" >&2
+            exit 1
+          fi
           name="scancipher-rs-${version}-${{ matrix.platform }}.tar.gz"
-          tar czf "$name" -C target/release "$(basename "$bin")" \
+          # Absolute -f: GNU tar resolves the archive path where -f
+          # is parsed, bsdtar after the -C, so a relative name here
+          # would land in different places on different runners.
+          tar czf "$(pwd)/$name" -C target/release "$(basename "$bin")" \
             -C "$GITHUB_WORKSPACE" LICENSE README.md
-          mkdir -p staging && mv "$name" staging/
+          mkdir -p staging && mv "$(pwd)/$name" staging/
       - uses: actions/upload-artifact@v4
         with:
           name: archive-${{ matrix.platform }}

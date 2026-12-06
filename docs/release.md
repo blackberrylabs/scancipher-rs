@@ -73,12 +73,16 @@ before signing: `minisign -C -s ~/.minisign/scancipher-rs.key`.
 gh release edit v0.1.0 --draft=false
 ```
 
-On a fresh machine (the release verification a user performs):
+On a fresh machine (the release verification a user performs). Prerequisites: `minisign` and `sha256sum` or `shasum` (macOS ships `shasum`; `brew install minisign` provides the rest), and the public key - the verifier resolves `keys/scancipher.pub` relative to itself, so clone the repository (or copy the key next to a copy of the script) before verifying:
 
 ```bash
-gh release download v0.1.0
-scripts/verify-release.sh .
+git clone https://github.com/blackberrylabs/scancipher-rs
+cd scancipher-rs
+gh release download v0.1.0 --dir release-download
+scripts/verify-release.sh release-download
 ```
+
+The verification is complete or it fails: the manifest signature, the coverage (every archive listed, nothing unsigned in the directory), the checksums, then every archive signature. The CLI crate pins the same rule in CI against a committed signed fixture and fabricated holes.
 
 The CLI crate pins the same verification path in CI: the
 `release_signing` test verifies a committed, signed fixture against

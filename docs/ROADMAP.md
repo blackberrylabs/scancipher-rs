@@ -12,7 +12,7 @@ Breakdown adopted on December 6, 2026, based on specification version 0.5 (incor
 | 4 | TLS audit | `scan-endpoint` with homegrown enumeration | Complete (three review rounds, closure confirmed) |
 | 5 | MCP server | Two MCP tools over stdio | Complete (two review rounds, closure confirmed) |
 | 6 | Graphical interface | Tauri v2 application | Complete (two review rounds, closure confirmed) |
-| 7 | Hardening and release | Tagged v0.1.0, signed and notarized packaging | Not started |
+| 7 | Hardening and release | Tagged v0.1.0, signed and notarized packaging | In progress (first external review settled; tag and publication deferred to the owner) |
 | 8 | Interface finishing | Dark professional theme, restyled application | Planned (decided with the owner at the end of phase 7) |
 
 Phase 4 review trail: the first external review found three blockers and eight important findings, all settled on commit 403badb; the re-check verified the fixes adversarially, kept two of them open (per-read-syscall bounding, the Heartbleed conformant echo) and both were settled on commit c2914c5 together with the end-to-end budget enforcement; the final closure check reproduced every measurement itself and confirmed: phase 4 closes. Its two remaining nits (a path hint firing on address literals, the missing dribble regression test) and a title symmetry were settled on the closure commit.
@@ -64,6 +64,8 @@ Exit criteria: the application scans a folder chosen by drag and drop and displa
 Content: optimization on the load corpus, speed non-regression guard on a pinned CI runner, archive signing (SHA-256, minisign), locked builds and vendored dependencies, Apple notarization (Developer ID, `notarytool`), CI matrix ubuntu, macos, windows (version, fixture scan, GUI test), crates.io publication (`scancipher-core` first, then the `scancipher-rs` binary, MCP server included), complete README, tag `v0.1.0`.
 
 Exit criteria: the specification's performance target is met on the load corpus, the number is published, and the non-regression guard protects it; every published archive passes its signature verification and the macOS bundle passes notarization on a fresh machine; `cargo install scancipher-rs` installs the CLI from crates.io; `cargo-audit` reports no known vulnerability at tag time.
+
+Adaptations decided with the owner during the phase (December 2026, arbitrations written into specification section 11): no Apple Developer ID account exists, so notarization is deferred - the macOS CLI archive ships un-notarized with the Gatekeeper consequence stated in the README, and no `.app` bundle ships with v0.1.0 (the desktop application builds from source; phase 8 restyles it); the crates.io publication and the `v0.1.0` tag are deferred to the owner's own audit of the software - the names are reserved, the package contents and the publish order (`scancipher-core`, `scancipher-mcp`, `scancipher-rs`) are verified by dry-runs, and `docs/release.md` is the runbook. The signature criterion is met as: the signing and verification path is real, complete (a release directory verifies as a whole or not at all) and pinned by a CI test on a committed signed fixture; the crates.io criterion is met as: prepared and verified by dry-run, execution deferred.
 
 ## Phase 8: interface finishing (decided at the end of phase 7)
 

@@ -12,6 +12,9 @@
 # ~/.minisign/scancipher-rs.key and can be moved with
 # SCANCIPHER_MINISIGN_KEY; the public counterpart is committed as
 # keys/scancipher.pub. Users verify with scripts/verify-release.sh.
+#
+# Prerequisites: minisign, and sha256sum or shasum (macOS ships
+# shasum; brew install minisign provides the other one).
 
 set -euo pipefail
 
@@ -29,6 +32,19 @@ if [ ! -d "$dir" ]; then
     echo "not a directory: $dir" >&2
     exit 2
 fi
+if ! command -v minisign >/dev/null; then
+    echo "minisign is required (brew install minisign, or your package manager)" >&2
+    exit 2
+fi
+# macOS does not ship sha256sum; shasum -a 256 is its equivalent.
+if command -v sha256sum >/dev/null; then
+    sum_files() { sha256sum "$@"; }
+elif command -v shasum >/dev/null; then
+    sum_files() { shasum -a 256 "$@"; }
+else
+    echo "sha256sum or shasum is required" >&2
+    exit 2
+fi
 
 cd "$dir"
 shopt -s nullglob
@@ -38,7 +54,7 @@ if [ ${#archives[@]} -eq 0 ]; then
     exit 2
 fi
 
-sha256sum "${archives[@]}" | sort -k2 > SHA256SUMS
+sum_files "${archives[@]}" | sort -k2 > SHA256SUMS
 for archive in "${archives[@]}"; do
     minisign -S -m "$archive" -s "$key" -x "$archive.minisig" \
         -t "scancipher-rs archive $archive"

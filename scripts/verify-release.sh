@@ -3,12 +3,23 @@
 #
 # Usage: scripts/verify-release.sh <release-directory>
 #
-# Checks, against the committed public key (keys/scancipher.pub):
-#   - SHA256SUMS matches every archive (sha256sum -c)
-#   - every .minisig signature verifies (minisign -Vm)
-# Any mismatch fails the script. This is the exact verification a
-# user runs on a downloaded release; the release-signing test of the
-# CLI crate exercises the same path in CI against a signed fixture.
+# Against the committed public key (keys/scancipher.pub), in this
+# order:
+#   1. SHA256SUMS.minisig must exist and verify: the signed manifest
+#      names exactly what a complete release is.
+#   2. Every archive on disk (scancipher-rs-*.tar.gz) is listed in
+#      SHA256SUMS, and every line of SHA256SUMS names a file that is
+#      present - a release with a removed archive and a doctored
+#      manifest fails here, not silently.
+#   3. The checksums match (sha256sum -c).
+#   4. Every archive carries a .minisig that verifies.
+#
+# A release is complete or the verification fails: an unsigned file
+# added to the directory, a missing SHA256SUMS.minisig, an archive
+# dropped with its manifest line - all of these are refusals.
+#
+# Prerequisites: minisign, and sha256sum or shasum (macOS ships
+# shasum; brew install minisign provides the other one).
 
 set -euo pipefail
 
@@ -26,26 +37,81 @@ if [ ! -d "$dir" ]; then
     echo "not a directory: $dir" >&2
     exit 2
 fi
+if ! command -v minisign >/dev/null; then
+    echo "minisign is required (brew install minisign, or your package manager)" >&2
+    exit 2
+fi
+# macOS does not ship sha256sum; shasum -a 256 is its equivalent.
+if command -v sha256sum >/dev/null; then
+    check() { sha256sum -c "$1"; }
+elif command -v shasum >/dev/null; then
+    check() { shasum -a 256 -c "$1"; }
+else
+    echo "sha256sum or shasum is required" >&2
+    exit 2
+fi
 
 cd "$dir"
+shopt -s nullglob
+archives=(scancipher-rs-*.tar.gz)
+if [ ${#archives[@]} -eq 0 ]; then
+    echo "no scancipher-rs-*.tar.gz archive in $dir" >&2
+    exit 2
+fi
+
+# 1. The signed manifest first: without it, what follows would
+#    verify only what an attacker chose to leave in place.
+if [ ! -f SHA256SUMS.minisig ]; then
+    echo "SHA256SUMS.minisig not found in $dir: the manifest itself must be signed" >&2
+    exit 2
+fi
 if [ ! -f SHA256SUMS ]; then
     echo "SHA256SUMS not found in $dir" >&2
     exit 2
 fi
-shopt -s nullglob
-signatures=(*.minisig)
-if [ ${#signatures[@]} -eq 0 ]; then
-    echo "no .minisig signature in $dir" >&2
-    exit 2
-fi
+minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p "$pub"
 
-sha256sum -c SHA256SUMS
-for sig in "${signatures[@]}"; do
-    file=${sig%.minisig}
-    if [ ! -f "$file" ]; then
-        echo "signature $sig has no matching file" >&2
-        exit 2
+# 2. Completeness: every archive on disk is listed, every listed
+#    file is present, and the directory holds nothing else.
+for archive in "${archives[@]}"; do
+    if ! grep -q "[[:space:]]$archive\$" SHA256SUMS; then
+        echo "$archive is not covered by SHA256SUMS" >&2
+        exit 1
     fi
-    minisign -Vm "$file" -x "$sig" -p "$pub"
 done
-echo "release verified: checksums and ${#signatures[@]} signature(s) against $pub"
+while read -r _sum file; do
+    if [ ! -f "$file" ]; then
+        echo "SHA256SUMS lists $file, which is not in the directory" >&2
+        exit 1
+    fi
+done < SHA256SUMS
+for file in *; do
+    case "$file" in
+        SHA256SUMS | SHA256SUMS.minisig) ;;
+        *.tar.gz | *.tar.gz.minisig) ;;
+        *)
+            echo "unexpected file in the release directory: $file" >&2
+            exit 1
+            ;;
+    esac
+done
+for sig in *.tar.gz.minisig; do
+    if [ ! -f "${sig%.minisig}" ]; then
+        echo "orphaned signature: $sig has no archive" >&2
+        exit 1
+    fi
+done
+
+# 3. The checksums.
+check SHA256SUMS
+
+# 4. Every archive signed.
+for archive in "${archives[@]}"; do
+    if [ ! -f "$archive.minisig" ]; then
+        echo "$archive has no signature" >&2
+        exit 1
+    fi
+    minisign -Vm "$archive" -x "$archive.minisig" -p "$pub"
+done
+
+echo "release verified: ${#archives[@]} archive(s), signed manifest, checksums and per-archive signatures against $pub"

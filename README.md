@@ -122,17 +122,21 @@ Phase 2 measure, code-filled corpus (100,000 Python files of real code, 1.0 GB, 
 
 The corpus is padded with repeated code lines, not comments: the matching engine reads every byte, so these numbers measure scanning, not I/O.
 
-Phase 7 measure on the pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted): **100,000 files (1 GB) scanned in 6.4 s, ~15,700 files/s** - the specification target (30 s on an 8-core laptop, section 11 of the spec) holds on a runner with half the target's cores. The `speed non-regression guard` CI job re-runs this exact measure on every push and fails if the scan exceeds 60 s, twice the target. The GitHub fleet is not pinned to one CPU model, which is why the floor keeps that margin; the measured rate is printed by the job on every run.
+Phase 7 measure on the pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted), across five runs of the guard job: **100,000 files (1 GB) scanned in 5.1 to 6.4 s, ~15,700 to 19,600 files/s** - the specification target (30 s on an 8-core laptop, section 11 of the spec) holds on a runner with half the target's cores. The `speed non-regression guard` CI job re-runs this exact measure on every push, asserts the report says 100,000 files scanned (a regression that skips files reads as speed, not as failure) and fails if the scan exceeds 60 s, twice the target. The GitHub fleet is not pinned to one CPU model, which is why the floor keeps that margin; the measured rate is printed by the job on every run.
 
 ## Installation
 
-From a release (when a `v*` tag is published): download the archives of the draft-turned-final GitHub release, then verify them against the committed public key before use:
+From a release (when a `v*` tag is published): download the archives from the GitHub release, then verify them against the committed public key before use:
 
 ```bash
-scripts/verify-release.sh <download-dir>   # SHA256SUMS + minisign signatures
+scripts/verify-release.sh <download-dir>   # signed manifest, checksums, minisign signatures
 ```
 
-The public key is `keys/scancipher.pub`; the signatures are produced by the owner with the private key, which never enters the repository or the CI (`docs/release.md` is the runbook). `cargo install scancipher-rs` from crates.io is the planned third channel and lands with the `0.1.0` publication - the crates.io entries currently published are early `0.1.0-alpha.1` placeholder shells, not this code.
+Prerequisites: `minisign` and `sha256sum` or `shasum` (macOS ships `shasum`; `brew install minisign` provides the rest). The public key is `keys/scancipher.pub` in this repository; the signatures are produced by the owner with the private key, which never enters the repository or the CI (`docs/release.md` is the runbook). A release directory verifies completely - every archive listed in the signed manifest, checksummed and signed, nothing else - or the verification fails.
+
+Two facts to know before downloading: the archives contain the CLI only (the desktop application builds from source, see above), and the macOS archive is un-notarized (no Apple Developer ID at this stage): Gatekeeper prompts on first run - remove the quarantine attribute with `xattr -d com.apple.quarantine <binary>` or allow it in System Settings.
+
+`cargo install scancipher-rs` from crates.io is the planned third channel and lands with the `0.1.0` publication - the crates.io entries currently published are early `0.1.0-alpha.1` placeholder shells, not this code.
 
 Until then, from source:
 
