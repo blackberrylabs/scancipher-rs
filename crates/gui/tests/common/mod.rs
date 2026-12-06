@@ -105,18 +105,18 @@ pub fn network_calls(source: &str) -> Vec<&'static str> {
 /// attribute, however it is quoted (double, single or bare).
 pub fn html_references(html: &str) -> Vec<String> {
     let mut references = Vec::new();
-    let chars: Vec<char> = html.chars().collect();
+    // Byte indices throughout: the page is UTF-8, and a non-ASCII
+    // character between two references (an ellipsis in a button
+    // label, for instance) makes a char count and a byte offset
+    // drift apart. Every offset below comes from `str::find` and
+    // every advance is a byte length, so they cannot desynchronize.
     let mut i = 0;
-    while i < chars.len() {
-        let rest: String = chars[i..].iter().collect();
-        let Some(offset) = rest
-            .find("src=")
-            .into_iter()
-            .chain(rest.find("href="))
-            .min()
-        else {
-            break;
-        };
+    while let Some(offset) = [html[i..].find("src="), html[i..].find("href=")]
+        .into_iter()
+        .flatten()
+        .min()
+    {
+        let rest = &html[i..];
         let attr = offset
             + if rest[offset..].starts_with("src=") {
                 4
@@ -124,24 +124,25 @@ pub fn html_references(html: &str) -> Vec<String> {
                 5
             };
         i += attr;
-        let value: String = chars[i..].iter().collect();
-        let mut chars_at = value.chars();
-        let (open, value_start) = match chars_at.next() {
-            Some(q @ ('"' | '\'')) => (Some(q), 1),
-            _ => (None, 0),
-        };
-        let value_rest: String = value[value_start..].to_string();
-        let value_str: String = match open {
-            Some(q) => value_rest.split(q).next().unwrap_or_default().to_string(),
+        let value = &html[i..];
+        let (value_str, quote_len): (String, usize) = match value.chars().next() {
+            Some(q @ ('"' | '\'')) => {
+                let inner = &value[1..];
+                let end = inner.find(q).unwrap_or(inner.len());
+                (inner[..end].to_string(), 1)
+            }
             // A bare attribute value runs until whitespace or a
             // tag-closing angle bracket.
-            None => value_rest
-                .split(|c: char| c.is_whitespace() || c == '>')
-                .next()
-                .unwrap_or_default()
-                .to_string(),
+            _ => (
+                value
+                    .split(|c: char| c.is_whitespace() || c == '>')
+                    .next()
+                    .unwrap_or_default()
+                    .to_string(),
+                0,
+            ),
         };
-        i += value_str.chars().count() + open.map_or(0, |_| 1);
+        i += value_str.len() + quote_len;
         if !value_str.is_empty() {
             references.push(value_str);
         }
