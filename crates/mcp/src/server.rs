@@ -1,0 +1,240 @@
+//! The rmcp server: two tools over stdio (specification 9).
+//!
+//! The protocol itself - version negotiation, capabilities,
+//! `tools/list` pagination, cancellation, structured content - is
+//! the `rmcp` crate's, the official Rust SDK: strict clients reject
+//! an approximate server, and none of it is reimplemented here.
+//! What lives here is the two tools, the path policy and the
+//! redaction of every response.
+//!
+//! Tool handlers run the engine through `spawn_blocking`: a scan of
+//! a large directory takes seconds, and the async executor must not
+//! stall behind it.
+
+use std::path::Path;
+
+use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{
+    CallToolResult, ErrorData as McpError, Implementation, ServerCapabilities, ServerConfig,
+};
+use rmcp::{ServerHandler, tool, tool_handler, tool_router};
+use scancipher_core::models::ScanReport;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::policy::{PathPolicy, PolicyError, ScanTarget};
+use crate::response::{McpCbomExport, McpScanReport, ScanFormat};
+
+/// Name the CBOM export writes under the scanned root.
+const CBOM_FILE_NAME: &str = "scancipher-cbom.json";
+
+/// Input of `crypto_scan`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CryptoScanParams {
+    /// Target to scan: a file path, a directory path, or a host name
+    /// with an optional `:port` for the TLS audit. Absolute paths
+    /// are recommended; anything outside the project the server
+    /// started in is refused unless its root is listed in the
+    /// SCANCIPHER_MCP_ALLOW environment variable.
+    pub target: String,
+    /// `summary` (default): counters, quantum block and the first
+    /// 20 findings. `full`: up to 100 findings with a truncated
+    /// flag. Evidence is redacted in both.
+    #[serde(default)]
+    pub format: ScanFormat,
+}
+
+/// Input of `crypto_export_cbom`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CryptoExportCbomParams {
+    /// Directory (or single file) whose cryptographic bill of
+    /// materials to export. The CBOM is written to
+    /// `scancipher-cbom.json` under the scanned root; the file path
+    /// is returned, never the CBOM inline.
+    pub target: String,
+}
+
+/// The scancipher-rs MCP server.
+#[derive(Debug, Clone)]
+pub struct ScancipherServer {
+    policy: PathPolicy,
+    tool_router: ToolRouter<Self>,
+}
+
+#[tool_router]
+impl ScancipherServer {
+    pub fn new(policy: PathPolicy) -> Self {
+        Self {
+            policy,
+            tool_router: Self::tool_router(),
+        }
+    }
+
+    /// Scan a target and return the capped, redacted report. The
+    /// code scan is local and network-free; a host target runs the
+    /// TLS audit, which is the tool's only network egress.
+    #[tool(
+        name = "crypto_scan",
+        description = "Scan a file, a directory or a TLS host for weak, deprecated or hardcoded cryptography and for post-quantum exposure. The scan of code is entirely local and network-free: nothing is uploaded, no telemetry. Returns per-severity counters, a quantum exposure block with migration priorities, and findings capped at 20 (format \"summary\", default) or 100 (format \"full\") with an explicit truncated flag. Every classical asymmetric finding carries its NIST replacement target. Evidence is redacted: no code excerpt is returned, and a secret finding carries only its type and length, never its value. Paths outside the project this server started in are refused."
+    )]
+    pub async fn crypto_scan(
+        &self,
+        params: Parameters<CryptoScanParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let params = params.0;
+        let target = self.policy.resolve(&params.target).map_err(policy_error)?;
+        let report = run_scan(target).await?;
+        let response = McpScanReport::from_report(&report, params.format);
+        to_tool_result(&response)
+    }
+
+    /// Export the CycloneDX 1.6 CBOM of a target to a file and
+    /// return the path with a summary. The CBOM itself never comes
+    /// back inline: it saturates the assistant's context.
+    #[tool(
+        name = "crypto_export_cbom",
+        description = "Export the CycloneDX 1.6 cryptographic bill of materials (CBOM) of a directory or a single file, written to scancipher-cbom.json under the scanned root, and return the absolute file path with a summary of its cryptographic assets and findings. The CBOM document itself is never returned inline: it saturates the context, open the returned path instead. The scan is entirely local and network-free. Paths outside the project this server started in are refused."
+    )]
+    pub async fn crypto_export_cbom(
+        &self,
+        params: Parameters<CryptoExportCbomParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let target = self
+            .policy
+            .resolve(&params.0.target)
+            .map_err(policy_error)?;
+        let (report, cbom_path, cbom) = run_export(target).await?;
+        let response = McpCbomExport::from_report(&report, &cbom_path, &cbom);
+        to_tool_result(&response)
+    }
+}
+
+#[tool_handler(router = self.tool_router)]
+impl ServerHandler for ScancipherServer {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new(
+                "scancipher-rs",
+                env!("CARGO_PKG_VERSION"),
+            ))
+            .with_instructions(
+                "Cryptographic inventory and post-quantum compliance scanner. \
+                 crypto_scan audits code (locally, no network) or a TLS host; \
+                 crypto_export_cbom writes a CycloneDX 1.6 CBOM under the \
+                 scanned root. Secret values never leave the machine, and \
+                 code excerpts are not returned: open the file at the \
+                 finding location for context.",
+            )
+    }
+}
+
+/// Run the scan for a resolved target, off the executor thread.
+async fn run_scan(target: ScanTarget) -> Result<ScanReport, McpError> {
+    match target {
+        ScanTarget::Path { canonical, is_file } => {
+            let report = tokio::task::spawn_blocking(move || {
+                if is_file {
+                    scancipher_core::scan::scan_single_file(&canonical)
+                } else {
+                    scancipher_core::scan::scan_repo(&canonical, &Default::default())
+                }
+            })
+            .await
+            .map_err(join_error)?
+            .map_err(|error| internal_error(error.to_string()))?;
+            Ok(report)
+        }
+        ScanTarget::Host { host, port } => {
+            #[cfg(feature = "network")]
+            {
+                let report = tokio::task::spawn_blocking(move || {
+                    scancipher_core::tls::audit::scan_endpoint(&host, port)
+                })
+                .await
+                .map_err(join_error)?
+                .map_err(|error| internal_error(error.to_string()))?;
+                Ok(report)
+            }
+            // Without the network feature there is no TLS audit: a
+            // host target is refused with an explicit message, not a
+            // silent failure.
+            #[cfg(not(feature = "network"))]
+            {
+                let _ = (host, port);
+                Err(invalid_params(
+                    "host targets require the TLS audit, which this build does not include (built without the network feature)".to_string(),
+                ))
+            }
+        }
+    }
+}
+
+/// Scan, export to CBOM, write the file under the scanned root.
+/// The CBOM is written under the root of the scan target: a
+/// directory gets `<dir>/scancipher-cbom.json`, a single file gets
+/// it next to itself.
+async fn run_export(
+    target: ScanTarget,
+) -> Result<(ScanReport, std::path::PathBuf, serde_json::Value), McpError> {
+    let ScanTarget::Path { canonical, is_file } = target else {
+        return Err(invalid_params(
+            "crypto_export_cbom takes a file or directory path, not a host".to_string(),
+        ));
+    };
+    let (report, cbom_path, cbom) = tokio::task::spawn_blocking(
+        move || -> Result<(ScanReport, std::path::PathBuf, serde_json::Value), String> {
+            let report = if is_file {
+                scancipher_core::scan::scan_single_file(&canonical)
+            } else {
+                scancipher_core::scan::scan_repo(&canonical, &Default::default())
+            }
+            .map_err(|error| error.to_string())?;
+            let cbom = scancipher_core::export::to_cbom(&report);
+            let dir = if is_file {
+                canonical
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| canonical.clone())
+            } else {
+                canonical.clone()
+            };
+            let cbom_path = dir.join(CBOM_FILE_NAME);
+            let bytes = serde_json::to_vec_pretty(&cbom)
+                .map_err(|error| format!("CBOM serialization failed: {error}"))?;
+            std::fs::write(&cbom_path, bytes)
+                .map_err(|error| format!("failed to write {}: {error}", cbom_path.display()))?;
+            Ok((report, cbom_path, cbom))
+        },
+    )
+    .await
+    .map_err(join_error)?
+    .map_err(internal_error)?;
+    Ok((report, cbom_path, cbom))
+}
+
+/// Serialize a response as structured content, with the same JSON
+/// as text for simple clients.
+fn to_tool_result<T: Serialize>(response: &T) -> Result<CallToolResult, McpError> {
+    let value = serde_json::to_value(response)
+        .map_err(|error| internal_error(format!("response serialization failed: {error}")))?;
+    Ok(CallToolResult::structured(value))
+}
+
+/// A policy refusal is the client's fault: invalid params, with the
+/// remedy in the message.
+fn policy_error(error: PolicyError) -> McpError {
+    invalid_params(error.to_string())
+}
+
+fn invalid_params(message: String) -> McpError {
+    McpError::invalid_params(message, None)
+}
+
+fn internal_error(message: String) -> McpError {
+    McpError::internal_error(message, None)
+}
+
+fn join_error(error: tokio::task::JoinError) -> McpError {
+    internal_error(format!("the scan task failed: {error}"))
+}

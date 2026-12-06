@@ -5,7 +5,7 @@ Usage: scancipher-rs [OPTIONS] [TARGET] [COMMAND]
 Commands:
   scan-repo      Scan a code base and produce the report
   scan-endpoint  Audit the TLS configuration of a host
-  mcp            MCP server over stdio for coding assistants (phase 5)
+  mcp            MCP server over stdio for coding assistants
   help           Print this message or the help of the given subcommand(s)
 
 Arguments:

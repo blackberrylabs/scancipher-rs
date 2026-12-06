@@ -27,7 +27,7 @@ Redistribution of the Django extracts carries the following notice, as required 
 
 ## Current dependencies
 
-Phase 1: `clap`, `serde`, `serde_json`, `thiserror` (MIT or Apache-2.0). The full license record of the dependency tree will be generated in phase 7 and archived with every release.
+Phase 1: `clap`, `serde`, `serde_json`, `thiserror` (MIT or Apache-2.0). Phase 5 adds `rmcp` (MIT or Apache-2.0, the official Rust SDK of the Model Context Protocol, undergoing a licensing transition from MIT to Apache-2.0, both accepted by our policy), with `tokio` and `schemars` (MIT or Apache-2.0). The full license record of the dependency tree will be generated in phase 7 and archived with every release.
 
 ## Method credits
 

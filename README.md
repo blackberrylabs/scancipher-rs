@@ -25,6 +25,15 @@ The TLS audit probes protocols and cipher suites the testssl way, reads the cert
 
 Exit codes: 0 clean, 1 the `--fail-severity` threshold is reached (default `high`), 2 usage error, 3 runtime error. Every classical asymmetric detection carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and the report scores quantum exposure (`none`, `legacy-only`, `long-lived`, `at-risk`).
 
+## MCP server for coding assistants
+
+`scancipher-rs mcp` starts an MCP server over stdio (official Rust SDK, `rmcp`), so a coding assistant can audit cryptography while it writes code. Two tools: `crypto_scan` (counters, quantum block, capped findings, format `summary` or `full`) and `crypto_export_cbom` (writes a CycloneDX 1.6 CBOM under the scanned root and returns its path, never inline). Paths are canonicalized and refused outside the project (extendable through `SCANCIPHER_MCP_ALLOW`); evidence is redacted: no code excerpt travels over MCP and secret values never leave the machine. Configuration examples for Claude Code, Cursor and local Qwen: [docs/mcp.md](docs/mcp.md).
+
+```bash
+scancipher-rs mcp                          # the server an assistant spawns
+claude mcp add scancipher -- scancipher-rs mcp
+```
+
 The five crate names (`scancipher`, `scancipher-rs`, `scancipher-core`, `scancipher-mcp`, `scancipher-gui`) are published on crates.io and owned by the `blackberrylabs:crates` team.
 
 ## Project configuration (.scancipher.toml)

@@ -1,0 +1,333 @@
+//! Target resolution and path policy of the MCP server
+//! (specification 9).
+//!
+//! Every received path is canonicalized - symlink resolution
+//! included - before the check, and anything that resolves outside
+//! the allowed roots is refused. The allowed roots are the working
+//! directory at server startup (the project the assistant opened)
+//! plus any root listed in `SCANCIPHER_MCP_ALLOW`, the explicit
+//! opt-in for targets outside the project.
+//!
+//! A target that does not exist on disk and carries no path
+//! separator is a host for the TLS audit, with an optional `:port`
+//! suffix. A `[v6-literal]:port` form is accepted; a bare IPv6
+//! literal keeps its colons and gets the default port.
+
+use std::path::{Path, PathBuf};
+
+/// Environment variable extending the allowed roots: a path list
+/// (platform separator), each entry an additional scan root.
+pub const ALLOW_ROOTS_ENV: &str = "SCANCIPHER_MCP_ALLOW";
+
+/// Port of the TLS audit when the target carries none.
+pub const DEFAULT_TLS_PORT: u16 = 443;
+
+/// What a received target resolved to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScanTarget {
+    /// A canonical path under an allowed root.
+    Path { canonical: PathBuf, is_file: bool },
+    /// A host and port for the TLS audit.
+    Host { host: String, port: u16 },
+}
+
+/// Why a target was refused, or could not be resolved.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PolicyError {
+    #[error(
+        "target is outside the allowed roots and was refused: {0} (start the server in the project, or extend SCANCIPHER_MCP_ALLOW)"
+    )]
+    OutsideProject(String),
+    #[error("path does not exist: {0}")]
+    PathNotFound(String),
+    #[error("the path exists but could not be canonicalized: {0}")]
+    NotCanonicalizable(String),
+    #[error("invalid host: {0}")]
+    InvalidHost(String),
+}
+
+/// The paths this server accepts to scan.
+#[derive(Debug, Clone)]
+pub struct PathPolicy {
+    allowed_roots: Vec<PathBuf>,
+}
+
+impl PathPolicy {
+    /// Build the policy from the project directory and explicit
+    /// extra roots. Roots that cannot be canonicalized are kept as
+    /// given: a nonexistent root simply matches nothing.
+    pub fn new(project_dir: &Path, extra_roots: impl IntoIterator<Item = PathBuf>) -> Self {
+        let mut allowed_roots = vec![canonicalize_root(project_dir)];
+        for root in extra_roots {
+            allowed_roots.push(canonicalize_root(&root));
+        }
+        PathPolicy { allowed_roots }
+    }
+
+    /// Build the policy from the project directory and the
+    /// `SCANCIPHER_MCP_ALLOW` environment variable, the documented
+    /// explicit configuration (specification 9).
+    pub fn from_env(project_dir: &Path) -> Self {
+        let extra = std::env::var_os(ALLOW_ROOTS_ENV)
+            .map(|list| std::env::split_paths(&list).collect::<Vec<PathBuf>>())
+            .unwrap_or_default();
+        Self::new(project_dir, extra)
+    }
+
+    /// Resolve a received target. Path checks come first: a target
+    /// that exists on disk is a path, whatever it looks like; a
+    /// target that does not exist and carries a path separator is a
+    /// refused path, not a host name.
+    pub fn resolve(&self, target: &str) -> Result<ScanTarget, PolicyError> {
+        let trimmed = target.trim();
+        let path = Path::new(trimmed);
+        if path.exists() {
+            let canonical = std::fs::canonicalize(path)
+                .map_err(|_| PolicyError::NotCanonicalizable(path.display().to_string()))?;
+            if !self
+                .allowed_roots
+                .iter()
+                .any(|root| canonical.starts_with(root))
+            {
+                return Err(PolicyError::OutsideProject(canonical.display().to_string()));
+            }
+            return Ok(ScanTarget::Path {
+                is_file: canonical.is_file(),
+                canonical,
+            });
+        }
+        if trimmed.contains('/') || trimmed.contains('\\') {
+            return Err(PolicyError::PathNotFound(trimmed.to_string()));
+        }
+        parse_host(trimmed)
+    }
+}
+
+/// Canonicalize an allowed root, keeping the raw path when the
+/// filesystem refuses (a root that does not exist yet matches
+/// nothing and does no harm).
+fn canonicalize_root(root: &Path) -> PathBuf {
+    std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())
+}
+
+/// Parse a host target: `host`, `host:port` or `[v6]:port`. A bare
+/// IPv6 literal (several colons, no brackets) is a host with the
+/// default port; anything else with a colon that does not parse as
+/// a port is refused.
+fn parse_host(target: &str) -> Result<ScanTarget, PolicyError> {
+    if let Some(rest) = target.strip_prefix('[')
+        && let Some((inner, after)) = rest.split_once(']')
+    {
+        let port = match after.strip_prefix(':') {
+            Some(digits) => digits
+                .parse::<u16>()
+                .map_err(|_| PolicyError::InvalidHost(format!("invalid port in {target}")))?,
+            None if after.is_empty() => DEFAULT_TLS_PORT,
+            None => return Err(PolicyError::InvalidHost(target.to_string())),
+        };
+        return host_target(inner, port, target);
+    }
+    if let Some((head, tail)) = target.rsplit_once(':') {
+        if head.is_empty() || head.contains(':') {
+            // Several colons without brackets: only a bare IPv6
+            // literal is a host name, anything else is refused.
+            if target.parse::<std::net::Ipv6Addr>().is_ok() {
+                return host_target(target, DEFAULT_TLS_PORT, target);
+            }
+            return Err(PolicyError::InvalidHost(target.to_string()));
+        }
+        let port = tail
+            .parse::<u16>()
+            .map_err(|_| PolicyError::InvalidHost(format!("invalid port in {target}")))?;
+        return host_target(head, port, target);
+    }
+    host_target(target, DEFAULT_TLS_PORT, target)
+}
+
+/// Validate the host name and build the target. The name must be
+/// non-empty and free of whitespace: anything else is refused
+/// before the network audit is attempted.
+fn host_target(host: &str, port: u16, raw: &str) -> Result<ScanTarget, PolicyError> {
+    if host.is_empty() || host.chars().any(char::is_whitespace) {
+        return Err(PolicyError::InvalidHost(raw.to_string()));
+    }
+    Ok(ScanTarget::Host {
+        host: host.to_string(),
+        port,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DEFAULT_TLS_PORT, PathPolicy, PolicyError, ScanTarget};
+    use std::path::{Path, PathBuf};
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "scancipher-policy-test-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write(dir: &Path, name: &str) -> PathBuf {
+        let file = dir.join(name);
+        std::fs::write(&file, "import hashlib\nh = hashlib.md5(b\"x\")\n").unwrap();
+        file
+    }
+
+    #[test]
+    fn paths_inside_the_project_resolve() {
+        let project = scratch("inside");
+        let file = write(&project, "weak.py");
+        let policy = PathPolicy::new(&project, []);
+        assert_eq!(
+            policy.resolve(file.to_str().unwrap()).unwrap(),
+            ScanTarget::Path {
+                canonical: std::fs::canonicalize(&file).unwrap(),
+                is_file: true
+            }
+        );
+        let sub = project.join("pkg");
+        std::fs::create_dir_all(&sub).unwrap();
+        assert!(matches!(
+            policy.resolve(sub.to_str().unwrap()).unwrap(),
+            ScanTarget::Path { is_file: false, .. }
+        ));
+    }
+
+    #[test]
+    fn paths_outside_the_project_are_refused() {
+        let project = scratch("project");
+        let outside = scratch("outside");
+        let file = write(&outside, "weak.py");
+        let policy = PathPolicy::new(&project, []);
+        assert_eq!(
+            policy.resolve(file.to_str().unwrap()).unwrap_err(),
+            PolicyError::OutsideProject(
+                std::fs::canonicalize(&file).unwrap().display().to_string()
+            )
+        );
+    }
+
+    /// A symlink inside the project pointing outside is refused:
+    /// canonicalization happens before the check (specification 9).
+    #[test]
+    fn symlinks_escaping_the_project_are_refused() {
+        let project = scratch("symlink-project");
+        let outside = scratch("symlink-outside");
+        let file = write(&outside, "weak.py");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&file, project.join("innocent.py")).unwrap();
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(&file, project.join("innocent.py")).unwrap();
+        let policy = PathPolicy::new(&project, []);
+        let through_link = project.join("innocent.py");
+        assert_eq!(
+            policy.resolve(through_link.to_str().unwrap()).unwrap_err(),
+            PolicyError::OutsideProject(
+                std::fs::canonicalize(&file).unwrap().display().to_string()
+            )
+        );
+    }
+
+    /// Parent-directory traversal out of the project is refused the
+    /// same way: the canonical path is what gets checked.
+    #[test]
+    fn traversal_out_of_the_project_is_refused() {
+        let project = scratch("traversal");
+        let outside = scratch("traversal-outside");
+        let file = write(&outside, "weak.py");
+        let name = outside.file_name().unwrap().to_str().unwrap().to_string();
+        let escaped = format!("{}/../{name}/weak.py", outside.display());
+        let policy = PathPolicy::new(&project, []);
+        assert_eq!(
+            policy.resolve(&escaped).unwrap_err(),
+            PolicyError::OutsideProject(
+                std::fs::canonicalize(&file).unwrap().display().to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn extra_roots_extend_the_policy() {
+        let project = scratch("main-root");
+        let extra = scratch("extra-root");
+        let file = write(&extra, "weak.py");
+        let policy = PathPolicy::new(&project, [extra.clone()]);
+        assert!(matches!(
+            policy.resolve(file.to_str().unwrap()).unwrap(),
+            ScanTarget::Path { is_file: true, .. }
+        ));
+        // A path-shaped but missing target stays a path error, even
+        // under an allowed root.
+        let missing = extra.join("nope.py");
+        assert!(matches!(
+            policy.resolve(missing.to_str().unwrap()).unwrap_err(),
+            PolicyError::PathNotFound(_)
+        ));
+    }
+
+    #[test]
+    fn host_targets_parse_with_optional_port() {
+        let project = scratch("hosts");
+        let policy = PathPolicy::new(&project, []);
+        assert_eq!(
+            policy.resolve("example.com").unwrap(),
+            ScanTarget::Host {
+                host: "example.com".into(),
+                port: DEFAULT_TLS_PORT
+            }
+        );
+        assert_eq!(
+            policy.resolve("example.com:8443").unwrap(),
+            ScanTarget::Host {
+                host: "example.com".into(),
+                port: 8443
+            }
+        );
+        assert_eq!(
+            policy.resolve("[2001:db8::1]:8443").unwrap(),
+            ScanTarget::Host {
+                host: "2001:db8::1".into(),
+                port: 8443
+            }
+        );
+        // A bare IPv6 literal: colons are the name, default port.
+        assert_eq!(
+            policy.resolve("2001:db8::1").unwrap(),
+            ScanTarget::Host {
+                host: "2001:db8::1".into(),
+                port: DEFAULT_TLS_PORT
+            }
+        );
+        // Whitespace is refused, empty is refused, and a colon that
+        // is not a port is refused too.
+        assert!(matches!(
+            policy.resolve("not a host").unwrap_err(),
+            PolicyError::InvalidHost(_)
+        ));
+        assert!(matches!(
+            policy.resolve("").unwrap_err(),
+            PolicyError::InvalidHost(_)
+        ));
+        assert!(matches!(
+            policy.resolve("host:notaport").unwrap_err(),
+            PolicyError::InvalidHost(_)
+        ));
+    }
+
+    /// A missing target with a path separator is a refused path,
+    /// never a host name.
+    #[test]
+    fn missing_paths_with_separators_are_paths_not_hosts() {
+        let project = scratch("missing");
+        let policy = PathPolicy::new(&project, []);
+        assert!(matches!(
+            policy.resolve("/definitely/not/here.py").unwrap_err(),
+            PolicyError::PathNotFound(_)
+        ));
+    }
+}

@@ -44,6 +44,17 @@ x509-parser = "0.17"
 webpki-roots = "0.26"
 # Schema validation of the exported formats, in tests only.
 jsonschema = "0.30"
+# MCP server (phase 5). Default features are off on purpose: the
+# chrono default is under RUSTSEC-2026-0543 and the server needs none
+# of it. server + transport-io + macros is the stdio tool server.
+rmcp = { version = "3.12", default-features = false, features = [
+    "base64",
+    "macros",
+    "server",
+    "transport-io",
+] }
+tokio = { version = "1", features = ["rt"] }
+schemars = "1.0"
 
 # A security tool writes no unsafe without a written reason.
 [workspace.lints.rust]

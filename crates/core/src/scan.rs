@@ -43,6 +43,8 @@ pub enum ScanError {
     PathDoesNotExist(PathBuf),
     #[error("path is not a directory: {0}")]
     NotADirectory(PathBuf),
+    #[error("path is not a regular file: {0}")]
+    NotAFile(PathBuf),
     #[error("invalid configuration: {0}")]
     Config(#[from] config::ConfigError),
     #[error(transparent)]
@@ -197,6 +199,83 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
         quantum,
     };
     Ok(report)
+}
+
+/// Scan a single file and produce the report (specification 9: the
+/// MCP `crypto_scan` tool accepts a file target). The scan root is
+/// the file's parent directory, so the report's relative paths stay
+/// meaningful and the parent's `.scancipher.toml` governs profiles,
+/// lifetime annotations and suppressions, like any other scan. No
+/// dependency inventory: the target is the file, not the project.
+pub fn scan_single_file(path: &Path) -> Result<ScanReport, ScanError> {
+    if !path.exists() {
+        return Err(ScanError::PathDoesNotExist(path.to_path_buf()));
+    }
+    if !path.is_file() {
+        return Err(ScanError::NotAFile(path.to_path_buf()));
+    }
+    let root = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let config = ScanConfig::load(&root)?;
+    let engine = Engine::new(crate::rules::load_rules()?, config.profile)?;
+    let (mut items, files_scanned, files_skipped) = match scan_file(&root, path, &engine, &config) {
+        FileOutcome::Scanned(batch) => (batch, 1, 0),
+        FileOutcome::Skipped => (Vec::new(), 0, 1),
+    };
+    // Same stable order, lifetime derivation and suppression
+    // semantics as a repository scan (specification 6.4 and 6.7).
+    items.sort_by(|a, b| (&a.location, a.rule_id.as_str()).cmp(&(&b.location, b.rule_id.as_str())));
+    for item in &mut items {
+        if item.pqc != PqcState::Vulnerable {
+            continue;
+        }
+        if let Location::Code { file, .. } = &item.location {
+            let lifetime = config.lifetime_of(file);
+            item.data_lifetime = Some(lifetime);
+            item.migration_priority = Some(match lifetime {
+                DataLifetime::Long => MigrationPriority::High,
+                DataLifetime::Unknown => MigrationPriority::Medium,
+                DataLifetime::Short => MigrationPriority::Low,
+            });
+        }
+    }
+    let today = config::today();
+    let mut suppressed = 0u32;
+    if !config.suppressions.is_empty() {
+        let (kept, count): (Vec<CryptoItem>, u32) =
+            items
+                .into_iter()
+                .fold((Vec::new(), 0), |(mut kept, count), item| {
+                    if config.suppresses(&item.rule_id, today) {
+                        (kept, count + 1)
+                    } else {
+                        kept.push(item);
+                        (kept, count)
+                    }
+                });
+        items = kept;
+        suppressed = count;
+    }
+    let summary = summarize(&items, suppressed);
+    let quantum = quantum::from_items(&items);
+    Ok(ScanReport {
+        schema_version: crate::SCHEMA_VERSION,
+        id: report_id(&root, &items),
+        timestamp: OffsetDateTime::now_utc()
+            .format(&time::format_description::well_known::Rfc3339)
+            .expect("RFC 3339 formatting of a UTC timestamp cannot fail"),
+        target: Target::Code {
+            root: root.display().to_string(),
+        },
+        scanner: Scanner {
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            rules_version: RULES_VERSION.to_string(),
+        },
+        files_scanned,
+        files_skipped,
+        items,
+        summary,
+        quantum,
+    })
 }
 
 /// The per-file scan outcome: matched items, or a skip (unknown
@@ -615,7 +694,70 @@ fn alternative_of(spec: &AlternativeSpec) -> crate::models::Alternative {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode, is_comment, stable_id};
+    use super::{decode, is_comment, scan_single_file, stable_id};
+
+    /// A unique scratch directory per test run.
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "scancipher-scan-test-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A single file scans with the parent as root, one file scanned,
+    /// and the same detection a repository scan would produce.
+    #[test]
+    fn single_file_scan_matches_the_engine() {
+        let dir = scratch("single");
+        let file = dir.join("weak.py");
+        std::fs::write(&file, "import hashlib\nh = hashlib.md5(b\"x\")\n").unwrap();
+        let report = scan_single_file(&file).expect("the file scans");
+        assert_eq!(report.files_scanned, 1);
+        assert_eq!(report.items.len(), 1, "the md5 call is detected");
+        assert_eq!(
+            report.target,
+            crate::models::Target::Code {
+                root: dir.display().to_string()
+            }
+        );
+        assert!(
+            report.items[0].id.contains("weak.py:2:"),
+            "the item id carries the relative file and line"
+        );
+        // Two runs: same id, determinism holds for the single file.
+        let again = scan_single_file(&file).expect("the file scans");
+        assert_eq!(report.id, again.id, "the report id is deterministic");
+    }
+
+    /// A skipped file (unknown extension) counts as skipped, not clean.
+    #[test]
+    fn single_file_scan_counts_skips() {
+        let dir = scratch("skip");
+        let file = dir.join("blob.unknownext");
+        std::fs::write(&file, "hashlib.md5(b\"x\")\n").unwrap();
+        let report = scan_single_file(&file).expect("the file scans");
+        assert_eq!(report.files_scanned, 0);
+        assert_eq!(report.files_skipped, 1, "unknown extension is a skip");
+        assert!(report.items.is_empty());
+    }
+
+    /// A directory is refused: the single-file scan is for files.
+    #[test]
+    fn single_file_scan_refuses_directories_and_missing_paths() {
+        let dir = scratch("refuse");
+        match scan_single_file(&dir) {
+            Err(super::ScanError::NotAFile(_)) => {}
+            other => panic!("a directory must be refused, got {other:?}"),
+        }
+        let missing = dir.join("missing.py");
+        match scan_single_file(&missing) {
+            Err(super::ScanError::PathDoesNotExist(_)) => {}
+            other => panic!("a missing path must be refused, got {other:?}"),
+        }
+    }
 
     #[test]
     fn comment_markers_follow_the_language() {

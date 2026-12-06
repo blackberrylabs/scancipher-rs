@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 scancipher-core = { workspace = true, features = ["network"] }
-scancipher-mcp = { workspace = true }
+scancipher-mcp = { workspace = true, features = ["network"] }
 clap = { workspace = true }
 serde_json = { workspace = true }
 

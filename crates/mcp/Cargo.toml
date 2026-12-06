@@ -10,6 +10,16 @@ repository.workspace = true
 [dependencies]
 scancipher-core = { workspace = true }
 thiserror = { workspace = true }
+rmcp = { workspace = true }
+tokio = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[features]
+# Host targets of crypto_scan run the TLS audit, which lives behind
+# the core network feature; the cli binary enables it.
+network = ["scancipher-core/network"]
 
 [lints]
 workspace = true

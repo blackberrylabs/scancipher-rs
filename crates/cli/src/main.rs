@@ -74,7 +74,7 @@ enum Command {
         #[arg(long, default_value_t = 443)]
         port: u16,
     },
-    /// MCP server over stdio for coding assistants (phase 5)
+    /// MCP server over stdio for coding assistants
     Mcp,
 }
 
