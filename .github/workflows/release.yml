@@ -58,8 +58,10 @@ jobs:
           # Absolute -f: GNU tar resolves the archive path where -f
           # is parsed, bsdtar after the -C, so a relative name here
           # would land in different places on different runners.
+          # Apache-2.0 section 4 travels with the binary: the license
+          # text and the NOTICE file ship inside every archive.
           tar czf "$(pwd)/$name" -C target/release "$(basename "$bin")" \
-            -C "$GITHUB_WORKSPACE" LICENSE README.md
+            -C "$GITHUB_WORKSPACE" LICENSE NOTICE README.md
           mkdir -p staging && mv "$(pwd)/$name" staging/
       - uses: actions/upload-artifact@v4
         with:

@@ -1,5 +1,6 @@
 # cargo-deny: dependency licenses and known vulnerabilities.
-# Policy from the specification (section 11): MIT, Apache-2.0, BSD, ISC,
+# Dependency acceptance policy from the specification (section 11): MIT,
+# Apache-2.0, BSD, ISC,
 # MPL-2.0 accepted; everything else is refused, which covers GPL and AGPL.
 # CDLA-Permissive-2.0 covers the webpki-roots certificate bundle
 # (Mozilla's root data): permissive, attribution-only, added with the

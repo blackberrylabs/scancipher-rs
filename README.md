@@ -194,5 +194,6 @@ The CI follows the same split: one job builds, tests and lints the workspace wit
 - [docs/mcp.md](docs/mcp.md): MCP client configuration.
 - [docs/release.md](docs/release.md): the release runbook.
 - [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md): third-party notices and license policy.
+- [docs/dependency-licenses.md](docs/dependency-licenses.md): the license of every crate in the dependency graph, generated from `Cargo.lock`.
 
-License: MIT, see [LICENSE](LICENSE).
+License: Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).

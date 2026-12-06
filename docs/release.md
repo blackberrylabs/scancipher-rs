@@ -20,6 +20,12 @@ builds and drafts everything else.
 
 - Green CI on `main`, `cargo audit` clean (the supply-chain job
   checks it on every push).
+- Regenerate the dependency license record and commit it with the
+  release: `python3 scripts/license-record.py` writes
+  `docs/dependency-licenses.md` from `cargo metadata --locked`, so
+  the archive carries the license of every crate in the graph.
+  `cargo deny check licenses` has already enforced the policy on
+  that same lock file.
 - Bump the workspace version (`[workspace.package]` in
   `Cargo.toml`) to the release version, update `Cargo.lock`
   (`cargo update --workspace` rewrites the local versions), and
