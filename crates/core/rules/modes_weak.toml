@@ -33,6 +33,7 @@ referential = "NIST"
 id = "CBC-NO-MAC"
 category = "weak-mode"
 severity = "low"
+to_confirm = true
 algorithm = "CBC"
 pqc = "n/a"
 pattern = "(?i)mode[_]?cbc|[-/]cbc\\b|[\"']cbc[\"']"

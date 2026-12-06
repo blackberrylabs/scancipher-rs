@@ -105,7 +105,7 @@ Behavior is measured on a labeled corpus with explicit thresholds (per-category 
 
 ### 6.3 Walking and performance
 
-Walking relies on the `ignore` crate, which honors `.gitignore` and `.ignore` and excludes `.git`. Binary files are skipped after null-byte detection; the exception is handled: UTF-16 and UTF-32 files (Windows, Java, C# sources) are recognized by their byte order mark and transcoded with `encoding_rs` instead of being silently ignored. Scanned size is capped at 10 MB per file, processing is parallelized. Target: speed measured in files per second and MB/s over a corpus of 100,000 files of about 1 GB, in under 30 seconds on an 8-core laptop, tracked as a non-regression guard on a pinned CI runner. The `--jobs` option bounds parallelism.
+Walking relies on the `ignore` crate, which honors `.gitignore` and `.ignore`. Hidden files are walked (`.env` and friends are prime secret locations); hidden directories are not (`.git`, `.venv`, caches). Binary files are skipped after null-byte detection; the exception is handled: UTF-16 and UTF-32 files (Windows, Java, C# sources) are recognized by their byte order mark and transcoded with `encoding_rs` instead of being silently ignored. Scanned size is capped at 10 MB per file, dependency inventory files included, processing is parallelized. Configuration files (`.env`, YAML, JSON, properties, extensionless `Dockerfile*`, `id_rsa*`) are scanned for secrets only, through a dedicated bucket. Target: speed measured in files per second and MB/s over a corpus of 100,000 files of about 1 GB, in under 30 seconds on an 8-core laptop, tracked as a non-regression guard on a pinned CI runner. The `--jobs` option bounds parallelism.
 
 ### 6.4 Data lifetime and migration priority
 

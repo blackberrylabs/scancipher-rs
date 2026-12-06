@@ -305,7 +305,7 @@ fn pqc_str(pqc: scancipher_core::models::PqcState) -> &'static str {
     match pqc {
         scancipher_core::models::PqcState::PqcReady => "pqc-ready",
         scancipher_core::models::PqcState::PqcHybrid => "pqc-hybrid",
-        scancipher_core::models::PqcState::PqcLegacyName => "legacy-name",
+        scancipher_core::models::PqcState::PqcLegacyName => "pqc-legacy-name",
         scancipher_core::models::PqcState::Vulnerable => "vulnerable",
         scancipher_core::models::PqcState::Na => "n/a",
     }

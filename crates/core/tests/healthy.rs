@@ -6,9 +6,10 @@
 use scancipher_core::models::ScanReport;
 use scancipher_core::scan::{ScanOptions, scan_repo};
 
-/// Ceiling for the healthy corpus. The measured count is 43 findings
-/// over 2,906 files; the guard trips well above that so rule additions
-/// that explode the noise are caught in review.
+/// Ceiling for the healthy corpus. The measured count is 53 findings
+/// over 2,906 files (see corpus/healthy/ORIGINS.md); the guard trips
+/// well above that so rule additions that explode the noise are caught
+/// in review.
 #[test]
 fn healthy_corpus_findings_stay_bounded() {
     let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/healthy");

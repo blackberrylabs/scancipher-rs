@@ -86,18 +86,22 @@ impl ScanConfig {
         })
     }
 
-    /// True when a relative path is excluded from the walk.
+    /// True when a relative path is excluded from the walk. Prefixes
+    /// match whole path components: "src/a" excludes src/a and its
+    /// contents, not src/abc.py.
     pub fn is_excluded(&self, relative: &str) -> bool {
         self.exclude
             .iter()
-            .any(|prefix| relative == prefix || relative.starts_with(prefix))
+            .any(|prefix| path_starts_with(relative, prefix))
     }
 
     /// The lifetime annotated for a relative path: the longest matching
-    /// prefix wins, `unknown` by default (specification 6.4).
+    /// prefix wins, `unknown` by default (specification 6.4). Prefixes
+    /// match whole path components: "src/keys" annotates src/keys and
+    /// its contents, not src/keysess/.
     pub fn lifetime_of(&self, relative: &str) -> DataLifetime {
         for (prefix, lifetime) in &self.lifetimes {
-            if relative.starts_with(prefix.as_str()) {
+            if path_starts_with(relative, prefix) {
                 return *lifetime;
             }
         }
@@ -138,6 +142,7 @@ pub enum ConfigError {
 
 /// On-the-wire shape of `.scancipher.toml`.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawConfig {
     profile: Option<String>,
     exclude: Option<RawExclude>,
@@ -146,11 +151,13 @@ struct RawConfig {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawExclude {
     paths: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawSuppress {
     rule: String,
     until: String,
@@ -179,4 +186,12 @@ fn parse_date(raw: &str) -> Result<Date, String> {
         }
         _ => Err(format!("{raw} is not a YYYY-MM-DD date")),
     }
+}
+
+/// Component-wise prefix match: "src/a" matches "src/a" and
+/// "src/a/b.py" but not "src/abc.py". A trailing separator in the
+/// configured prefix is tolerated.
+fn path_starts_with(relative: &str, prefix: &str) -> bool {
+    let prefix = prefix.trim_end_matches(['/', '\\']);
+    Path::new(relative).starts_with(prefix)
 }

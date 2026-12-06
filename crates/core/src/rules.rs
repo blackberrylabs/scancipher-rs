@@ -76,6 +76,12 @@ pub struct Rule {
     /// captured literal; below, the match is discarded.
     #[serde(default)]
     pub min_entropy: Option<f64>,
+    /// True when the finding is a cross-file hint that cannot be
+    /// established by a pattern engine alone (CBC without MAC,
+    /// reused IV): Low by default, raised to Medium by the strict
+    /// profile, excluded from recall thresholds.
+    #[serde(default)]
+    pub to_confirm: bool,
     /// Profiles the rule is active under; empty means every profile.
     #[serde(default)]
     pub profiles: Vec<String>,
@@ -84,10 +90,11 @@ pub struct Rule {
     pub alternatives: Vec<AlternativeSpec>,
 }
 
-/// Language buckets a rule may target; any other value fails to load.
-pub const KNOWN_LANGUAGES: &[&str] = &[
-    "py", "js", "java", "go", "rs", "cs", "c", "php", "rb", "kt", "material",
-];
+/// Language buckets a rule may target; any other value fails to
+/// load. The `material` and `config` buckets are internal routing for
+/// file extensions, never declared by a rule.
+pub const KNOWN_LANGUAGES: &[&str] =
+    &["py", "js", "java", "go", "rs", "cs", "c", "php", "rb", "kt"];
 
 /// Compliance profile: selects profile-scoped rules and severity
 /// overrides (specification 6.7).
@@ -128,11 +135,22 @@ impl Profile {
         }
     }
 
-    /// Severity override for a category under this profile.
-    pub fn severity_override(self, category: &str) -> Option<Severity> {
-        match (self, category) {
-            (Profile::Quantum, "quantum-risk") => Some(Severity::Medium),
-            (Profile::Strict, "weak-mode") => Some(Severity::Medium),
+    /// Severity override for a rule under this profile. Overrides
+    /// only ever ELEVATE: a stricter profile must never lower a
+    /// detection, so the CI gate cannot become more permissive by
+    /// asking for more strictness. The strict profile raises the
+    /// to-confirm hints; the quantum profile raises classical
+    /// asymmetric cryptography.
+    pub fn severity_override(self, rule: &Rule) -> Option<Severity> {
+        match self {
+            Profile::Strict if rule.to_confirm && rule.severity < Severity::Medium => {
+                Some(Severity::Medium)
+            }
+            Profile::Quantum
+                if rule.category == "quantum-risk" && rule.severity < Severity::Medium =>
+            {
+                Some(Severity::Medium)
+            }
             _ => None,
         }
     }
@@ -313,7 +331,11 @@ impl Engine {
                 if let Some(min_entropy) = compiled.rule.min_entropy {
                     // Entropy-gated rule: the candidate is the
                     // captured literal when the pattern captures one,
-                    // the whole match otherwise.
+                    // the whole match otherwise. The threshold adapts
+                    // to the observed alphabet: a hex alphabet tops
+                    // out at log2(16) = 4 bits per character, so a
+                    // fixed 4.5 would make every hex key (an AES-256
+                    // key in hex, the textbook case) undetectable.
                     let Some(captures) = compiled.regex.captures(line) else {
                         continue;
                     };
@@ -324,7 +346,15 @@ impl Engine {
                         .last()
                         .map(|m| m.as_str())
                         .unwrap_or_else(|| captures.get(0).map(|m| m.as_str()).unwrap_or_default());
-                    if literal.len() < 16 || shannon_entropy(literal) < min_entropy {
+                    if literal.len() < 16 {
+                        continue;
+                    }
+                    let threshold = if literal.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        min_entropy.min(3.2)
+                    } else {
+                        min_entropy
+                    };
+                    if shannon_entropy(literal) < threshold {
                         continue;
                     }
                     let column = captures

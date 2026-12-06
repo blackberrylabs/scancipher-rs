@@ -36,13 +36,18 @@ fn corpus_path() -> PathBuf {
 
 /// Generate a throwaway RSA key with openssl, at test time: never
 /// committed, never reused.
-fn throwaway_key() -> String {
-    let output = Command::new("openssl")
-        .args(["genrsa", "2048"])
-        .output()
-        .expect("openssl is available on the test machine");
-    assert!(output.status.success(), "openssl genrsa succeeds");
-    String::from_utf8(output.stdout).expect("openssl output is UTF-8")
+fn throwaway_key() -> Option<String> {
+    // openssl is a test-time convenience, not a build dependency: when
+    // the binary is absent (Windows runners, minimal images) the
+    // throwaway-key tests skip with a notice instead of failing.
+    let output = match Command::new("openssl").args(["genrsa", "2048"]).output() {
+        Ok(output) if output.status.success() => output,
+        _ => {
+            eprintln!("openssl not available: skipping the throwaway-key test");
+            return None;
+        }
+    };
+    Some(String::from_utf8(output.stdout).expect("openssl output is UTF-8"))
 }
 
 /// The base64 body of a PEM key, without header, footer and newlines.
@@ -55,7 +60,7 @@ fn pem_body(pem: &str) -> String {
 #[test]
 fn throwaway_private_key_is_detected_and_never_surfaces() {
     let dir = scratch_dir("secret");
-    let key = throwaway_key();
+    let Some(key) = throwaway_key() else { return };
     std::fs::write(dir.join("server.pem"), &key).unwrap();
     let report = scan(&dir);
 
@@ -99,7 +104,10 @@ fn secret_item_ids_exclude_the_secret_bytes() {
     // Two different throwaway keys, same path, same length of body:
     // identical item ids. The hash never sees the bytes.
     let dir = scratch_dir("ids");
-    std::fs::write(dir.join("server.pem"), throwaway_key()).unwrap();
+    let Some(first_key) = throwaway_key() else {
+        return;
+    };
+    std::fs::write(dir.join("server.pem"), first_key).unwrap();
     let first = scan(&dir)
         .items
         .iter()
@@ -107,7 +115,10 @@ fn secret_item_ids_exclude_the_secret_bytes() {
         .expect("detected")
         .id
         .clone();
-    std::fs::write(dir.join("server.pem"), throwaway_key()).unwrap();
+    let Some(second_key) = throwaway_key() else {
+        return;
+    };
+    std::fs::write(dir.join("server.pem"), second_key).unwrap();
     let second = scan(&dir)
         .items
         .iter()
@@ -421,4 +432,269 @@ fn labeled_corpus_quantum_block_is_consistent_with_items() {
             .iter()
             .any(|i| matches!(&i.location, Location::Code { file, .. } if file.ends_with(".pem")))
     );
+}
+
+// --- review B1: the strict profile only ever elevates ---
+
+#[test]
+fn strict_profile_elevates_hints_and_never_lowers_findings() {
+    let dir = scratch_dir("strict");
+    std::fs::write(
+        dir.join("modes.js"),
+        "const c = crypto.createCipheriv('aes-128-ecb', key, null);\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("cbc.py"),
+        "from Crypto.Cipher import AES\ncipher = AES.new(key, AES.MODE_CBC, iv)\n",
+    )
+    .unwrap();
+
+    let default = scan(&dir);
+    let ecb = default
+        .items
+        .iter()
+        .find(|i| i.rule_id == "ECB-MODE")
+        .expect("ECB detected");
+    let cbc = default
+        .items
+        .iter()
+        .find(|i| i.rule_id == "CBC-NO-MAC")
+        .expect("CBC hint detected");
+    assert_eq!(ecb.severity, Severity::High);
+    assert_eq!(cbc.severity, Severity::Low);
+
+    std::fs::write(dir.join(".scancipher.toml"), "profile = \"strict\"\n").unwrap();
+    let strict = scan(&dir);
+    let ecb = strict
+        .items
+        .iter()
+        .find(|i| i.rule_id == "ECB-MODE")
+        .expect("ECB still detected under strict");
+    let cbc = strict
+        .items
+        .iter()
+        .find(|i| i.rule_id == "CBC-NO-MAC")
+        .expect("CBC still detected under strict");
+    // The to-confirm hint is raised...
+    assert_eq!(cbc.severity, Severity::Medium);
+    // ...and the established finding is never lowered.
+    assert_eq!(ecb.severity, Severity::High, "strict must not lower ECB");
+
+    // Non-regression guard: under every profile, no item may carry a
+    // severity lower than the same item under the default profile.
+    let mut strict_by_rule: std::collections::HashMap<&str, Severity> = strict
+        .items
+        .iter()
+        .map(|i| (i.rule_id.as_str(), i.severity))
+        .collect();
+    let mut default_by_rule: std::collections::HashMap<&str, Severity> = default
+        .items
+        .iter()
+        .map(|i| (i.rule_id.as_str(), i.severity))
+        .collect();
+    assert_eq!(strict_by_rule.len(), default_by_rule.len());
+    for (rule, strict_severity) in strict_by_rule.drain() {
+        let default_severity = default_by_rule.remove(rule).expect("same items");
+        assert!(
+            strict_severity >= default_severity,
+            "rule {rule} was lowered from {default_severity:?} to {strict_severity:?}"
+        );
+    }
+}
+
+// --- review B2: the CBOM stays valid on unversioned dependencies ---
+
+#[test]
+fn cbom_validates_on_unversioned_dependencies() {
+    let dir = scratch_dir("unversioned");
+    std::fs::write(dir.join("requirements.txt"), "cryptography\n").unwrap();
+    std::fs::write(
+        dir.join("pom.xml"),
+        "<project><dependencies><dependency>\n<groupId>org.bouncycastle</groupId>\n<artifactId>bcprov-jdk18on</artifactId>\n</dependency></dependencies></project>\n",
+    )
+    .unwrap();
+    let report = scan(&dir);
+    assert_eq!(
+        report
+            .items
+            .iter()
+            .filter(|i| i.origin == Origin::Dependency)
+            .count(),
+        2,
+        "both unversioned dependencies are inventoried"
+    );
+    let cbom = to_cbom(&report);
+    // No null version anywhere: the key is omitted when unknown.
+    if let Some(components) = cbom["components"].as_array() {
+        for component in components {
+            assert!(
+                !component.get("version").is_some_and(Value::is_null),
+                "version must be omitted, never null"
+            );
+        }
+    }
+    let cbom_schema: Value =
+        serde_json::from_str(include_str!("../data/cyclonedx/bom-1.6.schema.json")).unwrap();
+    validator_for(&cbom_schema)
+        .validate(&cbom)
+        .expect("the CBOM validates even without versions");
+}
+
+// --- review I2 + I3: compound names, config files ---
+
+#[test]
+fn compound_secret_names_and_config_files_are_detected() {
+    let dir = scratch_dir("config");
+    std::fs::write(
+        dir.join(".env"),
+        "API_TOKEN=\"Xk9mVk3qPz7bN2wRs8tYc1uJh4Gd6Ae\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("prod.env"),
+        "client_secret = \"Xk9mVk3qPz7bN2wRs8tYc1uJh4Gd6Ae\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("app.yaml"),
+        "aws_secret_access_key: \"Xk9mVk3qPz7bN2wRs8tYc1uJh4Gd6Ae\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("settings.py"),
+        "HEX_KEY = b\"9f86d081884c7d659a2feaa0c55ad015\"\n",
+    )
+    .unwrap();
+    let report = scan(&dir);
+    let detected: Vec<&str> = report
+        .items
+        .iter()
+        .filter(|i| i.rule_id == "SECRET-KEY-LITERAL")
+        .map(|i| match &i.location {
+            Location::Code { file, .. } => file.as_str(),
+            _ => "",
+        })
+        .collect();
+    assert_eq!(detected.len(), 4, "all four secrets detected: {detected:?}");
+
+    // The config bucket runs secret rules only: code rules stay out.
+    std::fs::write(dir.join("not_code.json"), "call: \"md5(data)\"\n").unwrap();
+    let report = scan(&dir);
+    assert!(
+        !report.items.iter().any(|i| i.rule_id == "MD5-CALL"),
+        "code rules must not fire in a config file"
+    );
+}
+
+// --- review I1: hex keys pass the entropy gate ---
+
+#[test]
+fn hex_key_literals_are_detected() {
+    let dir = scratch_dir("hex");
+    std::fs::write(
+        dir.join("keys.py"),
+        "aes_key = \"9f86d081884c7d659a2feaa0c55ad015\"\n",
+    )
+    .unwrap();
+    let report = scan(&dir);
+    assert!(
+        report
+            .items
+            .iter()
+            .any(|i| i.rule_id == "SECRET-KEY-LITERAL"),
+        "a hex alphabet tops out at 4 bits per character: the gate must adapt"
+    );
+}
+
+// --- review I4: prefix boundaries match whole path components ---
+
+#[test]
+fn exclusions_and_lifetimes_match_whole_path_components() {
+    let dir = scratch_dir("boundary");
+    std::fs::create_dir_all(dir.join("src/a")).unwrap();
+    std::fs::create_dir_all(dir.join("src/abc")).unwrap();
+    std::fs::create_dir_all(dir.join("src/keysess")).unwrap();
+    std::fs::write(
+        dir.join("src/a/weak.py"),
+        "import hashlib\nh = hashlib.md5(b\"x\")\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/abc/weak.py"),
+        "import hashlib\nh = hashlib.md5(b\"x\")\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/keysess/rsa.py"),
+        "from Crypto.PublicKey import RSA\nkey = RSA.generate(3072)\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join(".scancipher.toml"),
+        "[exclude]\npaths = [\"src/a\"]\n\n[lifetime]\n\"src/keysess\" = \"long\"\n",
+    )
+    .unwrap();
+    let report = scan(&dir);
+    // src/a excluded, src/abc.py NOT excluded: component boundary.
+    assert!(
+        !report
+            .items
+            .iter()
+            .any(|i| matches!(&i.location, Location::Code { file, .. } if file == "src/a/weak.py")),
+        "src/a is excluded"
+    );
+    assert!(
+        report.items.iter().any(
+            |i| matches!(&i.location, Location::Code { file, .. } if file == "src/abc/weak.py")
+        ),
+        "src/abc must NOT be caught by the src/a prefix"
+    );
+    // src/keysess is a whole-component match: NOT annotated by
+    // an annotation for src/keys (absent here anyway), and a
+    // hypothetical src/keys annotation must not leak into it.
+    std::fs::write(
+        dir.join(".scancipher.toml"),
+        "[lifetime]\n\"src/keys\" = \"long\"\n",
+    )
+    .unwrap();
+    let report = scan(&dir);
+    let item = report
+        .items
+        .iter()
+        .find(|i| i.rule_id == "RSA-GEN")
+        .expect("detected");
+    assert_eq!(
+        item.data_lifetime,
+        Some(DataLifetime::Unknown),
+        "src/keysess must not inherit the src/keys annotation"
+    );
+}
+
+// --- review I5: oversized dependency files are skipped, counted ---
+
+#[test]
+fn oversized_dependency_file_is_skipped_and_counted() {
+    let dir = scratch_dir("huge-lock");
+    // A 12 MB requirements.txt, over the 10 MB cap: not loaded.
+    let line = "cryptography==42.0.8\n";
+    let target = crate_size_threshold();
+    let mut content = String::new();
+    while content.len() < target {
+        content.push_str(line);
+    }
+    std::fs::write(dir.join("requirements.txt"), content).unwrap();
+    let report = scan(&dir);
+    assert!(
+        !report.items.iter().any(|i| i.origin == Origin::Dependency),
+        "the oversized file is not inventoried"
+    );
+    assert!(
+        report.files_skipped >= 1,
+        "the skipped dependency file is counted, not silent"
+    );
+}
+
+fn crate_size_threshold() -> usize {
+    scancipher_core::scan::MAX_FILE_BYTES as usize + 1024 * 1024
 }

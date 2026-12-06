@@ -7,8 +7,9 @@ use scancipher_core::models::{CryptoItem, Location, ScanReport, Severity};
 
 /// The one-line --quiet summary.
 pub fn quiet_line(report: &ScanReport) -> String {
+    // Trailing newline: the shell prompt must not stick to the line.
     format!(
-        "{} findings ({} critical, {} high, {} medium, {} low, {} info) - quantum exposure: {}",
+        "{} findings ({} critical, {} high, {} medium, {} low, {} info, {} suppressed) - quantum exposure: {}\n",
         report.summary.critical
             + report.summary.high
             + report.summary.medium
@@ -19,6 +20,7 @@ pub fn quiet_line(report: &ScanReport) -> String {
         report.summary.medium,
         report.summary.low,
         report.summary.info,
+        report.summary.suppressed,
         exposure(report),
     )
 }
@@ -31,7 +33,7 @@ pub fn render_text(report: &ScanReport) -> String {
     let mut out = String::new();
     out.push_str(&format!("scancipher-rs report for {}\n", target_of(report)));
     out.push_str(&format!(
-        "Scanned {} files ({} skipped). {total} findings ({critical} critical, {high} high, {medium} medium, {low} low, {info} info).\n\n",
+        "Scanned {} files ({} skipped). {total} findings ({critical} critical, {high} high, {medium} medium, {low} low, {info} info, {suppressed} suppressed).\n\n",
         report.files_scanned,
         report.files_skipped,
         critical = summary.critical,
@@ -39,6 +41,7 @@ pub fn render_text(report: &ScanReport) -> String {
         medium = summary.medium,
         low = summary.low,
         info = summary.info,
+        suppressed = summary.suppressed,
     ));
 
     let mut sorted: Vec<&CryptoItem> = report.items.iter().collect();

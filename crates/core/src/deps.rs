@@ -49,18 +49,33 @@ const DEP_FILES: &[&str] = &[
 /// Scan the dependency files at the scan root. Files read as one
 /// package list per manager; only known cryptographic libraries are
 /// reported. Transitive coverage varies by package manager and the
-/// report says so instead of suggesting otherwise.
-pub fn scan_dependencies(root: &Path) -> Vec<CryptoItem> {
+/// report says so instead of suggesting otherwise. Returns the items
+/// and the count of dependency files skipped (absent, unreadable or
+/// over the size cap): a skipped inventory file is a hole the report
+/// must show, not hide.
+pub fn scan_dependencies(root: &Path) -> (Vec<CryptoItem>, u32) {
     let Ok(known) = load_known_libs() else {
-        return Vec::new();
+        return (Vec::new(), 0);
     };
     let mut items = Vec::new();
+    let mut skipped = 0u32;
     for file in DEP_FILES {
         let path = root.join(file);
         if !path.is_file() {
             continue;
         }
+        // Same size cap as the walk (specification 6.3): a dependency
+        // file is untrusted input, a 2 GB go.sum must not be loaded.
+        let Ok(metadata) = std::fs::metadata(&path) else {
+            skipped += 1;
+            continue;
+        };
+        if metadata.len() > crate::scan::MAX_FILE_BYTES {
+            skipped += 1;
+            continue;
+        }
         let Ok(raw) = std::fs::read_to_string(&path) else {
+            skipped += 1;
             continue;
         };
         let entries: Vec<(String, String)> = match *file {
@@ -86,7 +101,7 @@ pub fn scan_dependencies(root: &Path) -> Vec<CryptoItem> {
             items.push(dependency_item(file, line, lib, &version));
         }
     }
-    items
+    (items, skipped)
 }
 
 fn manager_of(file: &str) -> &'static str {
@@ -113,13 +128,20 @@ impl KnownLib {
 }
 
 fn dependency_item(file: &str, line: u32, lib: &KnownLib, version: &str) -> CryptoItem {
-    CryptoItem {
-        id: format!(
+    // The id carries the version only when one exists: no trailing
+    // separator on unversioned entries.
+    let id = if version.is_empty() {
+        format!("DEP-{}:{}", lib.manager.to_uppercase(), lib.r#match)
+    } else {
+        format!(
             "DEP-{}:{}:{}",
             lib.manager.to_uppercase(),
             lib.r#match,
             stable_suffix(version)
-        ),
+        )
+    };
+    CryptoItem {
+        id,
         rule_id: format!("DEP-{}", lib.manager.to_uppercase()),
         title: format!("Cryptographic dependency: {}", lib.name),
         severity: Severity::Info,

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "id": "urn:uuid:ff7311c5-147c-5d9a-b567-1e8d26a2af13",
-  "timestamp": "2026-12-06T10:30:42.911159047Z",
+  "id": "urn:uuid:ae340442-c879-55cc-b195-012092fb8b11",
+  "timestamp": "2026-12-06T10:57:26.565051079Z",
   "target": {
     "type": "code",
     "root": "corpus/labeled"
@@ -10,8 +10,8 @@
     "version": "0.1.0-alpha.1",
     "rules_version": "2026-12.1"
   },
-  "files_scanned": 19,
-  "files_skipped": 2,
+  "files_scanned": 20,
+  "files_skipped": 1,
   "items": [
     {
       "id": "MD5-JAVA:app/CryptoService.java:6:fcafde7706a9",
@@ -358,7 +358,7 @@
       "alternatives": []
     },
     {
-      "id": "INFO-PEM-PUBKEY:app/id_pub.pem:1:8aea5c652c50",
+      "id": "INFO-PEM-PUBKEY:app/id_pub.pem:1:ade92d721584",
       "rule_id": "INFO-PEM-PUBKEY",
       "title": "Public key versioned in the repository",
       "severity": "info",
@@ -376,9 +376,8 @@
       "cwe": "CWE-321",
       "referential": "NIST",
       "evidence": {
-        "kind": "secret",
-        "type": "public-key",
-        "length": 26
+        "kind": "pattern",
+        "excerpt": "-----BEGIN PUBLIC KEY-----"
       },
       "migration": null,
       "data_lifetime": null,
@@ -695,7 +694,7 @@
       "alternatives": []
     },
     {
-      "id": "INFO-PEM-CERT:app/server_cert.pem:1:33153d0060e3",
+      "id": "INFO-PEM-CERT:app/server_cert.pem:1:61d3e3efc7cc",
       "rule_id": "INFO-PEM-CERT",
       "title": "Certificate versioned in the repository",
       "severity": "info",
@@ -713,9 +712,8 @@
       "cwe": "CWE-321",
       "referential": "NIST",
       "evidence": {
-        "kind": "secret",
-        "type": "certificate",
-        "length": 27
+        "kind": "pattern",
+        "excerpt": "-----BEGIN CERTIFICATE-----"
       },
       "migration": null,
       "data_lifetime": null,

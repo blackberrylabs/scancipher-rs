@@ -69,6 +69,22 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
     if options.jobs > 0 {
         walker.threads(options.jobs);
     }
+    // Hidden files (.env, .npmrc, .netrc) are prime secret locations:
+    // they must be walked. Hidden directories (.git, .venv, caches)
+    // stay out. The ignore crate's default hides both, so the walker
+    // includes hidden entries and a filter keeps hidden directories
+    // out by name.
+    walker.hidden(false);
+    walker.filter_entry(|entry: &ignore::DirEntry| {
+        if entry.depth() == 0 {
+            return true;
+        }
+        !(entry.file_type().is_some_and(|t| t.is_dir())
+            && entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with('.')))
+    });
     walker.build_parallel().run(|| {
         let engine = Arc::clone(&engine);
         let config = Arc::clone(&config);
@@ -104,7 +120,8 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
     // Dependency inventory: the libraries of the project, marked
     // `dependency` and distinct from first-party code.
     let mut items = items.into_inner().unwrap();
-    items.extend(deps::scan_dependencies(root));
+    let (dependency_items, dependency_files_skipped) = deps::scan_dependencies(root);
+    items.extend(dependency_items);
     // Stable order: relative path, line, rule id.
     items.sort_by(|a, b| (&a.location, a.rule_id.as_str()).cmp(&(&b.location, b.rule_id.as_str())));
 
@@ -162,7 +179,7 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
             rules_version: RULES_VERSION.to_string(),
         },
         files_scanned: files_scanned.into_inner().unwrap(),
-        files_skipped: files_skipped.into_inner().unwrap(),
+        files_skipped: files_skipped.into_inner().unwrap() + dependency_files_skipped,
         items,
         summary,
         quantum,
@@ -213,10 +230,14 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         }
         for line_match in engine.scan_line(language, line) {
             let rule = &line_match.rule.rule;
-            // Profile severity override (specification 6.7).
-            let severity = profile
-                .severity_override(&rule.category)
-                .unwrap_or(rule.severity);
+            // Configuration files are scanned for secrets only: the
+            // code rules do not apply to a YAML or JSON document.
+            if language == "config" && !rule.secret {
+                continue;
+            }
+            // Profile severity override (specification 6.7):
+            // overrides only ever elevate.
+            let severity = profile.severity_override(rule).unwrap_or(rule.severity);
             // Secret rules: the matched text never leaves this loop.
             // Evidence is redacted to (kind, length) and the stable
             // id hash excludes the secret bytes.
@@ -285,22 +306,44 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
 /// Map a file extension to a language bucket; None skips the file.
 /// Cryptographic material files (PEM and friends) map to the
 /// `material` bucket, scanned by the secret and versioned-material
-/// rules.
+/// rules; configuration files (`.env`, YAML, JSON, properties...)
+/// map to the `config` bucket, scanned for secrets only.
 fn language_of(path: &Path) -> Option<&'static str> {
-    Some(match path.extension()?.to_str()? {
-        "py" => "py",
-        "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" => "js",
-        "java" => "java",
-        "go" => "go",
-        "rs" => "rs",
-        "cs" => "cs",
-        "c" | "h" | "cpp" | "hpp" | "cc" => "c",
-        "php" => "php",
-        "rb" => "rb",
-        "kt" => "kt",
-        "pem" | "key" | "crt" | "cer" | "pub" => "material",
-        _ => return None,
-    })
+    let bucket = match path.extension().and_then(|e| e.to_str()) {
+        Some("py") => "py",
+        Some("js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx") => "js",
+        Some("java") => "java",
+        Some("go") => "go",
+        Some("rs") => "rs",
+        Some("cs") => "cs",
+        Some("c" | "h" | "cpp" | "hpp" | "cc") => "c",
+        Some("php") => "php",
+        Some("rb") => "rb",
+        Some("kt") => "kt",
+        Some("pem" | "key" | "crt" | "cer" | "pub") => "material",
+        Some("yml" | "yaml" | "json" | "properties" | "ini" | "toml" | "sh" | "env" | "conf") => {
+            "config"
+        }
+        Some(_) => return None,
+        None => return config_file_name(path),
+    };
+    Some(bucket)
+}
+
+/// Extensionless files that are configuration: `.env*`, `Dockerfile*`,
+/// `id_rsa*`. Everything else without an extension is skipped.
+fn config_file_name(path: &Path) -> Option<&'static str> {
+    let name = path.file_name()?.to_str()?;
+    if name.starts_with(".env")
+        || name.starts_with("Dockerfile")
+        || name.starts_with("id_rsa")
+        || name.starts_with(".npmrc")
+        || name.starts_with(".netrc")
+    {
+        Some("config")
+    } else {
+        None
+    }
 }
 
 /// Decode file bytes: UTF-8 by default; UTF-32 and UTF-16 recognized by

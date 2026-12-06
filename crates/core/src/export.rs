@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use crate::models::{CryptoItem, Evidence, Location, Origin, PqcState, ScanReport, Severity};
+use crate::models::{CryptoItem, Evidence, Location, Origin, ScanReport, Severity};
 
 /// Build a CycloneDX 1.6 CBOM from a report. Algorithms, certificates
 /// and cryptographic material become `cryptographic-asset` components
@@ -32,22 +32,37 @@ pub fn to_cbom(report: &ScanReport) -> Value {
                         .map(str::to_string),
                     _ => None,
                 };
-                components.push(json!({
+                // The version key is omitted when unknown: the schema
+                // requires a string, `null` would invalidate the
+                // document for every downstream consumer.
+                let mut component = json!({
                     "bom-ref": item.id,
                     "type": "library",
                     "name": item.algorithm,
-                    "version": version,
                     "description": item.recommendation,
-                }));
+                });
+                if let Some(version) = version {
+                    component["version"] = json!(version);
+                }
+                components.push(component);
             }
             Origin::FirstParty => match cbom_asset(item) {
                 Some(component) => {
-                    let key = component["cryptoProperties"]["assetType"]
+                    // Algorithms are deduplicated by name: one
+                    // component per distinct algorithm. Material is
+                    // never deduplicated: two private keys are two
+                    // assets, wherever they live.
+                    let is_material = component["cryptoProperties"]["assetType"]
                         .as_str()
-                        .unwrap_or_default()
-                        .to_string()
-                        + ":"
-                        + component["name"].as_str().unwrap_or_default();
+                        .is_some_and(|t| t != "algorithm");
+                    let key = if is_material {
+                        component["bom-ref"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_string()
+                    } else {
+                        format!("algo:{}", component["name"].as_str().unwrap_or_default())
+                    };
                     if seen.insert(key) {
                         components.push(component);
                     }
@@ -63,7 +78,7 @@ pub fn to_cbom(report: &ScanReport) -> Value {
         .map(|uuid| format!("urn:uuid:{uuid}"))
         .unwrap_or_else(|| report.id.clone());
     json!({
-        "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+        "$schema": "https://cyclonedx.org/schema/bom-1.6.schema.json",
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
         "serialNumber": serial,
@@ -106,14 +121,21 @@ fn cbom_asset(item: &CryptoItem) -> Option<Value> {
             });
         }
         "certificate" => {
+            // v0.1 fills the format only: subject, issuer and validity
+            // dates arrive with the TLS audit (phase 4), which reads
+            // certificates properly. Known limitation, documented
+            // here rather than left implicit.
             crypto_properties["certificateProperties"] = json!({
                 "certificateFormat": "X.509 (PEM)",
             });
         }
         _ => {
             // Related cryptographic material: type only, never a
-            // value. Material versioned in a repository is considered
-            // compromised (NIST SP 800-57 key state).
+            // value for secret material. Material versioned in a
+            // repository is considered compromised (NIST SP 800-57
+            // key state). Public material (certificates, public
+            // keys) carries its marker as plain evidence, not a
+            // secret: a public key is public by definition.
             let material_type = match &item.evidence {
                 Some(Evidence::Secret { kind, .. }) => match kind.as_str() {
                     "pem-private-key" => "private-key",
@@ -121,6 +143,7 @@ fn cbom_asset(item: &CryptoItem) -> Option<Value> {
                     "certificate" => "other",
                     _ => "secret-key",
                 },
+                _ if item.algorithm == "Public key" => "public-key",
                 _ => "other",
             };
             let state = if item.category == "hardcoded-secret" {
@@ -143,23 +166,38 @@ fn cbom_asset(item: &CryptoItem) -> Option<Value> {
     }))
 }
 
-/// CycloneDX 1.6 primitive of a detection.
+/// CycloneDX 1.6 primitive of a detection. The mapping follows the
+/// algorithm's role, not a bare string match: signatures (EdDSA,
+/// ML-DSA, SLH-DSA, Falcon, round-3 names), key agreement (ECDH, DH,
+/// X25519), encapsulation (ML-KEM, Kyber, hybrids).
 fn primitive_of(item: &CryptoItem) -> &'static str {
-    match item.algorithm.as_str() {
-        "MD5" | "SHA-1" => "hash",
-        "DES" | "3DES" | "Blowfish" => "block-cipher",
-        "RC4" => "stream-cipher",
-        "AES-ECB" | "CBC" => "block-cipher",
-        "IV" => "other",
-        "Randomness" => "other",
-        "RSA" => "pke",
-        "ECC" | "EdDSA" | "X25519" | "P-256" => "key-agree",
-        "Private key" | "Symmetric key" | "Certificate" | "Public key" => "other",
-        _ => match item.pqc {
-            PqcState::PqcReady if item.algorithm.contains("ML-KEM") => "kem",
-            PqcState::PqcReady => "signature",
-            _ => "other",
-        },
+    let algorithm = item.algorithm.to_lowercase();
+    let contains_any = |needles: &[&str]| needles.iter().any(|n| algorithm.contains(n));
+    match algorithm.as_str() {
+        "md5" | "sha-1" => "hash",
+        "des" | "3des" | "blowfish" | "aes-ecb" | "cbc" => "block-cipher",
+        "rc4" => "stream-cipher",
+        "iv" => "other",
+        "rsa" => "pke",
+        "eddsa" | "ecdsa" => "signature",
+        "ecc" | "ecdh" | "dh" | "x25519" | "p-256" => "key-agree",
+        "private key" | "symmetric key" | "certificate" | "public key" => "other",
+        _ => {
+            if contains_any(&["ml-kem", "mlkem", "kyber", "kem"]) {
+                "kem"
+            } else if contains_any(&[
+                "ml-dsa",
+                "mldsa",
+                "dilithium",
+                "slh-dsa",
+                "sphincs",
+                "falcon",
+            ]) {
+                "signature"
+            } else {
+                "other"
+            }
+        }
     }
 }
 
