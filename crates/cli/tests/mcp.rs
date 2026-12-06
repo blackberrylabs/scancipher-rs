@@ -65,10 +65,17 @@ impl McpClient {
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
+                // The transcript is written BEFORE the message
+                // reaches the channel: request() returns as soon as
+                // the response is received, and the caller must be
+                // able to trust that the transcript already holds
+                // the line it just answered (the order was the
+                // other way around once, and the CI runner lost
+                // the race on the very test that searches it).
+                stdout_lines.lock().unwrap().push(line.clone());
                 if let Ok(message) = serde_json::from_str::<Value>(&line) {
                     let _ = tx.send(message);
                 }
-                stdout_lines.lock().unwrap().push(line);
             }
         });
         let stderr_lines = Arc::clone(&transcript);
