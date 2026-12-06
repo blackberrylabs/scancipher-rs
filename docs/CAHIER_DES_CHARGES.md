@@ -36,7 +36,7 @@ scan-crypto-rs occupe ce créneau, avec une précision : la CLI est un binaire u
 
 **Simple par défaut.** `scan-crypto-rs .` fonctionne sans configuration et affiche un rapport lisible. Chaque option avancée a une valeur par défaut raisonnable. L'outil ne demande jamais de compte, de clé d'API, ni de connexion réseau pour la partie code. Un seul mécanisme de suppression en v0.1 : le fichier `.scan-crypto.toml`, versionnable et relu en revue de code. Le commentaire en ligne de suppression viendra après la v0.1, avec une syntaxe par langage (`#` en Python, `//` en Rust et Go, `--` en SQL), testé en table par extension.
 
-**Orienté migration.** Toute détection d'asymétrique classique porte trois champs supplémentaires : la cible de remplacement NIST (ML-KEM, ML-DSA, SLH-DSA ou hybride), la priorité de migration (haute, moyenne ou basse, selon la durée de vie des données protégées), et la référence du standard visé (FIPS 203, 204 ou 205). Un rapport sans plan de sortie ne sert pas la transition.
+**Orienté migration.** Toute détection d'asymétrique classique porte trois champs supplémentaires : la cible de remplacement NIST (ML-KEM, ML-DSA, SLH-DSA ou hybride), la priorité de migration (haute, moyenne ou basse, selon la durée de vie des données protégées), et la référence du standard visé (FIPS 203, 204 ou 205). Toute règle porte aussi son remplacement classique : remplacer MD5 par SHA-256, 3DES par AES-256, RC4 par AES-GCM, relève de la même discipline de migration, au sens classique cette fois. Un rapport sans plan de sortie ne sert pas la transition.
 
 **Confidentiel.** Quand un secret codé en dur est détecté, le rapport signale sa présence, son type, sa longueur et sa position, rien de plus. Aucun extrait, aucune empreinte : un préfixe tronqué réduit l'espace de recherche d'un attaquant et une empreinte non salée permet de confirmer une clé candidate hors ligne. La non-divulgation est testée automatiquement (voir section 11).
 
@@ -57,7 +57,7 @@ scan-crypto-rs/
     gui/                # application Tauri v2
 ```
 
-Les règles de détection sont des données, pas du code. Chaque règle vit dans `crates/core/rules/*.toml`, embarquée à la compilation par `include_str!` et désérialisée au démarrage. Une règle précise son identifiant (parmi une famille par langage, par exemple `PY-RND-001`), sa catégorie, son motif, sa sévérité, sa recommandation, sa référence (CWE, publication NIST, référentiel), et pour l'asymétrique classique, sa cible de migration. Ce découpage permet de tester les règles en table, d'en ajouter sans toucher au moteur, et de les versionner : le rapport contient `rules_version`. Un corpus étiqueté (fichier, ligne, règle attendue) fige le comportement attendu ; sans lui, aucun rappel ni aucune précision ne se mesurent.
+Les règles de détection sont des données, pas du code. Chaque règle vit dans `crates/core/rules/*.toml`, embarquée à la compilation par `include_str!` et désérialisée au démarrage. Une règle précise son identifiant (parmi une famille par langage, par exemple `PY-RND-001`), sa catégorie, son motif, sa sévérité, sa recommandation, sa référence (CWE, publication NIST, référentiel), et son remplacement : l'algorithme moderne pour un déprécié classique (MD5 vers SHA-256), la cible NIST pour l'asymétrique classique. Ce découpage permet de tester les règles en table, d'en ajouter sans toucher au moteur, et de les versionner : le rapport contient `rules_version`. Un corpus étiqueté (fichier, ligne, règle attendue) fige le comportement attendu ; sans lui, aucun rappel ni aucune précision ne se mesurent.
 
 Dépendances retenues, à figer lors de la phase concernée :
 
@@ -136,10 +136,15 @@ Positions des autorités qui cadrent les recommandations de l'outil :
 - NSA (suite CNSA 2.0, pour les systèmes de sécurité nationale américains) : ML-KEM-1024, ML-DSA-87, LMS et XMSS pour le firmware, transition complète visée vers 2033.
 - ANSSI (avis suivi de décembre 2023, repris dans ses positions récentes) : hybridation systématique entre un algorithme classique éprouvé et un algorithme post-quantique, sauf pour les signatures fondées sur les hachés (SLH-DSA, XMSS, LMS) ; systèmes sensibles migrés d'ici fin 2030 ; exigences de qualification intégrant la menace quantique dès 2027 pour les produits les plus critiques, 2028 pour les autres. Position alignée sur celle du BSI allemand.
 
-Table de correspondance que l'outil applique dans ses recommandations :
+Table de correspondance que l'outil applique dans ses recommandations, pour le remplacement classique et pour la cible post-quantique :
 
-| Usage classique détecté | Cible recommandée |
+| Détection | Cible recommandée |
 |---|---|
+| MD5, SHA-1 (hachage) | SHA-256 au minimum, SHA-3 pour les usages à longue durée de vie |
+| DES, 3DES, RC4, Blowfish (chiffrement symétrique) | AES-256 en GCM, ou ChaCha20-Poly1305 |
+| AES-ECB, CBC sans MAC (modes) | AES-GCM, chiffrement authentifié |
+| Aléa non cryptographique | générateur certifié du langage (`crypto/rand`, `secrets`, `crypto.getRandomValues`) |
+| Courbes ECC faibles | X25519 ou P-256 en transition, puis ML-KEM hybride |
 | RSA, ECDH, DH pour l'échange de clé (TLS et assimilés) | ML-KEM hybride X25519MLKEM768 ; ML-KEM-1024 pour les usages visés par CNSA 2.0 |
 | RSA, ECDSA, EdDSA pour la signature générale | ML-DSA-65 ; ML-DSA-87 pour les usages CNSA 2.0 |
 | Signature de certification ou de grande durée de vie | SLH-DSA |
