@@ -126,10 +126,14 @@ fn run(cli: Cli) -> u8 {
         return usage_error("no target given: pass a path or a host, or use a subcommand");
     }
     // The endpoint audit: the subcommand, or a positional argument
-    // that names a host rather than a path.
+    // that names a host. A positional target that exists on disk is
+    // a code base, whatever it looks like; only a target that does
+    // not exist and carries no path separator is a host.
     let endpoint = match (&cli.command, cli.target.as_deref()) {
         (Some(Command::ScanEndpoint { host, port }), _) => Some((host.clone(), *port)),
-        (None, Some(target)) if looks_like_host(Path::new(target)) => {
+        (None, Some(target))
+            if !Path::new(target).exists() && !target.contains('/') && !target.contains('\\') =>
+        {
             Some((target.to_string(), 443))
         }
         _ => None,
@@ -195,12 +199,6 @@ fn validate_path(path: &Path) -> Result<PathBuf, String> {
     } else {
         Err(format!("path does not exist: {}", path.display()))
     }
-}
-
-/// A host looks like a dotted name, not a file path.
-fn looks_like_host(path: &Path) -> bool {
-    path.to_str()
-        .is_some_and(|s| !s.contains('/') && !s.contains('\\') && s.split('.').count() >= 2)
 }
 
 fn run_mcp_server() -> Result<PathBuf, String> {

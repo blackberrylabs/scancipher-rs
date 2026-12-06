@@ -9,7 +9,7 @@ the phase 4 commit:
 scancipher-rs scan-endpoint github.com
 ```
 
-Result observed on 2025-12-06 (UTC), truncated to the findings:
+Result observed on 2026-12-06 (UTC), truncated to the findings:
 
 ```
 scancipher-rs report for github.com:443

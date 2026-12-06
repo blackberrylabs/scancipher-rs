@@ -74,6 +74,41 @@ fn unreachable_host_target_exits_3() {
     );
 }
 
+/// A positional target that exists on disk is a code base, whatever
+/// it looks like: an existing file with an extension must not be
+/// hijacked into the TLS audit.
+#[test]
+fn existing_file_is_a_code_base_even_with_an_extension() {
+    // A scratch file in the test working directory, created without
+    // a path separator so the auto-detection sees a bare name.
+    let name = format!("scratch-{}.md", std::process::id());
+    std::fs::write(&name, "# nothing cryptographic here\n").expect("scratch file is written");
+    let (code, _, stderr) = run(&[&name]);
+    let _ = std::fs::remove_file(&name);
+    // The failure, if any, comes from the code scanner refusing a
+    // file root - never from the TLS audit trying to resolve the
+    // name as a host.
+    assert!(
+        code == 0 || stderr.contains("not a directory"),
+        "an existing file is routed to the code scan: {stderr}"
+    );
+}
+
+/// A positional target that does not exist and carries no path
+/// separator is a host, even a single-label one: `localhost` must
+/// reach the endpoint audit, not fail as a missing path.
+#[test]
+fn single_label_host_reaches_the_endpoint_audit() {
+    let (code, _, stderr) = run(&["localhost"]);
+    assert_ne!(code, 2, "a host is not a usage error");
+    if code == 3 {
+        assert!(
+            !stderr.contains("path does not exist"),
+            "localhost must be audited as a host, not rejected as a path: {stderr}"
+        );
+    }
+}
+
 /// A missing path is a runtime error, not a usage error.
 #[test]
 fn nonexistent_path_exits_3() {

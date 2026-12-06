@@ -36,8 +36,9 @@ time = { version = "0.3", features = ["formatting", "parsing"] }
 encoding_rs = "0.8"
 quick-xml = "0.41"
 # TLS audit (phase 4, network feature). The aws-lc-rs provider
-# carries the ML-KEM hybrid groups through prefer-post-quantum; its
-# build needs cmake and a C compiler.
+# prefers the ML-KEM hybrid key-exchange groups by default; the
+# prefer-post-quantum feature is obsolete in rustls 0.23.48 and kept
+# only for older resolutions. The build needs cmake and a C compiler.
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws-lc-rs", "prefer-post-quantum"] }
 x509-parser = "0.17"
 webpki-roots = "0.26"

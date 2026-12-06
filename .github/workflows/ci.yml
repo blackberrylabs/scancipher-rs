@@ -30,6 +30,11 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Format
         run: cargo fmt --all -- --check
+      # The fuzz crate is detached (nightly-only to run), but a
+      # broken harness or a dependency drift must fail the build:
+      # check it on the stable toolchain, see fuzz/README.md.
+      - name: Fuzz harnesses type-check
+        run: cargo check --manifest-path fuzz/Cargo.toml --bins
 
   supply-chain:
     name: cargo-deny, cargo-audit

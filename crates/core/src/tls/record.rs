@@ -28,19 +28,27 @@ pub struct Record {
     pub payload: Vec<u8>,
 }
 
-/// Write one record to a stream.
+/// Write one record to a stream. A payload over the protocol
+/// maximum is an error, never a silent truncation.
 pub fn write_record(
     stream: &mut TcpStream,
     content_type: u8,
     version: u16,
     payload: &[u8],
 ) -> std::io::Result<()> {
+    if payload.len() > MAX_RECORD {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "record payload over the protocol maximum",
+        ));
+    }
     let mut frame = Vec::with_capacity(payload.len() + 5);
     frame.push(content_type);
     frame.extend_from_slice(&version.to_be_bytes());
-    let length = u16::try_from(payload.len()).unwrap_or(MAX_RECORD as u16);
+    let length = u16::try_from(payload.len())
+        .expect("payload length is bounded by MAX_RECORD, which fits a u16");
     frame.extend_from_slice(&length.to_be_bytes());
-    frame.extend_from_slice(&payload[..length as usize]);
+    frame.extend_from_slice(payload);
     stream.write_all(&frame)?;
     stream.flush()
 }

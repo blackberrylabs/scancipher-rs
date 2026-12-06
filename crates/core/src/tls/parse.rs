@@ -133,8 +133,10 @@ pub fn parse_client_hello(body: &[u8]) -> Option<OfferedHello> {
             };
             if extension_type == EXT_SUPPORTED_VERSIONS {
                 let mut list = Cursor::new(data);
-                if let Some(count) = list.u8() {
-                    for _ in 0..count {
+                if let Some(byte_len) = list.u8() {
+                    // RFC 8446: the list length counts bytes, two per
+                    // version, not versions.
+                    for _ in 0..byte_len / 2 {
                         if let Some(version) = list.u16() {
                             supported_versions.push(version);
                         }

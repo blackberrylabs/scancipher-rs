@@ -87,9 +87,19 @@ impl Enumerator {
             record_version,
             &handshake_message(&hello),
         )?;
+        let read_deadline = Instant::now() + ATTEMPT_TIMEOUT;
         loop {
-            let Some(record) = read_record(&mut stream)? else {
+            // The read loop carries its own deadline: a server that
+            // keeps streaming records (change cipher spec spam) must
+            // not hold the probe past the per-attempt timeout.
+            if Instant::now() >= read_deadline {
                 return Ok(ProbeOutcome::Closed);
+            }
+            // A clean close, an I/O failure or an oversized record:
+            // the probe is over, the audit is not.
+            let record = match read_record(&mut stream) {
+                Ok(Some(record)) => record,
+                Ok(None) | Err(_) => return Ok(ProbeOutcome::Closed),
             };
             match record.content_type {
                 CT_ALERT => {
@@ -120,11 +130,17 @@ impl Enumerator {
     }
 
     /// True when the server accepts the protocol version. For TLS
-    /// 1.3 the offer rides in supported_versions.
+    /// 1.3 the offer rides in supported_versions. The answer must
+    /// carry the version offered: a stack that answers any hello
+    /// with its own version must not be counted as accepting all of
+    /// them.
     pub fn protocol_accepted(&self, version: u16) -> Result<bool, EnumerateError> {
         let (spec, record_version) = self.offer(version);
         match self.probe(&spec, record_version)? {
-            ProbeOutcome::Hello(_) => Ok(true),
+            ProbeOutcome::Hello(hello) => {
+                let answered = hello.negotiated_version.unwrap_or(hello.legacy_version);
+                Ok(answered == version)
+            }
             _ => Ok(false),
         }
     }
@@ -155,6 +171,13 @@ impl Enumerator {
                     // negotiated version check keeps us honest when
                     // enumerating 1.3 explicitly.
                     if version == V_TLS13 && negotiated != V_TLS13 {
+                        return Ok(accepted);
+                    }
+                    // A server that answers with a suite already
+                    // removed from the offer would spin the loop
+                    // until the budget expires: the enumeration of
+                    // this version ends here, with what was learned.
+                    if accepted.contains(&hello.cipher_suite) {
                         return Ok(accepted);
                     }
                     accepted.push(hello.cipher_suite);

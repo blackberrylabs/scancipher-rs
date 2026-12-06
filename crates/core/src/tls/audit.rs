@@ -28,15 +28,13 @@ const REPORT_NAMESPACE: Uuid = Uuid::from_bytes([
     0x5c, 0x61, 0x2e, 0x41, 0x9b, 0x6d, 0x5f, 0x8e, 0xa3, 0xc2, 0x1d, 0x4b, 0x7e, 0x9f, 0x0a, 0x2c,
 ]);
 
-/// Error of an endpoint audit.
+/// Error of an endpoint audit. A reachable endpoint never produces
+/// an error: every probe failure degrades to an empty answer, and
+/// the report carries what was learned.
 #[derive(Debug, thiserror::Error)]
 pub enum EndpointError {
     #[error("host does not resolve or is unreachable: {0}")]
     Unreachable(String),
-    #[error("the audit budget expired before the probes completed")]
-    BudgetExpired,
-    #[error("io error: {0}")]
-    Io(#[from] std::io::Error),
 }
 
 /// Audit one endpoint. The probe order is fixed (specification 7.3);
@@ -56,22 +54,32 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
         .ok_or_else(|| EndpointError::Unreachable(host.to_string()))?;
     let enumerator = Enumerator::new(address, Some(host.to_string()));
 
+    // Reachability: one plain connection first. A refused or
+    // unroutable endpoint is a runtime error, not an empty report;
+    // everything that follows is a probe, and a probe that fails
+    // mid-way degrades to "no answer", never to a failed audit.
+    std::net::TcpStream::connect_timeout(&address, crate::tls::enumerate::ATTEMPT_TIMEOUT)
+        .map_err(|e| EndpointError::Unreachable(e.to_string()))?;
+
     let mut items = Vec::new();
 
     // --- protocols and suites, weakest to strongest ---
     for version in [V_SSLV3, V_TLS10, V_TLS11, V_TLS12, V_TLS13] {
+        // The budget is a truncation, not a failure: the report
+        // keeps what was learned before the deadline. A mid-probe
+        // I/O failure reads as "not accepted".
         let accepted = match enumerator.protocol_accepted(version) {
             Ok(accepted) => accepted,
-            Err(EnumerateError::DeadlineExceeded) => return Err(EndpointError::BudgetExpired),
-            Err(EnumerateError::Io(e)) => return Err(EndpointError::Io(e)),
+            Err(EnumerateError::DeadlineExceeded) => break,
+            Err(EnumerateError::Io(_)) => false,
         };
         if !accepted {
             continue;
         }
         let suites_accepted = match enumerator.enumerate_suites(version) {
             Ok(suites) => suites,
-            Err(EnumerateError::DeadlineExceeded) => return Err(EndpointError::BudgetExpired),
-            Err(EnumerateError::Io(e)) => return Err(EndpointError::Io(e)),
+            Err(EnumerateError::DeadlineExceeded) => break,
+            Err(EnumerateError::Io(_)) => Vec::new(),
         };
         if version == V_SSLV3 || version == V_TLS10 || version == V_TLS11 {
             items.push(protocol_item(
@@ -140,7 +148,7 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
 
     // --- compression probe: a dedicated offer, since the suite
     // loops do not expose the ServerHello bytes ---
-    let compression_probe = probe_compression(&enumerator).ok().flatten();
+    let compression_probe = probe_compression(&enumerator);
     if compression_probe == Some(true) {
         items.push(probe_item(
             host,
@@ -168,8 +176,8 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
     // --- reference negotiation, certificate chain and facts. A
     // server that cannot complete a modern handshake (only obsolete
     // protocols, no shared suite) still gets its protocol and suite
-    // findings; the certificate analysis is simply absent, never a
-    // failed audit ---
+    // findings; the certificate analysis is absent and the report
+    // says so, it never fails the audit ---
     let server_name = rustls::pki_types::ServerName::try_from(host.to_string())
         .map_err(|e| EndpointError::Unreachable(e.to_string()))?;
     let now = OffsetDateTime::now_utc();
@@ -178,12 +186,22 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
             .ok()
             .map(|facts| (n, facts))
     });
-    if let Some((negotiation, facts)) = negotiation.as_ref()
-        && let Some(leaf) = facts.first()
-    {
-        certificate_items(host, port, leaf, facts, negotiation)
-            .into_iter()
-            .for_each(|item| items.push(item));
+    match negotiation.as_ref() {
+        Some((negotiation, facts)) => {
+            if let Some(leaf) = facts.first() {
+                certificate_items(host, port, leaf, facts, negotiation)
+                    .into_iter()
+                    .for_each(|item| items.push(item));
+            }
+        }
+        None => items.push(probe_item(
+            host,
+            port,
+            "CERT-ANALYSIS-SKIPPED",
+            Severity::Info,
+            "Certificate",
+            "The reference negotiation did not complete: the certificate chain could not be collected, so the certificate checks (expiry, signatures, key sizes, trust, hostname) were skipped. The protocol and suite findings stand on their own.",
+        )),
     }
 
     // --- PQC negotiation ---
@@ -219,12 +237,18 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
     }
 
     // --- the quantum block, per section 6.4 for a network target ---
-    let leaf = negotiation.as_ref().and_then(|(_, facts)| facts.first());
+    let facts = negotiation
+        .as_ref()
+        .map(|(_, facts)| facts.as_slice())
+        .unwrap_or(&[]);
+    let leaf = facts.first();
     let cert_is_asymmetric = leaf.is_some_and(|f| f.key_algorithm != "unknown");
-    // The 2048-bit floor is an RSA rule: a P-256 certificate is not
+    // The 2048-bit floor is an RSA rule and applies across the
+    // chain, not just the leaf: a P-256 certificate is not
     // undersized, its strength is not measured in key bits.
-    let cert_undersized =
-        leaf.is_some_and(|f| f.key_algorithm == "RSA" && f.key_bits.is_some_and(|b| b < 2048));
+    let cert_undersized = facts
+        .iter()
+        .any(|f| f.key_algorithm == "RSA" && f.key_bits.is_some_and(|b| b < 2048));
     let at_risk = cert_undersized;
     let exposure = if at_risk {
         QuantumExposure::AtRisk
@@ -280,56 +304,72 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
 
 /// Probe one ClientHello and capture the ServerHello: the
 /// compression method of the answer says whether the server ever
-/// picks TLS compression.
-fn probe_compression(enumerator: &Enumerator) -> Result<Option<bool>, std::io::Error> {
-    let spec = ClientHelloSpec::new(V_TLS12, vec![0x002F], None);
+/// picks TLS compression. The offer carries the full suite list and
+/// the server name, like every other probe: on a vhosted endpoint
+/// the answer must describe the audited host, and a single-suite
+/// offer loses the negotiation on servers that only accept ECDHE.
+fn probe_compression(enumerator: &Enumerator) -> Option<bool> {
+    let suites_offered: Vec<u16> = suites::SUITES_12.iter().map(|s| s.code).collect();
+    let spec = ClientHelloSpec::new(V_TLS12, suites_offered, enumerator.server_name.clone());
     let mut stream = std::net::TcpStream::connect_timeout(
         &enumerator.address,
-        std::time::Duration::from_secs(5),
-    )?;
-    stream.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
-    stream.set_write_timeout(Some(std::time::Duration::from_secs(5)))?;
+        crate::tls::enumerate::ATTEMPT_TIMEOUT,
+    )
+    .ok()?;
+    stream
+        .set_read_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
+        .ok()?;
+    stream
+        .set_write_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
+        .ok()?;
     write_record(
         &mut stream,
         CT_HANDSHAKE,
         V_TLS12,
         &handshake_message(&spec.build()),
-    )?;
-    while let Some(record) = read_record(&mut stream)? {
+    )
+    .ok()?;
+    let read_deadline = std::time::Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT;
+    while std::time::Instant::now() < read_deadline {
+        let record = match read_record(&mut stream) {
+            Ok(Some(record)) => record,
+            Ok(None) | Err(_) => return None,
+        };
         if record.content_type == CT_HANDSHAKE {
             for (message_type, body) in handshake_messages(&record.payload) {
                 if message_type == 2 {
                     if let Some(hello) = parse_server_hello(body) {
-                        return Ok(Some(hello.compression != 0));
+                        return Some(hello.compression != 0);
                     }
-                    return Ok(None);
+                    return None;
                 }
             }
         }
         if record.content_type == CT_ALERT {
-            return Ok(None);
+            return None;
         }
     }
-    Ok(None)
+    None
 }
 
 /// Heartbleed probe: after a TLS 1.2 ServerHelloDone, send a
-/// heartbeat request whose declared length exceeds its payload. A
-/// server that echoes more than it was sent leaks memory
-/// (CVE-2014-0160).
+/// heartbeat request whose declared length exceeds its payload. The
+/// request is 4 bytes on the wire; an honest RFC 6520 echo answers
+/// with the same payload plus padding, a leak answers with more
+/// than it was ever sent (CVE-2014-0160).
 fn heartbleed_probe(enumerator: &Enumerator) -> Option<bool> {
     let suites: Vec<u16> = suites::SUITES_12.iter().map(|s| s.code).collect();
-    let spec = ClientHelloSpec::new(V_TLS12, suites, None);
+    let spec = ClientHelloSpec::new(V_TLS12, suites, enumerator.server_name.clone());
     let mut stream = std::net::TcpStream::connect_timeout(
         &enumerator.address,
-        std::time::Duration::from_secs(5),
+        crate::tls::enumerate::ATTEMPT_TIMEOUT,
     )
     .ok()?;
     stream
-        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .set_read_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
         .ok()?;
     stream
-        .set_write_timeout(Some(std::time::Duration::from_secs(5)))
+        .set_write_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
         .ok()?;
     write_record(
         &mut stream,
@@ -338,9 +378,14 @@ fn heartbleed_probe(enumerator: &Enumerator) -> Option<bool> {
         &handshake_message(&spec.build()),
     )
     .ok()?;
+    let read_deadline = std::time::Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT;
     // Read until ServerHelloDone (type 14) or a close.
     let mut done = false;
-    while let Some(record) = read_record(&mut stream).ok()? {
+    while std::time::Instant::now() < read_deadline {
+        let record = match read_record(&mut stream) {
+            Ok(Some(record)) => record,
+            Ok(None) | Err(_) => return Some(false),
+        };
         match record.content_type {
             CT_HANDSHAKE => {
                 for (message_type, _) in handshake_messages(&record.payload) {
@@ -365,11 +410,17 @@ fn heartbleed_probe(enumerator: &Enumerator) -> Option<bool> {
     request.extend_from_slice(&0x4000u16.to_be_bytes());
     request.push(0x42);
     write_record(&mut stream, CT_HEARTBEAT, V_TLS12, &request).ok()?;
-    while let Some(record) = read_record(&mut stream).ok()? {
+    let request_len = request.len();
+    while std::time::Instant::now() < read_deadline {
+        let record = match read_record(&mut stream) {
+            Ok(Some(record)) => record,
+            Ok(None) | Err(_) => return Some(false),
+        };
         match record.content_type {
-            // A heartbeat answer of any size: the server processed a
-            // request whose payload was 1 byte and declared 16 KB.
-            CT_HEARTBEAT => return Some(true),
+            // A heartbeat answer longer than the request leaks
+            // memory the server was never sent; an honest echo of
+            // the 4-byte request does not.
+            CT_HEARTBEAT => return Some(record.payload.len() > request_len),
             CT_ALERT => return Some(false),
             _ => continue,
         }
@@ -416,6 +467,11 @@ fn certificate_items(
         breakable_today: false,
         alternatives: Vec::new(),
     };
+    if leaf.days_until_valid > 0 {
+        items.push(item("CERT-NOT-YET-VALID", "Certificate is not valid yet", Severity::High,
+            "The certificate's validity begins in the future: a client that checks dates must refuse the connection. Check the clock, then the issuing process.",
+            "Certificate", Some("CWE-324")));
+    }
     if leaf.days_to_expiry < 0 {
         items.push(item("CERT-EXPIRED", "Expired certificate", Severity::Critical,
             "The certificate is expired: every client that validates it must refuse the connection.",
@@ -435,13 +491,19 @@ fn certificate_items(
             "A certificate of the chain is signed with SHA-1, which no longer resists collisions. Reissue with SHA-256 or beyond.",
             "SHA-1", Some("CWE-327")));
     }
-    if leaf.key_algorithm == "RSA" && leaf.key_bits.is_some_and(|bits| bits < 2048) {
+    // Key sizes across the chain, not just the leaf (section 7.1):
+    // an undersized intermediate weakens the chain even under a
+    // healthy leaf.
+    if chain
+        .iter()
+        .any(|f| f.key_algorithm == "RSA" && f.key_bits.is_some_and(|bits| bits < 2048))
+    {
         let mut small = item(
             "CERT-SMALLKEY",
             "Undersized certificate key",
             Severity::High,
-            "The certificate key is under 2048 bits and breakable today. Reissue with RSA 3072, EC P-256, or move directly to the post-quantum targets.",
-            leaf.key_algorithm,
+            "A certificate of the chain holds an RSA key under 2048 bits, breakable today. Reissue with RSA 3072, EC P-256, or move directly to the post-quantum targets.",
+            "RSA",
             Some("CWE-326"),
         );
         small.breakable_today = true;

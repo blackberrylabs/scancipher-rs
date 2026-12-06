@@ -3,6 +3,32 @@
   "files_skipped": 0,
   "items": [
     {
+      "algorithm": "Certificate",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "tls-probe",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "Certificate",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "The reference negotiation did not complete: the certificate chain could not be collected, so the certificate checks (expiry, signatures, key sizes, trust, hostname) were skipped. The protocol and suite findings stand on their own.",
+      "referential": null,
+      "rule_id": "CERT-ANALYSIS-SKIPPED",
+      "severity": "info",
+      "title": "Certificate active"
+    },
+    {
       "algorithm": "OpenSSL heartbeat",
       "alternatives": [],
       "breakable_today": false,
@@ -309,7 +335,7 @@
   "summary": {
     "critical": 1,
     "high": 6,
-    "info": 1,
+    "info": 2,
     "low": 0,
     "medium": 3,
     "suppressed": 0

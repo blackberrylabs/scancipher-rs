@@ -158,6 +158,9 @@ pub struct CertFacts {
     pub self_signed: bool,
     /// Days until expiry; negative when expired.
     pub days_to_expiry: i64,
+    /// Days until the certificate becomes valid; positive when the
+    /// certificate is not valid yet.
+    pub days_until_valid: i64,
     /// True when the signature algorithm is SHA-1.
     pub sha1_signed: bool,
     /// Public key size in bits, when the algorithm reports one.
@@ -189,7 +192,10 @@ pub fn analyze_one(der: &[u8], now: time::OffsetDateTime) -> Result<CertFacts, S
     let subject = cert.subject().to_string();
     let issuer = cert.issuer().to_string();
     let not_after = cert.tbs_certificate.validity.not_after.to_datetime();
-    let days_to_expiry = (not_after.unix_timestamp() - now.unix_timestamp()).div_euclid(86_400);
+    let not_before = cert.tbs_certificate.validity.not_before.to_datetime();
+    let now_epoch = now.unix_timestamp();
+    let days_to_expiry = (not_after.unix_timestamp() - now_epoch).div_euclid(86_400);
+    let days_until_valid = (not_before.unix_timestamp() - now_epoch).div_euclid(86_400);
 
     let signature_oid = cert.signature_algorithm.algorithm.to_string();
     let sha1_signed = matches!(
@@ -241,8 +247,15 @@ pub fn analyze_one(der: &[u8], now: time::OffsetDateTime) -> Result<CertFacts, S
     }
 
     Ok(CertFacts {
+        // DN equality is a heuristic, not a signature check: a
+        // cross-signed certificate that repeats its issuer DN would
+        // pass. Known limitation of v0.1; a self-signature
+        // verification would need the leaf public key, which the
+        // analysis already holds, and is arbitrated with the
+        // broader RFC 5280 linting after phase 4.
         self_signed: subject == issuer,
         days_to_expiry,
+        days_until_valid,
         sha1_signed,
         key_bits: key_bits.map(|b| b as u32),
         key_algorithm,
@@ -252,7 +265,7 @@ pub fn analyze_one(der: &[u8], now: time::OffsetDateTime) -> Result<CertFacts, S
 }
 
 /// True when a host matches the certificate's names: exact DNS SANs,
-/// a leftmost-label wildcard, or an IP SAN.
+/// a leftmost-label wildcard (RFC 6125), or an IP SAN.
 pub fn hostname_matches(sans: &[String], host: &str) -> bool {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     for name in sans {
@@ -260,14 +273,102 @@ pub fn hostname_matches(sans: &[String], host: &str) -> bool {
         if name == host {
             return true;
         }
-        if let Some(rest) = name
-            .strip_prefix("*.")
-            .and_then(|prefix| host.strip_prefix(prefix))
-            && !rest.starts_with('.')
-            && !rest.starts_with('-')
+        // A wildcard covers exactly one label: `*.example.com`
+        // matches `www.example.com`, never the bare `example.com`
+        // and never `a.b.example.com`.
+        if let Some(base) = name.strip_prefix("*.")
+            && let Some(prefixed) = host.strip_suffix(base)
+            && let Some(label) = prefixed.strip_suffix('.')
+            && !label.is_empty()
+            && !label.contains('.')
         {
             return true;
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One self-signed certificate with the given SAN and validity.
+    fn certificate(
+        san: &str,
+        not_before: time::OffsetDateTime,
+        not_after: time::OffsetDateTime,
+    ) -> Vec<u8> {
+        let mut params =
+            rcgen::CertificateParams::new(vec![san.to_string()]).expect("certificate parameters");
+        params.not_before = not_before;
+        params.not_after = not_after;
+        let key_pair = rcgen::KeyPair::generate().expect("key pair");
+        let cert = params.self_signed(&key_pair).expect("certificate");
+        cert.der().as_ref().to_vec()
+    }
+
+    #[test]
+    fn hostname_matching_follows_rfc_6125() {
+        let sans = vec![
+            "example.com".to_string(),
+            "*.wildcard.example".to_string(),
+            "192.168.7.1".to_string(),
+        ];
+        // Exact names match, with or without the trailing dot.
+        assert!(hostname_matches(&sans, "example.com"));
+        assert!(hostname_matches(&sans, "example.com."));
+        // A wildcard covers exactly one leftmost label.
+        assert!(hostname_matches(&sans, "www.wildcard.example"));
+        assert!(!hostname_matches(&sans, "wildcard.example"));
+        assert!(!hostname_matches(&sans, "a.b.wildcard.example"));
+        // Case and padding do not matter.
+        assert!(hostname_matches(&sans, "WWW.WILDCARD.EXAMPLE"));
+        // Unrelated names and IP forms do not match.
+        assert!(!hostname_matches(&sans, "other.example"));
+        assert!(!hostname_matches(&sans, "192.168.7.2"));
+        // An IP SAN matches the IP, not a name.
+        assert!(hostname_matches(&sans, "192.168.7.1"));
+        // An empty SAN list matches nothing.
+        assert!(!hostname_matches(&[], "example.com"));
+    }
+
+    #[test]
+    fn expired_certificate_reports_negative_days() {
+        let now = time::OffsetDateTime::now_utc();
+        let der = certificate(
+            "expired.example",
+            now - time::Duration::days(400),
+            now - time::Duration::days(10),
+        );
+        let facts = analyze_one(&der, now).expect("parses");
+        // Exactly ten days minus the microseconds the test took:
+        // the count sits at -10 or -11.
+        assert!(facts.days_to_expiry <= -10 && facts.days_to_expiry >= -11);
+        assert!(facts.days_until_valid < 0);
+        assert!(facts.self_signed);
+        assert_eq!(facts.key_algorithm, "EC");
+        assert_eq!(facts.key_bits, Some(256));
+    }
+
+    #[test]
+    fn not_yet_valid_certificate_reports_positive_days() {
+        let now = time::OffsetDateTime::now_utc();
+        let der = certificate(
+            "future.example",
+            now + time::Duration::days(10),
+            now + time::Duration::days(400),
+        );
+        let facts = analyze_one(&der, now).expect("parses");
+        // Ten days minus the microseconds the test took.
+        assert!(facts.days_until_valid >= 9 && facts.days_until_valid <= 10);
+        assert!(facts.days_to_expiry > 0);
+    }
+
+    #[test]
+    fn wildcard_san_is_collected() {
+        let now = time::OffsetDateTime::now_utc();
+        let der = certificate("*.wildcard.example", now, now + time::Duration::days(400));
+        let facts = analyze_one(&der, now).expect("parses");
+        assert_eq!(facts.sans, vec!["*.wildcard.example".to_string()]);
+    }
 }

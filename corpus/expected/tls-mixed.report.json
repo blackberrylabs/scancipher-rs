@@ -1,0 +1,192 @@
+{
+  "files_scanned": 0,
+  "files_skipped": 0,
+  "items": [
+    {
+      "algorithm": "Certificate",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "tls-certificate",
+      "cwe": "CWE-295",
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "Certificate",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "A self-signed certificate carries no third-party identity: a client cannot know whom it talks to.",
+      "referential": null,
+      "rule_id": "CERT-SELF-SIGNED",
+      "severity": "high",
+      "title": "Self-signed certificate"
+    },
+    {
+      "algorithm": "X25519MLKEM768",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "pqc-detected",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "X25519MLKEM768",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "pqc-hybrid",
+      "recommendation": "The server negotiates the X25519MLKEM768 hybrid key exchange: the channel is protected against a quantum adversary.",
+      "referential": "NIST",
+      "rule_id": "PQC-HYBRID-ACCEPTED",
+      "severity": "info",
+      "title": "Post-quantum hybrid key exchange accepted"
+    },
+    {
+      "algorithm": "TLS 1.2",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "tls-protocol",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "TLS 1.2",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "TLS 1.2 is accepted: a modern protocol, positive mention (accepted).",
+      "referential": "NIST",
+      "rule_id": "PROTO-MODERN",
+      "severity": "info",
+      "title": "TLS 1.2 accepted"
+    },
+    {
+      "algorithm": "TLS 1.3",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "tls-protocol",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "TLS 1.3",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "TLS 1.3 is accepted: a modern protocol, positive mention (accepted).",
+      "referential": "NIST",
+      "rule_id": "PROTO-MODERN",
+      "severity": "info",
+      "title": "TLS 1.3 accepted"
+    },
+    {
+      "algorithm": "ECDHE-ECDSA-AES128-GCM-SHA256/ECDHE-ECDSA-AES256-GCM-SHA384/ECDHE-ECDSA-CHACHA20-POLY1305",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "cipher-suite",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "ECDHE-ECDSA-AES128-GCM-SHA256, ECDHE-ECDSA-AES256-GCM-SHA384, ECDHE-ECDSA-CHACHA20-POLY1305",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "Forward-secret suites are accepted: positive mention (forward-secret suites accepted).",
+      "referential": "NIST",
+      "rule_id": "SUITE-FS",
+      "severity": "info",
+      "title": "TLS 1.2 - forward-secret suites accepted"
+    },
+    {
+      "algorithm": "TLS_AES_128_GCM_SHA256/TLS_AES_256_GCM_SHA384/TLS_CHACHA20_POLY1305_SHA256",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "cipher-suite",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "Forward-secret suites are accepted: positive mention (forward-secret suites accepted).",
+      "referential": "NIST",
+      "rule_id": "SUITE-FS",
+      "severity": "info",
+      "title": "TLS 1.3 - forward-secret suites accepted"
+    }
+  ],
+  "quantum": {
+    "at_risk": false,
+    "classical_usages": 1,
+    "exposure": "long-lived",
+    "long_lived_usages": 1,
+    "migration_priorities": {
+      "high": 0,
+      "low": 0,
+      "medium": 1
+    },
+    "pqc_ready_usages": 1
+  },
+  "scanner": {
+    "rules_version": "2026-12.1",
+    "version": "0.1.0-alpha.1"
+  },
+  "schema_version": 1,
+  "summary": {
+    "critical": 0,
+    "high": 1,
+    "info": 5,
+    "low": 0,
+    "medium": 0,
+    "suppressed": 0
+  },
+  "target": {
+    "host": "localhost",
+    "port": "<port>",
+    "type": "network"
+  }
+}
