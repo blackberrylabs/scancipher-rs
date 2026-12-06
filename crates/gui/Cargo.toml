@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 
 # Phase 1: shell without the Tauri dependency, so that the workspace
 # builds without webkit2gtk or cmake. The frontend arrives in phase 6.

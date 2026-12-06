@@ -5,16 +5,18 @@ members = [
     "crates/cli",
     "crates/mcp",
     "crates/gui",
+    "crates/scancipher",
 ]
 # The fuzz crate is detached: it requires the nightly toolchain and
 # stays out of the usual workspace commands.
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 rust-version = "1.94"
 license = "MIT"
+repository = "https://github.com/blackberrylabs/scancipher-rs"
 
 [workspace.dependencies]
 scancipher-core = { path = "crates/core" }

@@ -147,8 +147,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "scancipher"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "scancipher-core",
+]
+
+[[package]]
 name = "scancipher-core"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -157,11 +164,11 @@ dependencies = [
 
 [[package]]
 name = "scancipher-gui"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "scancipher-mcp"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "scancipher-core",
  "thiserror",
@@ -169,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "scancipher-rs"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "clap",
  "scancipher-core",

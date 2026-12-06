@@ -1,0 +1,14 @@
+[package]
+name = "scancipher"
+description = "Umbrella crate of the scancipher-rs project: re-exports the scancipher-core engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+scancipher-core = { workspace = true }
+
+[lints]
+workspace = true
