@@ -1,3 +1,7 @@
 /target
 /dist
+**/dist
+**/node_modules
+crates/gui/ui/gen
 *.log
+.DS_Store

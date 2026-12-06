@@ -1,6 +1,6 @@
 # scan-crypto-rs : cahier des charges
 
-Version 0.3. Rédigé le 6 décembre 2026, intègre la contre-relecture indépendante du même jour.
+Version 0.4. Rédigé le 6 décembre 2026, intègre les deux contre-relectures indépendantes du même jour et les quatre arbitrages du propriétaire (GUI sans Tauri en phase 1, sous-commande `mcp`, MPL-2.0 acceptée, MSRV 1.94).
 
 ## 1. Objet
 
@@ -26,13 +26,13 @@ La conséquence opérationnelle est un inventaire : chaque organisation doit sav
 
 Trois outils open source servent de référence. CryptoScan (IBM Research, Python) audite le code source et produit des CBOM ; il reste lent sur les grosses bases et suppose une machine virtuelle. CBOMkit (IBM) apporte la partie services et tableaux de bord, en Java, avec des composants serveur à déployer. testssl.sh (bash) reste la référence de l'audit TLS en ligne de commande ; il requiert bash et des binaires externes, et ne couvre pas le code source. Aucun des trois ne s'exécute comme un binaire unique et local, sans service déployé, et aucun n'articule l'inventaire du code avec des priorités de migration post-quantique.
 
-scan-crypto-rs occupe ce créneau, avec une précision : la CLI est un binaire unique sans dépendance d'exécution ; l'application graphique est un paquet distinct qui dépend de la visionneuse web du système (WebView2 sous Windows, WebKitGTK sous Linux), car Tauri l'exige. L'outil unifie l'audit du code et l'audit TLS, chiffre l'exposition quantique par la durée de vie des données, et expose ses capacités aux assistants IA via MCP. Le public visé est l'ingénieur sécurité, la chaîne d'intégration continue, et l'agent IA qui écrit du code.
+scan-crypto-rs occupe ce créneau, avec une précision : la CLI est un binaire unique sans dépendance d'exécution ; l'application graphique est un paquet distinct qui embarque ou installe sa visionneuse web (amorçage WebView2 sous Windows, WebKitGTK sous Linux), car Tauri l'exige. L'outil unifie l'audit du code et l'audit TLS, chiffre l'exposition quantique par la durée de vie des données, et expose ses capacités aux assistants IA via MCP. Le public visé est l'ingénieur sécurité, la chaîne d'intégration continue, et l'agent IA qui écrit du code.
 
 ## 4. Principes
 
 **Local par défaut.** L'outil n'envoie rien : pas de télémétrie, pas d'API distante, pas d'envoi de rapport. La nuance doit être écrite : un assistant IA qui consomme le serveur MCP peut être distant, et ce qui entre dans son contexte quitte la machine. Le serveur MCP rédige donc le champ `evidence` par défaut, et sa documentation le dit. La vérification de révocation des certificats, qui interroge l'autorité émettrice, est hors périmètre de la v0.1.
 
-**Déterministe pour la partie code.** Deux exécutions sur la même base de code produisent le même rapport, à l'horodatage près : détections triées dans un ordre stable (chemin relatif, ligne, règle), horodatages en UTC au format RFC 3339, identifiants de rapport dérivés du contenu (UUID version 5), chemins relatifs à la racine scannée. L'audit réseau est soumis au temps par nature (expiration de certificat) et l'état du serveur : pour lui, la garantie porte sur l'ordre des sondes et le tri des résultats, pas sur l'identité des rapports.
+**Déterministe pour la partie code.** Deux exécutions sur la même base de code produisent le même rapport, à l'horodatage près : détections triées dans un ordre stable (chemin relatif, ligne, règle), horodatages en UTC au format RFC 3339, identifiant de rapport en UUID version 5 dérivé d'un sous-ensemble défini (racine, version des règles, détections normalisées), qui exclut l'horodatage et les octets de secrets, avec un espace de noms figé dans le code, chemins relatifs à la racine scannée. L'audit réseau est soumis au temps par nature (expiration de certificat) et l'état du serveur : pour lui, la garantie porte sur l'ordre des sondes et le tri des résultats, pas sur l'identité des rapports.
 
 **Simple par défaut.** `scan-crypto-rs .` fonctionne sans configuration et affiche un rapport lisible. Chaque option avancée a une valeur par défaut raisonnable. L'outil ne demande jamais de compte, de clé d'API, ni de connexion réseau pour la partie code. Un seul mécanisme de suppression en v0.1 : le fichier `.scan-crypto.toml`, versionnable et relu en revue de code. Le commentaire en ligne de suppression viendra après la v0.1, avec une syntaxe par langage (`#` en Python, `//` en Rust et Go, `--` en SQL), testé en table par extension.
 
@@ -40,7 +40,7 @@ scan-crypto-rs occupe ce créneau, avec une précision : la CLI est un binaire u
 
 **Confidentiel.** Quand un secret codé en dur est détecté, le rapport signale sa présence, son type, sa longueur et sa position, rien de plus. Aucun extrait, aucune empreinte : un préfixe tronqué réduit l'espace de recherche d'un attaquant et une empreinte non salée permet de confirmer une clé candidate hors ligne. La non-divulgation est testée automatiquement (voir section 11).
 
-**Open source.** Licence MIT pour le code, règles et documentation incluses. Les emprunts de motifs à gitleaks (MIT) sont crédités dans le fichier des licences.
+**Open source.** Licence MIT pour le code, règles et documentation incluses. Les emprunts de motifs à gitleaks (MIT) et l'obligation de reliaison LGPL de WebKitGTK sont crédités dans le fichier de notices tierces.
 
 ## 5. Architecture
 
@@ -49,12 +49,15 @@ Le projet est un workspace Cargo de quatre crates. Le moteur est une librairie s
 ```
 scan-crypto-rs/
   Cargo.toml            # racine du workspace
+  fuzz/                 # cibles cargo-fuzz, manifeste détaché (nightly)
   crates/
     core/               # moteur de scan, modèles, règles (feature network)
+      data/cyclonedx/   # schémas CycloneDX 1.6 épinglés, publiers avec le crate
       rules/*.toml      # règles de détection, données versionnées
-    cli/                # binaire scan-crypto-rs
-    mcp/                # serveur MCP sur stdio (rmcp)
-    gui/                # application Tauri v2
+    cli/                # binaire scan-crypto-rs, sous-commande mcp incluse
+    mcp/                # serveur MCP sur stdio (rmcp), appelé par cli
+    gui/                # application Tauri v2 (phase 6)
+  corpus/               # labeled, healthy, tls, expected (rapports d'or)
 ```
 
 Les règles de détection sont des données, pas du code. Chaque règle vit dans `crates/core/rules/*.toml`, embarquée à la compilation par `include_str!` et désérialisée au démarrage. Une règle précise son identifiant (parmi une famille par langage, par exemple `PY-RND-001`), sa catégorie, son motif, sa sévérité, sa recommandation, sa référence (CWE, publication NIST, référentiel), et son remplacement : l'algorithme moderne pour un déprécié classique (MD5 vers SHA-256), la cible NIST pour l'asymétrique classique. Ce découpage permet de tester les règles en table, d'en ajouter sans toucher au moteur, et de les versionner : le rapport contient `rules_version`. Un corpus étiqueté (fichier, ligne, règle attendue) fige le comportement attendu ; sans lui, aucun rappel ni aucune précision ne se mesurent.
@@ -64,12 +67,12 @@ Dépendances retenues, à figer lors de la phase concernée :
 | Domaine | Crates |
 |---|---|
 | CLI et erreurs | `clap` (derive), `serde`, `serde_json`, `thiserror` |
-| Parcours et règles | `ignore` (parcours parallèle intégré), `rayon` (traitement), `regex` avec `aho-corasick` (filtrage multi-motifs), `toml`, `sha2` (identifiants stables), `time` (RFC 3339) |
+| Parcours et règles | `ignore` (parcours parallèle intégré), `rayon` (traitement), `regex` avec `aho-corasick` (filtrage multi-motifs), `toml`, `sha2` (identifiants stables), `uuid` (v5, espace de noms figé), `time` (RFC 3339) |
 | Encodage | `encoding_rs` (fichiers non UTF-8, UTF-16) |
-| Réseau et certificats (feature `network`) | `tokio`, `rustls` (support ML-KEM natif depuis 0.23.22), `x509-parser`, `webpki-roots` |
+| Réseau et certificats (feature `network`) | `tokio`, `rustls` avec son fournisseur `aws-lc-rs` (groupes hybrides ML-KEM ; cmake requis à la compilation), `x509-parser`, `webpki-roots` (MPL-2.0, acceptée) |
 | Serveur MCP | `rmcp` (MIT/Apache) |
-| Interface graphique | `tauri` v2, frontend HTML/TypeScript + Tailwind |
-| Tests et validation | `jsonschema`, `cargo-fuzz` |
+| Interface graphique (phase 6) | `tauri` v2, frontend HTML/TypeScript + Tailwind |
+| Tests et validation | `jsonschema`, `quick-xml` (`pom.xml`), `rcgen` et `tokio-rustls` (serveurs de test), `cargo-fuzz` |
 
 `walkdir` n'est pas retenu : la crate `ignore` fournit le parcours parallèle. La confirmation par arbre syntaxique via `tree-sitter` reste une piste conditionnelle, arbitrée après la phase 3 sur des critères écrits (rappel mesuré, nombre de grammaires, coût de maintenance), pas un engagement de version.
 
@@ -116,9 +119,11 @@ Le risque quantique se chiffre par ce que l'algorithme protège, pas seulement p
 
 Chaque cible de remplacement suit les standards NIST : échange de clé RSA ou ECDH vers ML-KEM (FIPS 203) ou hybride X25519+ML-KEM ; signature RSA, ECDSA ou EdDSA vers ML-DSA (FIPS 204) ou SLH-DSA (FIPS 205) selon le contexte de certification.
 
+L'exposition quantique du rapport se dérive ainsi : un asymétrique cassable dès aujourd'hui (RSA < 2048, DH < 2048, courbe faible) présent dans la cible donne `at-risk`, qui prime sur tout le reste ; sinon la présence d'un usage `long` donne `long-lived` ; sinon tout asymétrique classique détecté donne `legacy-only`, les usages `unknown` y comptant avec leur priorité moyenne et une mention « à clarifier » ; l'absence totale d'asymétrique classique donne `none`. Pour une cible réseau, le bloc quantique rapporte l'acceptation de l'hybride X25519MLKEM768 et une exposition dérivée de l'échange observé : `at-risk` si la clé du certificat est de taille insuffisante, `long-lived` sinon, le certificat étant par nature un secret de longue durée.
+
 ### 6.5 Algorithmes post-quantiques validés et table de correspondance
 
-L'outil n'implémente aucune primitive cryptographique. Écrire un KEM ou une signature sans fuite par canal auxiliaire demande des compétences de cryptographie implémentationnelle (temps constant, matériel) que le projet n'a pas vocation à mobiliser : une implémentation maison serait le maillon faible d'un outil qui se veut garde-fou. L'outil recommande des algorithmes validés et, quand il doit négocier (audit TLS), s'appuie sur des implémentations existantes et éprouvées : `rustls` 0.23.22 et suivants intègre nativement les échanges ML-KEM purs et hybrides via sa fonctionnalité `prefer-post-quantum`.
+L'outil n'implémente aucune primitive cryptographique. Écrire un KEM ou une signature sans fuite par canal auxiliaire demande des compétences de cryptographie implémentationnelle (temps constant, matériel) que le projet n'a pas vocation à mobiliser : une implémentation maison serait le maillon faible d'un outil qui se veut garde-fou. L'outil recommande des algorithmes validés et, quand il doit négocier (audit TLS), s'appuie sur des implémentations existantes et éprouvées : `rustls` 0.23.22 et suivants intègre les groupes hybrides X25519MLKEM768 et SecP256r1MLKEM768 via sa fonctionnalité `prefer-post-quantum`, avec le fournisseur cryptographique `aws-lc-rs`.
 
 Les algorithmes existent et sont validés. État des standards au 6 décembre 2026 :
 
@@ -153,7 +158,7 @@ Table de correspondance que l'outil applique dans ses recommandations, pour le r
 
 ### 6.6 Inventaire des dépendances
 
-Le code écrit à la main n'est pas la majorité du matériel cryptographique d'un projet : les bibliothèques le sont. Le moteur lit les fichiers de verrouillage des gestionnaires de dépendances (`Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt`, `pom.xml`) et associe les bibliothèques cryptographiques connues (`ring`, `openssl`, `bouncycastle`, `liboqs`, et autres) aux algorithmes qu'elles fournissent. Ces détections sont marquées `dependency` et distinguées du code first-party dans le rapport comme dans le CBOM. L'inventaire n'est pas un rapprochement CVE (hors périmètre, section 12) : il décrit ce qui est présent, pas ce qui est vulnérable.
+Le code écrit à la main n'est pas la majorité du matériel cryptographique d'un projet : les bibliothèques le sont. Le moteur lit les fichiers de dépendances des gestionnaires usuels (`Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt`, `pom.xml`, lu avec `quick-xml`), verrouillages ou manifests selon le cas, et associe les bibliothèques cryptographiques connues (`ring`, `openssl`, `bouncycastle`, `liboqs`, et autres) aux algorithmes qu'elles fournissent. La couverture transitive varie selon le gestionnaire : le rapport le dit au lieu de le suggérer. Ces détections sont marquées `dependency` et distinguées du code first-party dans le rapport comme dans le CBOM. L'inventaire n'est pas un rapprochement CVE (hors périmètre, section 12) : il décrit ce qui est présent, pas ce qui est vulnérable.
 
 ### 6.7 Suppressions et profils
 
@@ -190,6 +195,7 @@ Structure JSON principale :
 ```json
 {
   "schema_version": 1,
+  "id": "urn:uuid:5e7a2c41-9b6d-5f8e-a3c2-1d4b7e9f0a2c",
   "timestamp": "2026-12-06T09:00:00Z",
   "target": { "type": "code", "root": "/chemin/du/projet" },
   "scanner": { "version": "0.1.0", "rules_version": "2026-12" },
@@ -198,6 +204,7 @@ Structure JSON principale :
   "summary": { "critical": 1, "high": 3, "medium": 2, "low": 0, "info": 8, "suppressed": 4 },
   "quantum": {
     "exposure": "long-lived",
+    "at_risk": false,
     "classical_usages": 5,
     "long_lived_usages": 2,
     "pqc_ready_usages": 1,
@@ -206,7 +213,7 @@ Structure JSON principale :
 }
 ```
 
-Chaque `CryptoItem` contient : un identifiant stable (règle, chemin relatif, empreinte du contexte normalisé), `rule_id`, titre, sévérité (`Info`, `Low`, `Medium`, `High`, `Critical`), catégorie, algorithme concerné, état PQC (`pqc-ready`, `pqc-hybrid`, `pqc-legacy-name`, `vulnerable`, `n/a`), origine (`first-party` ou `dependency`), localisation (chemin relatif, ligne, colonne pour le code ; hôte, port pour le réseau), recommandation actionnable, référence CWE et référentiel, et `evidence` rédigé selon la catégorie (type, longueur, position pour un secret ; extrait court pour un simple motif d'algorithme). Pour l'asymétrique classique s'ajoutent : `migration` (algorithme cible NIST), `data_lifetime` (`short`, `long`, `unknown`) et `migration_priority` (`high`, `medium`, `low`).
+L'identifiant `id` du rapport est un UUID version 5 dérivé du sous-ensemble défini en section 4, hors horodatage et hors octets de secrets. Chaque `CryptoItem` contient : un identifiant stable (règle, chemin relatif, empreinte du contexte normalisé ; pour un secret, l'empreinte exclut les octets du secret), `rule_id`, titre, sévérité (`Info`, `Low`, `Medium`, `High`, `Critical`), catégorie, algorithme concerné, état PQC (`pqc-ready`, `pqc-hybrid`, `pqc-legacy-name`, `vulnerable`, `n/a`), origine (`first-party` ou `dependency`), localisation (chemin relatif, ligne, colonne pour le code ; hôte, port pour le réseau), recommandation actionnable, référence CWE et référentiel, et `evidence` rédigé selon la catégorie (type, longueur, position pour un secret ; extrait court pour un simple motif d'algorithme). Pour l'asymétrique classique s'ajoutent : `migration` (algorithme cible NIST), `data_lifetime` (`short`, `long`, `unknown`) et `migration_priority` (`high`, `medium`, `low`).
 
 L'exposition quantique du bloc `quantum` suit une échelle propre, distincte de la sévérité pour éviter qu'un lecteur confonde `summary.critical` et le niveau quantique :
 
@@ -225,41 +232,46 @@ Le mapping suit strictement le schéma 1.6 :
 
 - un composant par algorithme distinct (dédupliqué par primitive, jeu de paramètres et OID), pas une entrée par occurrence ; les occurrences sont des références depuis le matériel et les protocoles,
 - `assetType` prend ses valeurs du schéma : `algorithm`, `certificate`, `protocol`, `related-crypto-material`,
-- les certificats sont des actifs `certificate` avec `certificateProperties` (sujet, émetteur, validité, algorithme de signature, format) ; `related-crypto-material` est réservé aux clés privées et symétriques détectées, sans jamais porter leur valeur,
+- les certificats sont des actifs `certificate` avec `certificateProperties` (sujet, émetteur, validité, algorithme de signature, format) ; `related-crypto-material` couvre les clés et matériels (privée, publique, symétrique), sans jamais porter leur valeur,
+- l'origine (first-party ou dependency) accompagne les occurrences en références ; la clé de déduplication reste le triplet (primitive, jeu de paramètres, OID),
 - les endpoints audités deviennent des actifs `protocol` avec `protocolProperties` (type `tls`, version, suites négociées et acceptées), émis dès la phase TLS.
 
-Le document produit est validé dans les tests contre le JSON Schema officiel CycloneDX 1.6 et ses fichiers référencés (`spdx.schema.json`, `jsf-0.82.schema.json`), embarqués et épinglés dans le dépôt pour que la validation ne dépende pas du réseau. Le numéro de série du CBOM est un UUID version 5 dérivé du contenu, pour que deux exports d'une même cible ne diffèrent que par l'horodatage. Le CBOM est le format d'inventaire attendu par les programmes de transition post-quantique : c'est la sortie à viser quand l'inventaire doit sortir de l'équipe sécurité.
+Le document produit est validé dans les tests contre le JSON Schema officiel CycloneDX 1.6 et ses fichiers référencés (`spdx.schema.json`, `jsf-0.82.schema.json`), embarqués et épinglés dans `crates/core/data/cyclonedx/` (dans le crate, pas à la racine du dépôt, pour que `cargo publish` les embarque) afin que la validation ne dépende pas du réseau. Le numéro de série du CBOM est un UUID version 5 dérivé du contenu, pour que deux exports d'une même cible ne diffèrent que par l'horodatage. Le CBOM est le format d'inventaire attendu par les programmes de transition post-quantique : c'est la sortie à viser quand l'inventaire doit sortir de l'équipe sécurité.
 
 ### 8.3 Terminal et codes de retour
 
-Sans option, le rapport s'affiche en texte : compteurs par sévérité, détections triées, recommandations, et un bloc quantique (exposition, priorités de migration). Options : `--format json|cbom|sarif|text`, `--output <fichier>`, `--quiet` (résumé en une ligne), `--explain <rule_id>` (affiche la règle, sa référence et son remède), `--baseline <rapport>` (ne s'arrête que sur les détections nouvelles, pour installer l'outil sur un dépôt existant), `--fail-severity <niveau>`, `--jobs <n>`. Le texte et les recommandations sont en français dans la v0.1 ; les noms de champs et les valeurs d'enum restent les termes techniques anglais ; l'ouverture `--lang en` est inscrite en dernière phase.
+Sans option, le rapport s'affiche en texte : compteurs par sévérité, détections triées, recommandations, et un bloc quantique (exposition, priorités de migration). Options : `--format json|cbom|sarif|text`, `--output <fichier>`, `--quiet` (résumé en une ligne), `--explain <rule_id>` (affiche la règle, sa référence et son remède), `--baseline <rapport>` (ne s'arrête que sur les détections nouvelles, pour installer l'outil sur un dépôt existant), `--fail-severity <niveau>` (défaut `high` : les détections High et Critical font échouer le run), `--jobs <n>`.
+
+Sémantique de `--baseline` : la comparaison se fait par identifiant de détection, avec le même `schema_version` exigé ; les suppressions s'appliquent avant la comparaison ; seules les détections absentes du rapport de référence déclenchent le seuil de `--fail-severity`.
+
+L'export SARIF suit la version 2.1.0 : une `reportingDescriptor` par règle, un `ruleId` par résultat, le schéma SARIF épinglé dans `crates/core/data/` et validé dans les tests comme les autres formats. Le texte et les recommandations sont en français dans la v0.1 ; les noms de champs et les valeurs d'enum restent les termes techniques anglais ; l'ouverture `--lang en` est inscrite en dernière phase.
 
 Codes de retour : 0 si aucune détection n'atteint le seuil demandé, 1 si le seuil est atteint, 2 pour une erreur d'usage (les erreurs d'arguments de `clap`, qui sortent déjà en 2), 3 pour une erreur d'exécution (chemin inexistant, cible injoignable). Ce contrat est pensé pour la chaîne d'intégration continue.
 
 ## 9. Serveur MCP
 
-Le serveur parle MCP sur stdio via la crate `rmcp` (MIT/Apache, conforme à la politique de licences) : la spécification MCP (négociation de version, capabilities, notifications, pagination de `tools/list`, annulation, contenu structuré) est trop fine pour être réimplémentée à moitié, et les clients stricts rejettent un serveur approximatif. Deux outils, aux descriptions disjonctes :
+Le serveur parle MCP sur stdio via la crate `rmcp` (MIT/Apache, conforme à la politique de licences) : la spécification MCP (négociation de version, capabilities, notifications, pagination de `tools/list`, annulation, contenu structuré) est trop fine pour être réimplémentée à moitié, et les clients stricts rejettent un serveur approximatif. Il se lance par la sous-commande `scan-crypto-rs mcp` : un seul binaire publié, le crate `cli` dépend du crate `mcp`. Deux outils, aux descriptions disjonctes :
 
-1. `crypto_scan` : `{ "target": string, "format": "summary"|"full" }`. La cible est un fichier, un dossier ou un hôte (avec port optionnel) ; `summary` par défaut (compteurs et 20 premières détections). La description de l'outil dit explicitement que le scan est local et sans réseau pour la partie code.
+1. `crypto_scan` : `{ "target": string, "format": "summary"|"full" }`. La cible est un fichier, un dossier ou un hôte (avec port optionnel) ; `summary` (défaut) renvoie les compteurs et les 20 premières détections, `full` s'arrête au plafond de 100 avec un champ `truncated` explicite. La description de l'outil dit explicitement que le scan est local et sans réseau pour la partie code.
 2. `crypto_export_cbom` : `{ "target": string }`. Écrit le CBOM dans un fichier sous la racine du projet et renvoie son chemin avec un résumé ; le CBOM complet n'est jamais renvoyé en ligne, il sature le contexte de l'assistant.
 
 Les chemins reçus sont canonisés (résolution des liens symboliques comprise) avant contrôle, et refusés hors du projet sauf configuration explicite. Les réponses sont plafonnées (100 détections, champ `truncated` explicite), et le champ `evidence` est rédigé par défaut, plus strictement encore pour les secrets (type, longueur, position). Un agent IA qui écrit du code reçoit ainsi un garde-fou direct : l'outil signale l'asymétrique classique et propose la cible NIST, avant que le code ne parte en production.
 
 ## 10. Application graphique
 
-Tauri v2, fenêtre unique, quatre vues : cible (glisser-déposer d'un dossier ou saisie d'un hôte), rapport (filtres par sévérité et catégorie), actions (les cinq migrations les plus urgentes, triées par priorité et effort), export (JSON, CBOM, SARIF). Aucune logique de scan dans le frontend : chaque action appelle `core` via une commande Tauri, vérifié par un test d'architecture (le crate `gui` ne dépend pas des données de règles, les commandes ne sérialisent qu'un `ScanReport`). Le frontend est du HTML/TypeScript avec Tailwind. La progression est diffusée en événements Tauri pendant le scan. Le bloc quantique est affiché en tête du rapport. La distribution assume sa dépendance hôte : installateur Windows (WebView2 Evergreen), paquet Linux AppImage (WebKitGTK embarqué), bundle macOS.
+Tauri v2, fenêtre unique, quatre vues : cible (glisser-déposer d'un dossier ou saisie d'un hôte), rapport (filtres par sévérité et catégorie), actions (les cinq migrations les plus urgentes, triées par priorité et effort), export (JSON, CBOM, SARIF). Aucune logique de scan dans le frontend : chaque action appelle `core` via une commande Tauri, vérifié par un test d'architecture (le crate `gui` ne dépend pas des données de règles, les commandes ne sérialisent qu'un `ScanReport`). Le frontend est du HTML/TypeScript avec Tailwind. La progression est diffusée en événements Tauri pendant le scan. Le bloc quantique est affiché en tête du rapport. La distribution assume sa dépendance hôte, créditée dans les notices tierces : installateur Windows avec amorçage WebView2, bundle macOS sur la visionneuse système, AppImage Linux embarquant WebKitGTK (obligation de reliaison LGPL assumée).
 
 ## 11. Exigences non fonctionnelles
 
 - Performance : vitesse mesurée en fichiers par seconde et Mo/s, cible 100 000 fichiers d'environ 1 Go en moins de 30 secondes sur un portable à 8 cœurs ; un endpoint en moins de 20 secondes. Mesures sur un moteur CI épinglé (processeur connu), avec un garde-fou de non-régression, et le chiffre publié au README.
-- Tests : règles testées en table (une entrée par règle et par contre-exemple), corpus étiqueté avec seuils chiffrés (rappel et précision par catégorie), rapports d'or comparés champ à champ pour chaque fixture et chaque format, schéma CBOM et ses dépendances embarqués, tests TLS contre des serveurs locaux, aucun accès réseau dans la chaîne d'intégration, tests MCP avec un client simulé.
+- Tests : règles testées en table (une entrée par règle et par contre-exemple), corpus étiqueté avec seuils chiffrés (rappel et précision par catégorie), rapports d'or comparés champ à champ pour chaque fixture et chaque format, schéma CBOM et ses dépendances embarqués, tests TLS contre des serveurs locaux, aucun accès réseau dans les tests et corpus vendés au dépôt, tests MCP avec un client simulé, compilation sans la feature `network` testée en CI.
 - Non-divulgation des secrets, testée automatiquement : les octets du secret d'un fixture et leurs sous-chaînes de 6 caractères et plus sont recherchés dans toutes les surfaces produites (sorties standard et d'erreur, `--quiet`, fichier `--output`, JSON, CBOM, SARIF, journaux, messages de panique).
 - Fuzzing : les parseurs exposés à des entrées non fiables (poignées de main TLS, PEM et DER, règles TOML) sont des cibles `cargo-fuzz`, avec limites de taille et de profondeur.
-- Qualité : `rustfmt`, `clippy -D warnings`, MSRV fixée (`rust-version`) et `deny.toml` de `cargo-deny` installés dès la première phase, avec la règle que toute nouvelle dépendance passe par la CI.
-- Chaîne d'approvisionnement : `cargo-deny` (licences MIT, Apache-2.0, BSD, ISC acceptées ; GPL et AGPL refusées), `cargo-audit` en CI (le rapprochement CVE sur les dépendances de l'outil lui-même, distinct de la cible scannée, reste en périmètre).
+- Qualité : `rustfmt`, `clippy -D warnings`, MSRV figée sur 1.94 (`rust-version`) et `deny.toml` de `cargo-deny` installés dès la première phase, avec la règle que toute nouvelle dépendance passe par la CI.
+- Chaîne d'approvisionnement : `cargo-deny` (licences MIT, Apache-2.0, BSD, ISC et MPL-2.0 acceptées ; GPL et AGPL refusées), `cargo-audit` en CI (le rapprochement CVE sur les dépendances de l'outil lui-même, distinct de la cible scannée, reste en périmètre). La base d'avis RustSec consultée par ces deux outils est la seule sortie réseau des jobs CI, autorisée explicitement et documentée comme telle.
 - Distribution signée : sommes SHA-256 et signature minisign pour chaque archive, compilation verrouillée (`--locked`) et dépendances vendées pour des livrables reproductibles, notarisation Apple pour macOS (Developer ID, `notarytool`).
-- Installation : une archive par plateforme (Linux x86-64, Windows, macOS) publiée avec chaque release ; `cargo install scan-crypto-rs` fonctionne aussi, ce qui suppose la publication sur crates.io (le nom est vérifié disponible et réservé en première phase).
-- Documentation : README en français avec cinq exemples de commandes couvrant les usages courants, un fichier par format de sortie, attribution des motifs empruntés à gitleaks dans le fichier des licences.
+- Installation : une archive par plateforme (Linux x86-64, Windows, macOS) publiée avec chaque release ; `cargo install scan-crypto-rs` fonctionne aussi, ce qui suppose la publication sur crates.io du crate `scan-crypto-core` puis du binaire `scan-crypto-rs` (les deux noms sont vérifiés disponibles et réservés en première phase).
+- Documentation : README en français avec cinq exemples de commandes couvrant les usages courants, un fichier par format de sortie, notices tierces (gitleaks, reliaison LGPL de WebKitGTK) tenues dès la première phase.
 
 ## 12. Hors périmètre
 
