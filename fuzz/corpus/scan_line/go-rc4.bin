@@ -1,0 +1,1 @@
+cipher.NewRC4(key)

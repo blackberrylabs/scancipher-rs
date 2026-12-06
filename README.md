@@ -15,10 +15,13 @@ Status: phases 1 to 3 delivered, static engine working end to end. `scancipher-r
 ```bash
 scancipher-rs .                          # scan the current directory
 scancipher-rs scan-repo /path/to/repo   # explicit code base scan
+scancipher-rs scan-endpoint example.com # TLS audit (443 by default, --port)
 scancipher-rs --format json --output report.json .
 scancipher-rs --explain MD5-CALL        # one rule: pattern, remedy, alternatives
 scancipher-rs --baseline report.json .  # fail only on new findings (CI)
 ```
+
+The TLS audit probes protocols and cipher suites the testssl way, reads the certificate chain (expiry, SHA-1 signatures, key sizes, trust, hostname), runs the Heartbleed and compression probes, and reports a positive mention when the server negotiates the X25519MLKEM768 post-quantum hybrid. All network findings use `host:port` locations. The audit of a code base never touches the network; the audit of an endpoint only talks to that endpoint.
 
 Exit codes: 0 clean, 1 the `--fail-severity` threshold is reached (default `high`), 2 usage error, 3 runtime error. Every classical asymmetric detection carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and the report scores quantum exposure (`none`, `legacy-only`, `long-lived`, `at-risk`).
 

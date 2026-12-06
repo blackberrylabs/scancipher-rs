@@ -172,10 +172,10 @@ Invocation: `scancipher-rs scan-endpoint example.com` (port 443 by default, `--p
 
 ### 7.1 Checks
 
-- Certificate: expiry (less than 30 days: Medium; expired: Critical), signature algorithm of the leaf and intermediates (SHA-1: High; SHA-256 and beyond: compliant), key sizes across the chain (RSA < 2048: High), self-signed (High), unknown issuing authority (High, distinct from self-signed), hostname mismatch (High), incomplete chain (Medium), RFC 5280 non-conformity and violated basic constraints (Medium).
+- Certificate: expiry (less than 30 days: Medium; expired: Critical), signature algorithm of the leaf and intermediates (SHA-1: High; SHA-256 and beyond: compliant), key sizes across the chain (RSA < 2048: High), self-signed (High), unknown issuing authority (High, distinct from self-signed), hostname mismatch (High), incomplete chain (Medium), intermediates whose basic constraints do not mark them CA (Medium). Broader RFC 5280 conformance linting is arbitrated after phase 4.
 - Protocols: SSLv3, TLS 1.0 or TLS 1.1 accepted: High. TLS 1.2 and TLS 1.3 accepted: Info, positive mention.
 - Cipher suites: RC4, 3DES, NULL, EXPORT: High. Suites without ephemeral key exchange, hence without forward secrecy: Medium. ECDHE suites (forward secrecy): Info, positive mention. The report shows the strongest suite negotiated and the weakest accepted.
-- PQC negotiation: X25519MLKEM768 hybrid exchange accepted (detected through `rustls` negotiation with `prefer-post-quantum` enabled): Info, positive mention; absence: a mention in the report's quantum block, without severity, since availability depends on the server.
+- PQC negotiation: X25519MLKEM768 hybrid exchange accepted (detected through the reference `rustls` negotiation on the `aws-lc-rs` provider, whose default group order prefers the hybrid): Info, positive mention; absence: a mention in the report's quantum block, without severity, since availability depends on the server.
 - Heartbleed probe (malformed heartbeat request, reading the response) and TLS compression extension reading (CRIME): two cheap probes, included in version 1 of the TLS audit.
 
 ### 7.2 Technical note: TLS enumeration

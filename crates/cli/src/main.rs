@@ -66,7 +66,7 @@ enum Command {
         /// Root of the repository or directory to scan
         path: PathBuf,
     },
-    /// Audit the TLS configuration of a host (phase 4)
+    /// Audit the TLS configuration of a host
     ScanEndpoint {
         /// Host to audit
         host: String,
@@ -125,16 +125,30 @@ fn run(cli: Cli) -> u8 {
     if cli.command.is_none() && cli.target.is_none() {
         return usage_error("no target given: pass a path or a host, or use a subcommand");
     }
-    let root = match resolve_target(&cli) {
-        Ok(Some(path)) => path,
-        Ok(None) => return refuse("the TLS audit arrives in phase 4"),
-        Err(message) => return refuse(&message),
+    // The endpoint audit: the subcommand, or a positional argument
+    // that names a host rather than a path.
+    let endpoint = match (&cli.command, cli.target.as_deref()) {
+        (Some(Command::ScanEndpoint { host, port }), _) => Some((host.clone(), *port)),
+        (None, Some(target)) if looks_like_host(Path::new(target)) => {
+            Some((target.to_string(), 443))
+        }
+        _ => None,
     };
-
-    let options = ScanOptions { jobs: cli.jobs };
-    let report = match scan_repo(&root, &options) {
-        Ok(report) => report,
-        Err(error) => return refuse(&error.to_string()),
+    let report = if let Some((host, port)) = endpoint {
+        match scancipher_core::tls::audit::scan_endpoint(&host, port) {
+            Ok(report) => report,
+            Err(error) => return refuse(&error.to_string()),
+        }
+    } else {
+        let root = match resolve_target(&cli) {
+            Ok(path) => path,
+            Err(message) => return refuse(&message),
+        };
+        let options = ScanOptions { jobs: cli.jobs };
+        match scan_repo(&root, &options) {
+            Ok(report) => report,
+            Err(error) => return refuse(&error.to_string()),
+        }
     };
 
     let new_ids = match cli.baseline.as_deref() {
@@ -159,33 +173,25 @@ fn run(cli: Cli) -> u8 {
     threshold_reached(&report, cli.fail_severity.as_severity(), new_ids.as_ref())
 }
 
-/// Resolve the scan target from the subcommand or the positional
-/// argument: an existing path is a code base, anything else is treated
-/// as a host (and refused until phase 4).
-fn resolve_target(cli: &Cli) -> Result<Option<PathBuf>, String> {
-    let path = match &cli.command {
-        Some(Command::ScanRepo { path }) => return validate_path(path),
-        Some(Command::ScanEndpoint { .. }) => return Ok(None),
-        Some(Command::Mcp) => return run_mcp_server(),
+/// Resolve the code scan target from the subcommand or the
+/// positional argument. Endpoint targets are handled before this.
+fn resolve_target(cli: &Cli) -> Result<PathBuf, String> {
+    match &cli.command {
+        Some(Command::ScanRepo { path }) => validate_path(path),
+        Some(Command::ScanEndpoint { .. }) => {
+            Err("internal error: the endpoint audit is handled before resolution".into())
+        }
+        Some(Command::Mcp) => run_mcp_server(),
         None => match &cli.target {
-            Some(target) => Path::new(target).to_path_buf(),
-            None => {
-                return Err("no target given: pass a path or a host, or use a subcommand".into());
-            }
+            Some(target) => validate_path(Path::new(target)),
+            None => Err("no target given: pass a path or a host, or use a subcommand".into()),
         },
-    };
-    if path.exists() {
-        Ok(Some(path))
-    } else if looks_like_host(&path) {
-        Ok(None)
-    } else {
-        Err(format!("path does not exist: {}", path.display()))
     }
 }
 
-fn validate_path(path: &Path) -> Result<Option<PathBuf>, String> {
+fn validate_path(path: &Path) -> Result<PathBuf, String> {
     if path.exists() {
-        Ok(Some(path.to_path_buf()))
+        Ok(path.to_path_buf())
     } else {
         Err(format!("path does not exist: {}", path.display()))
     }
@@ -197,7 +203,7 @@ fn looks_like_host(path: &Path) -> bool {
         .is_some_and(|s| !s.contains('/') && !s.contains('\\') && s.split('.').count() >= 2)
 }
 
-fn run_mcp_server() -> Result<Option<PathBuf>, String> {
+fn run_mcp_server() -> Result<PathBuf, String> {
     match scancipher_mcp::serve() {
         Ok(()) => std::process::exit(0),
         Err(error) => Err(error.to_string()),

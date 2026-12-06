@@ -9,12 +9,17 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+time = "0.3"
+toml = "0.8"
 
 [dependencies.scancipher-core]
 path = "../crates/core"
 
 [dependencies.serde_json]
 version = "1"
+
+# Detached from the root workspace: cargo-fuzz requires nightly.
+[workspace]
 
 [[bin]]
 name = "models_json"
@@ -23,5 +28,51 @@ test = false
 doc = false
 bench = false
 
-# Detached from the root workspace: cargo-fuzz requires nightly.
-[workspace]
+[[bin]]
+name = "parse_server_hello"
+path = "fuzz_targets/parse_server_hello.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_alert"
+path = "fuzz_targets/parse_alert.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_client_hello"
+path = "fuzz_targets/parse_client_hello.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "handshake_messages"
+path = "fuzz_targets/handshake_messages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "certificate_der"
+path = "fuzz_targets/certificate_der.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rule_toml"
+path = "fuzz_targets/rule_toml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scan_line"
+path = "fuzz_targets/scan_line.rs"
+test = false
+doc = false
+bench = false

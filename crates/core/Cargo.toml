@@ -10,7 +10,7 @@ repository.workspace = true
 [features]
 default = ["network"]
 # Network and TLS stack (phase 4). Code scanning does not need it.
-network = []
+network = ["dep:rustls", "dep:x509-parser", "dep:webpki-roots"]
 
 [dependencies]
 serde = { workspace = true }
@@ -24,9 +24,15 @@ uuid = { workspace = true }
 time = { workspace = true }
 encoding_rs = { workspace = true }
 quick-xml = { workspace = true }
+rustls = { workspace = true, optional = true }
+x509-parser = { workspace = true, optional = true }
+webpki-roots = { workspace = true, optional = true }
 
 [dev-dependencies]
 jsonschema = { workspace = true }
+# Test servers for the TLS audit: certificate generation and a
+# permissive rustls server, offline only.
+rcgen = "0.13"
 
 [lints]
 workspace = true

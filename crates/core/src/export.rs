@@ -149,6 +149,12 @@ fn cbom_asset(item: &CryptoItem) -> Option<Value> {
             }
         }
         "dependency" => return None,
+        "tls-protocol" => "protocol",
+        "tls-certificate" => "certificate",
+        // Probe findings (heartbleed, compression) describe server
+        // behavior, not a cryptographic asset: they live in the
+        // report and the SARIF, not in the CBOM inventory.
+        "tls-probe" => return None,
         _ => "algorithm",
     };
     let mut crypto_properties = json!({ "assetType": asset_type });
@@ -159,13 +165,24 @@ fn cbom_asset(item: &CryptoItem) -> Option<Value> {
                 "primitive": primitive_of(item),
             });
         }
+        "protocol" => {
+            crypto_properties["protocolProperties"] = json!({
+                "type": "tls",
+                "version": item.algorithm,
+            });
+        }
         "certificate" => {
-            // v0.1 fills the format only: subject, issuer and validity
-            // dates arrive with the TLS audit (phase 4), which reads
-            // certificates properly. Known limitation, documented
-            // here rather than left implicit.
+            // v0.1 fills the format only: subject, issuer and
+            // validity dates remain a known, documented limitation.
+            // A chain over the wire is DER; a chain found in a
+            // repository is usually PEM.
+            let format = if item.category == "tls-certificate" {
+                "X.509 (DER)"
+            } else {
+                "X.509 (PEM)"
+            };
             crypto_properties["certificateProperties"] = json!({
-                "certificateFormat": "X.509 (PEM)",
+                "certificateFormat": format,
             });
         }
         _ => {

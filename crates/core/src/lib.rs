@@ -12,5 +12,8 @@ pub mod quantum;
 pub mod rules;
 pub mod scan;
 
+#[cfg(feature = "network")]
+pub mod tls;
+
 /// Schema version of the report, bumped on every incompatible change.
 pub const SCHEMA_VERSION: u32 = 1;

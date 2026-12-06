@@ -1,0 +1,322 @@
+{
+  "files_scanned": 0,
+  "files_skipped": 0,
+  "items": [
+    {
+      "algorithm": "OpenSSL heartbeat",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "tls-probe",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "OpenSSL heartbeat",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "the server echoes memory it was not sent (CVE-2014-0160).",
+      "referential": null,
+      "rule_id": "HEARTBLEED",
+      "severity": "critical",
+      "title": "OpenSSL heartbeat active"
+    },
+    {
+      "algorithm": "TLS 1.2",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "tls-protocol",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "TLS 1.2",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "TLS 1.2 is accepted: a modern protocol, positive mention (accepted).",
+      "referential": "NIST",
+      "rule_id": "PROTO-MODERN",
+      "severity": "info",
+      "title": "TLS 1.2 accepted"
+    },
+    {
+      "algorithm": "TLS 1.0",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "tls-protocol",
+      "cwe": "CWE-327",
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "TLS 1.0",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "TLS 1.0 is accepted: obsolete protocols carry no modern security guarantee. Disable TLS 1.0 at the server.",
+      "referential": "NIST",
+      "rule_id": "PROTO-WEAK",
+      "severity": "high",
+      "title": "TLS 1.0 accepted"
+    },
+    {
+      "algorithm": "TLS 1.1",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "tls-protocol",
+      "cwe": "CWE-327",
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "TLS 1.1",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "TLS 1.1 is accepted: obsolete protocols carry no modern security guarantee. Disable TLS 1.1 at the server.",
+      "referential": "NIST",
+      "rule_id": "PROTO-WEAK",
+      "severity": "high",
+      "title": "TLS 1.1 accepted"
+    },
+    {
+      "algorithm": "AES128-SHA",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "cipher-suite",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "AES128-SHA",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "Suites without ephemeral key exchange are accepted: no forward secrecy, a captured session stays decryptable after a key compromise. Prefer ECDHE.",
+      "referential": "NIST",
+      "rule_id": "SUITE-NO-FS",
+      "severity": "medium",
+      "title": "TLS 1.0 - suites without forward secrecy accepted"
+    },
+    {
+      "algorithm": "AES128-SHA",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "cipher-suite",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "AES128-SHA",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "Suites without ephemeral key exchange are accepted: no forward secrecy, a captured session stays decryptable after a key compromise. Prefer ECDHE.",
+      "referential": "NIST",
+      "rule_id": "SUITE-NO-FS",
+      "severity": "medium",
+      "title": "TLS 1.1 - suites without forward secrecy accepted"
+    },
+    {
+      "algorithm": "AES128-SHA",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "cipher-suite",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "AES128-SHA",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "Suites without ephemeral key exchange are accepted: no forward secrecy, a captured session stays decryptable after a key compromise. Prefer ECDHE.",
+      "referential": "NIST",
+      "rule_id": "SUITE-NO-FS",
+      "severity": "medium",
+      "title": "TLS 1.2 - suites without forward secrecy accepted"
+    },
+    {
+      "algorithm": "RC4-SHA/DES-CBC3-SHA",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "cipher-suite",
+      "cwe": "CWE-327",
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "RC4-SHA, DES-CBC3-SHA",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "Broken cipher suites are accepted (RC4, 3DES, NULL or EXPORT): disable them; they carry no security at all.",
+      "referential": "NIST",
+      "rule_id": "SUITE-WEAK",
+      "severity": "high",
+      "title": "TLS 1.0 - broken cipher suites accepted"
+    },
+    {
+      "algorithm": "RC4-SHA/DES-CBC3-SHA",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "cipher-suite",
+      "cwe": "CWE-327",
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "RC4-SHA, DES-CBC3-SHA",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "Broken cipher suites are accepted (RC4, 3DES, NULL or EXPORT): disable them; they carry no security at all.",
+      "referential": "NIST",
+      "rule_id": "SUITE-WEAK",
+      "severity": "high",
+      "title": "TLS 1.1 - broken cipher suites accepted"
+    },
+    {
+      "algorithm": "RC4-SHA/DES-CBC3-SHA",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "cipher-suite",
+      "cwe": "CWE-327",
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "RC4-SHA, DES-CBC3-SHA",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "Broken cipher suites are accepted (RC4, 3DES, NULL or EXPORT): disable them; they carry no security at all.",
+      "referential": "NIST",
+      "rule_id": "SUITE-WEAK",
+      "severity": "high",
+      "title": "TLS 1.2 - broken cipher suites accepted"
+    },
+    {
+      "algorithm": "TLS compression",
+      "alternatives": [],
+      "breakable_today": false,
+      "category": "tls-probe",
+      "cwe": null,
+      "data_lifetime": null,
+      "evidence": {
+        "excerpt": "TLS compression",
+        "kind": "pattern"
+      },
+      "location": {
+        "host": "localhost",
+        "kind": "network",
+        "port": "<port>"
+      },
+      "migration": null,
+      "migration_priority": null,
+      "origin": "first-party",
+      "pqc": "n/a",
+      "recommendation": "TLS compression is active (CRIME, RFC 6896).",
+      "referential": null,
+      "rule_id": "TLS-COMPRESSION",
+      "severity": "high",
+      "title": "TLS compression active"
+    }
+  ],
+  "quantum": {
+    "at_risk": false,
+    "classical_usages": 0,
+    "exposure": "none",
+    "long_lived_usages": 0,
+    "migration_priorities": {
+      "high": 0,
+      "low": 0,
+      "medium": 0
+    },
+    "pqc_ready_usages": 0
+  },
+  "scanner": {
+    "rules_version": "2026-12.1",
+    "version": "0.1.0-alpha.1"
+  },
+  "schema_version": 1,
+  "summary": {
+    "critical": 1,
+    "high": 6,
+    "info": 1,
+    "low": 0,
+    "medium": 3,
+    "suppressed": 0
+  },
+  "target": {
+    "host": "localhost",
+    "port": "<port>",
+    "type": "network"
+  }
+}

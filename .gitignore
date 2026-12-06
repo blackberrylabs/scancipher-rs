@@ -5,3 +5,7 @@
 crates/gui/ui/gen
 *.log
 .DS_Store
+
+# Fuzz crate build artifacts (the crate itself and its seed corpus
+# are committed).
+fuzz/target/

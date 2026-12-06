@@ -1,0 +1,12 @@
+[[rule]]
+id = "MD5-CALL"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "MD5"
+pqc = "n/a"
+pattern = '(?i)(?:\b|_)md[-_]?5(?:hex)?\s*\('
+title = "Use of MD5"
+recommendation = "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures."
+replacement = "SHA-256"
+cwe = "CWE-327"
+referential = "NIST"

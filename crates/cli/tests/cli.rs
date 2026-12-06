@@ -61,13 +61,17 @@ fn target_autodetection_scans_paths() {
     assert!(stdout.contains("scancipher-rs report for"));
 }
 
-/// A host-like target is routed to the TLS audit, which is phase 4:
-/// refused with exit code 3.
+/// A host target now triggers the endpoint audit. An unreachable
+/// one is a runtime error (3); the loopback interface keeps the
+/// test offline.
 #[test]
-fn host_target_refuses_until_phase_4() {
-    let (code, _, stderr) = run(&["example.com"]);
+fn unreachable_host_target_exits_3() {
+    let (code, _, stderr) = run(&["scan-endpoint", "127.0.0.1", "--port", "9"]);
     assert_eq!(code, 3);
-    assert!(stderr.contains("phase 4"), "message names the phase");
+    assert!(
+        stderr.contains("refused") || stderr.contains("unreachable"),
+        "message names the failure: {stderr}"
+    );
 }
 
 /// A missing path is a runtime error, not a usage error.
