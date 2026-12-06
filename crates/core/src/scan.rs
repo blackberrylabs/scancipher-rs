@@ -115,7 +115,7 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
         entry
             .path()
             .strip_prefix(&walker_root)
-            .map(|relative| !exclude_config.is_excluded(&relative.display().to_string()))
+            .map(|relative| !exclude_config.is_excluded(&display_relative(relative)))
             .unwrap_or(true)
     });
     walker.build_parallel().run(|| {
@@ -135,7 +135,7 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
             }
             // Excluded paths are not walked at all.
             if let Ok(relative) = entry.path().strip_prefix(root)
-                && config.is_excluded(&relative.display().to_string())
+                && config.is_excluded(&display_relative(relative))
             {
                 return ignore::WalkState::Continue;
             }
@@ -253,11 +253,10 @@ pub fn scan_single_file_at(path: &Path, root: &Path) -> Result<ScanReport, ScanE
     if !path.is_file() {
         return Err(ScanError::NotAFile(path.to_path_buf()));
     }
-    let relative = path
-        .strip_prefix(root)
-        .map_err(|_| ScanError::NotUnderRoot(path.to_path_buf()))?
-        .display()
-        .to_string();
+    let relative = display_relative(
+        path.strip_prefix(root)
+            .map_err(|_| ScanError::NotUnderRoot(path.to_path_buf()))?,
+    );
     let config = ScanConfig::load(root)?;
     let engine = Engine::new(crate::rules::load_rules()?, config.profile)?;
     // An excluded path is not part of the audited surface: the walk
@@ -359,7 +358,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         None => return FileOutcome::Skipped,
     };
     let relative = match path.strip_prefix(root) {
-        Ok(relative) => relative.display().to_string(),
+        Ok(relative) => display_relative(relative),
         Err(_) => return FileOutcome::Skipped,
     };
 
@@ -486,6 +485,18 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         }
     }
     FileOutcome::Scanned(items)
+}
+
+/// Display a walk-relative path with forward slashes on every
+/// platform: the report fields, the SARIF artifact URIs, the item
+/// ids and the configuration matches (`.scancipher.toml` paths are
+/// written with `/`) stay identical across operating systems. On
+/// Windows a native relative path carries backslashes, which would
+/// leak into the JSON reports as `app\weak.py`, into SARIF as the
+/// percent-encoded `%5C`, and would never match an exclusion
+/// prefix like `src/deep`.
+fn display_relative(relative: &Path) -> String {
+    relative.to_string_lossy().replace('\\', "/")
 }
 
 /// Map a file extension to a language bucket; None skips the file.
