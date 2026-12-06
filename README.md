@@ -4,7 +4,24 @@ Cryptographic inventory and post-quantum compliance scanner, written in Rust. It
 
 Every detected use of classical asymmetric cryptography (RSA, ECC, DH) carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and its migration priority, derived from the lifetime of the data it protects.
 
-Status: phases 1 to 6 delivered, static engine, TLS audit, MCP server and desktop application working end to end. `scancipher-rs .` scans a code base today: 52 embedded rules over 9 families (broken and deprecated algorithms, undersized keys, weak curves, weak modes and IVs, insecure randomness, classical asymmetric cryptography, PQC detection, hardcoded secrets, versioned material), dependency inventory from `Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt` and `pom.xml`, project configuration through `.scancipher.toml`, text, JSON, CycloneDX 1.6 CBOM and SARIF output, `--explain`, `--baseline`, exit codes for CI. `scancipher-rs scan-endpoint example.com` audits a TLS endpoint the testssl way: protocol and cipher-suite enumeration, certificate chain analysis (expiry, SHA-1 signatures, key sizes, basic constraints, trust, hostname), Heartbleed and compression probes, and a positive mention when the server negotiates the X25519MLKEM768 post-quantum hybrid; every step bounded by a 20-second budget that hostile servers cannot stretch. `scancipher-rs mcp` serves the same engine to coding assistants over the Model Context Protocol: `crypto_scan` (capped, redacted findings - no code excerpt travels, secret values never leave the machine) and `crypto_export_cbom` (CBOM written under the scanned root, path returned, never inline), with paths confined to the project (`SCANCIPHER_MCP_ALLOW` extends them; a variable that names no real root refuses to start). The desktop application gives the same engine a window: drag and drop a folder or enter a host, read the report with its quantum block and active filters, review the five most urgent migrations, export JSON, CBOM or SARIF through the save dialog - byte-identical to the CLI's exports. Steering documents:
+Status: phases 1 to 6 delivered and closed on external review, phase 7 (release hardening) in progress. Four surfaces, one engine:
+
+- **Code scan** - `scancipher-rs .`: 52 embedded rules over 9 families (broken and deprecated algorithms, undersized keys, weak curves, weak modes and IVs, insecure randomness, classical asymmetric cryptography, PQC detection, hardcoded secrets, versioned material), dependency inventory from `Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt` and `pom.xml`, project configuration through `.scancipher.toml`, text, JSON, CycloneDX 1.6 CBOM and SARIF output, `--explain`, `--baseline`, exit codes for CI.
+- **TLS audit** - `scancipher-rs scan-endpoint example.com`: protocol and cipher-suite enumeration the testssl way, certificate chain analysis (expiry, SHA-1 signatures, key sizes, trust, hostname), Heartbleed and compression probes, a positive mention when the server negotiates the X25519MLKEM768 post-quantum hybrid, every step bounded by a 20-second budget that hostile servers cannot stretch.
+- **MCP server** - `scancipher-rs mcp`: the same engine for coding assistants - capped, redacted findings (no code excerpt travels, secret values never leave the machine), CBOM written under the scanned root, paths confined to the project.
+- **Desktop application** - `cargo run -p scancipher-gui`: drag and drop a folder or enter a host, quantum block on top, active severity and category filters, the five most urgent migrations, exports byte-identical to the CLI's.
+
+![Report view of the desktop application](docs/screenshots/report.png)
+
+*Report view after a drop of the labeled corpus: quantum block on top (AT-RISK, five classical detections), severity and category filters, one row per finding.*
+
+![Actions view of the desktop application](docs/screenshots/actions.png)
+
+*Actions view: the five most urgent migrations, each with its priority badge, detection count, migration target and recommendation.*
+
+The screenshots come from the phase 6 behavioral verification (a real drag and drop driving the application under Xvfb).
+
+Steering documents:
 
 - [docs/SPEC.md](docs/SPEC.md): the specification (v0.8), grounded in the cryptographic news of December 2026.
 - [docs/ROADMAP.md](docs/ROADMAP.md): the seven-phase construction plan, with measurable exit criteria.
@@ -103,7 +120,27 @@ Phase 2 measure, code-filled corpus (100,000 Python files of real code, 1.0 GB, 
 | `--jobs 1` | 9.0 s | ~11,000 files/s |
 | `--jobs 8` | 1.4 s | ~74,000 files/s |
 
-The corpus is padded with repeated code lines, not comments: the matching engine reads every byte, so these numbers measure scanning, not I/O. The specification's target (100,000 files in under 30 s on an 8-core laptop) is met with a wide margin; the non-regression guard lands with the CI corpus (phase 7).
+The corpus is padded with repeated code lines, not comments: the matching engine reads every byte, so these numbers measure scanning, not I/O.
+
+Phase 7 measure on the pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted): **100,000 files (1 GB) scanned in 6.4 s, ~15,700 files/s** - the specification target (30 s on an 8-core laptop, section 11 of the spec) holds on a runner with half the target's cores. The `speed non-regression guard` CI job re-runs this exact measure on every push and fails if the scan exceeds 60 s, twice the target. The GitHub fleet is not pinned to one CPU model, which is why the floor keeps that margin; the measured rate is printed by the job on every run.
+
+## Installation
+
+From a release (when a `v*` tag is published): download the archives of the draft-turned-final GitHub release, then verify them against the committed public key before use:
+
+```bash
+scripts/verify-release.sh <download-dir>   # SHA256SUMS + minisign signatures
+```
+
+The public key is `keys/scancipher.pub`; the signatures are produced by the owner with the private key, which never enters the repository or the CI (`docs/release.md` is the runbook). `cargo install scancipher-rs` from crates.io is the planned third channel and lands with the `0.1.0` publication - the crates.io entries currently published are early `0.1.0-alpha.1` placeholder shells, not this code.
+
+Until then, from source:
+
+```bash
+cargo build --release -p scancipher-rs     # the CLI (core and mcp come with it)
+cargo build --release -p scancipher-gui    # the desktop application (system webview, see above)
+scripts/vendor.sh                          # optional: offline, reproducible build
+```
 
 ## Development
 
