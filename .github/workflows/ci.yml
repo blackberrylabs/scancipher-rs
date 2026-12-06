@@ -77,6 +77,85 @@ jobs:
       - name: Clippy (any warning fails)
         run: cargo clippy -p scancipher-gui --all-targets -- -D warnings
 
+  perf-guard:
+    name: speed non-regression guard
+    # Pinned runner image (phase 7): ubuntu-24.04, 4 vCPU. GitHub
+    # does not pin one CPU model across the fleet, so the guard
+    # keeps a wide margin over the specification target (100,000
+    # files of ~1 GB in under 30 s, specification section 11) and
+    # prints the measured number every run; the published figure in
+    # the README cites the runner and its vCPU count.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.94.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the release binary
+        run: cargo build --release -p scancipher-rs --locked
+      - name: Generate the load corpus (100,000 files, 1 GB, deterministic)
+        # Same generator as the phase 2 measure: repeated code lines,
+        # a fraction of trigger lines, so the number measures the
+        # matching engine, not the disk.
+        run: python3 scripts/make_perf_corpus.py "$RUNNER_TEMP/load-corpus" 100000 10240 100
+      - name: Scan the load corpus and enforce the specification target
+        # 60 s is twice the specification target; the target is
+        # written for an 8-core laptop and this runner has 4 vCPU.
+        run: |
+          start=$(date +%s.%N)
+          ./target/release/scancipher-rs --quiet --fail-severity critical "$RUNNER_TEMP/load-corpus" > /dev/null
+          end=$(date +%s.%N)
+          seconds=$(awk -v s="$start" -v e="$end" 'BEGIN { printf "%.2f", e - s }')
+          rate=$(awk -v s="$seconds" 'BEGIN { printf "%.0f", 100000 / s }')
+          echo "100,000 files (1 GB) scanned in ${seconds} s on $(nproc) vCPU (~${rate} files/s)"
+          awk -v s="$seconds" 'BEGIN {
+            if (s + 0 > 60.0) { printf "guard failed: %.2f s exceeds the 60 s floor\n", s; exit 1 }
+            printf "guard passed: %.2f s under the 60 s floor\n", s
+          }'
+
+  matrix:
+    name: cross-platform build and smoke (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.94.0
+      - uses: Swatinem/rust-cache@v2
+      # Only the Linux leg needs the webkit2gtk system packages for
+      # the GUI test; macOS uses the system WKWebView and the
+      # Windows runners ship WebView2.
+      - name: System dependencies (WebKitGTK, Linux leg)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
+      - name: Build the release CLI
+        run: cargo build --release -p scancipher-rs --locked
+      - name: Version and fixture scans
+        # The quiet summaries carry no path and no timestamp: they
+        # are the cross-OS parity assertion. Both corpora report
+        # critical findings under --fail-severity critical, so the
+        # expected exit code of each scan is 1.
+        shell: bash
+        run: |
+          set -u
+          bin=target/release/scancipher-rs
+          if [ "$RUNNER_OS" = "Windows" ]; then bin="target/release/scancipher-rs.exe"; fi
+          "$bin" --version
+          expect_labeled="32 findings (5 critical, 11 high, 7 medium, 1 low, 8 info, 0 suppressed) - quantum exposure: at-risk"
+          expect_healthy="53 findings (1 critical, 17 high, 30 medium, 0 low, 5 info, 0 suppressed) - quantum exposure: legacy-only"
+          out=$("$bin" --quiet --fail-severity critical corpus/labeled)
+          [ "$?" -eq 1 ] || { echo "labeled corpus: expected exit 1"; exit 1; }
+          [ "$out" = "$expect_labeled" ] || { echo "labeled corpus: unexpected summary: $out"; exit 1; }
+          out=$("$bin" --quiet --fail-severity critical corpus/healthy)
+          [ "$?" -eq 1 ] || { echo "healthy corpus: expected exit 1"; exit 1; }
+          [ "$out" = "$expect_healthy" ] || { echo "healthy corpus: unexpected summary: $out"; exit 1; }
+          echo "cross-platform smoke passed"
+      - name: GUI tests (headless; architecture, bundle, export identity)
+        run: cargo test -p scancipher-gui --locked
+
   supply-chain:
     name: cargo-deny, cargo-audit
     runs-on: ubuntu-latest
