@@ -80,12 +80,24 @@ minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p "$pub"
 
 # 2. Completeness: every archive in the directory, whatever its
 #    name, is listed in SHA256SUMS, and every line of SHA256SUMS
-#    names a file that is present. The membership test compares the
-#    name column literally (awk, no regex): a review smuggled
-#    scancipher.rs-fixture.tar.gz past a grep whose interpolated
-#    pattern let the dot match the dash of the listed name.
+#    names a file that is present. The membership test compares
+#    whole names with shell string equality - no regex, and no
+#    external tool that transforms the name on the way in: the
+#    reviews smuggled a name past a grep (the dot matched the
+#    dash), then past an awk -v assignment (backslash escapes
+#    turned \170 into x, so the name became another name inside
+#    the comparison). The shell reader also keeps names with
+#    spaces intact, which awk's field splitting did not.
+listed() {
+    local want=$1 _sum name
+    while read -r _sum name; do
+        [ -z "${_sum:-}" ] && continue
+        [ "$name" = "$want" ] && return 0
+    done < SHA256SUMS
+    return 1
+}
 for archive in "${archives[@]}"; do
-    if ! awk -v f="$archive" '$2 == f { found = 1 } END { exit !found }' SHA256SUMS; then
+    if ! listed "$archive"; then
         echo "$archive is not covered by SHA256SUMS" >&2
         exit 1
     fi

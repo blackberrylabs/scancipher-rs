@@ -57,6 +57,19 @@ if [ ${#archives[@]} -eq 0 ]; then
     echo "no .tar.gz archive in $dir" >&2
     exit 2
 fi
+# A backslash or a newline in a name makes sha256sum emit its
+# escaped manifest format, which the verifier's literal reader
+# would then refuse - the signer refuses such names up front
+# instead of producing a manifest its own verifier rejects.
+for archive in "${archives[@]}"; do
+    case "$archive" in
+        *'\'* | *'
+'*)
+            echo "refusing to sign $archive: a backslash or a newline in the name breaks the manifest format" >&2
+            exit 2
+            ;;
+    esac
+done
 
 sum_files "${archives[@]}" | sort -k2 > SHA256SUMS
 for archive in "${archives[@]}"; do

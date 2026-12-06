@@ -146,6 +146,25 @@ fn assert_refused(dir: &Path, hole: &str) {
     );
 }
 
+/// Refusal whose message names the arm that fired: several arms
+/// refuse with the same exit code, and a review's mutation table
+/// showed that an exit-code-only assertion lets a deleted arm hide
+/// behind another one. The needle is the script's own message,
+/// never a localized tool's.
+#[cfg(unix)]
+fn assert_refused_by(dir: &Path, hole: &str, needle: &str) {
+    let output = run_verifier(dir);
+    let text = verifier_output(&output);
+    assert!(
+        !output.status.success(),
+        "the shipped verifier must refuse {hole}, it printed: {text}"
+    );
+    assert!(
+        text.contains(needle),
+        "the refusal of {hole} must come from the arm that says {needle:?}, it printed: {text}"
+    );
+}
+
 #[cfg(unix)]
 fn assert_refused_by_checksum_arm(dir: &Path, hole: &str) {
     // The checksum arm (sha256sum -c) runs before the per-archive
@@ -225,6 +244,28 @@ fn the_shipped_verifier_refuses_every_hole() {
         "a lookalike-named archive grafted next to the listed one",
     );
 
+    // A name carrying a backslash escape (round 4): awk -v turned
+    // \170 into x, so this name became the listed name inside the
+    // comparison and a previously signed archive smuggled under it
+    // verified green. The membership test now reads the manifest
+    // in the shell and compares whole names, so the raw name is
+    // refused.
+    assert_refused(
+        &mutated("escape-name", |d| {
+            std::fs::copy(
+                d.join(ARCHIVES[0]),
+                d.join("scancipher-rs-fixture-linu\\170.tar.gz"),
+            )
+            .expect("copied");
+            std::fs::copy(
+                d.join(format!("{}.minisig", ARCHIVES[0])),
+                d.join("scancipher-rs-fixture-linu\\170.tar.gz.minisig"),
+            )
+            .expect("copied");
+        }),
+        "a backslash-escape-named archive that reads as a listed one",
+    );
+
     // A stray file that is neither archive nor manifest: the
     // whitelist arm.
     assert_refused(
@@ -237,12 +278,42 @@ fn the_shipped_verifier_refuses_every_hole() {
     // One of the two archives dropped, manifest intact: the
     // listed-file-present arm (a two-archive fixture is what makes
     // it reachable - with a single archive, the empty check fires
-    // first).
-    assert_refused(
+    // first). The message pins the arm: with the arm deleted, the
+    // orphan loop refuses instead with the same exit code.
+    assert_refused_by(
         &mutated("dropped-archive", |d| {
             std::fs::remove_file(d.join(ARCHIVES[1])).expect("removed");
         }),
         "a directory missing a listed archive",
+        "which is not in the directory",
+    );
+
+    // A forged manifest signature (round 4): an archive and its
+    // signature removed, the manifest rewritten to describe what
+    // remains, its signature replaced with junk - the existence
+    // guards pass and the directory looks complete, so the refusal
+    // can only come from the manifest signature verification itself.
+    // With that arm deleted from the script, this exact directory
+    // verifies green (the round-4 reviewer demonstrated it).
+    assert_refused(
+        &mutated("forged-manifest-sig", |d| {
+            std::fs::remove_file(d.join(ARCHIVES[1])).expect("removed");
+            std::fs::remove_file(d.join(format!("{}.minisig", ARCHIVES[1]))).expect("removed");
+            let sums = std::fs::read_to_string(d.join("SHA256SUMS")).expect("manifest");
+            let doctored: String = sums
+                .lines()
+                .filter(|l| !l.contains(ARCHIVES[1]))
+                .collect::<Vec<_>>()
+                .join("\n")
+                + "\n";
+            std::fs::write(d.join("SHA256SUMS"), doctored).expect("rewritten");
+            std::fs::write(
+                d.join("SHA256SUMS.minisig"),
+                "untrusted comment: forged\nRUTDDDDD\n",
+            )
+            .expect("written");
+        }),
+        "a directory with a doctored manifest and a forged manifest signature",
     );
 
     // A corrupted download: the archive's bytes flipped, manifest
