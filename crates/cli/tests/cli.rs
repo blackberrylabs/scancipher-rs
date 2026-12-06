@@ -161,6 +161,7 @@ fn corpus_file(relative: &str) -> String {
 }
 
 fn copy_corpus(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
         if entry.path().is_dir() {
