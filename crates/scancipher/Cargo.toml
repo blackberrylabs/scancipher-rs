@@ -7,9 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "../../README.md"
-documentation = "https://docs.rs/scancipher"
-keywords = ["cryptography", "post-quantum", "cbom"]
-categories = ["cryptography"]
+# Not published: a re-export of the engine with no content of its own,
+# it exists so that `scancipher::` resolves inside the workspace. The
+# release publishes `scancipher-core`, `scancipher-mcp` and
+# `scancipher-rs` (docs/release.md); the name stays held on crates.io
+# so nobody else can take it underneath the project.
+publish = false
 
 [dependencies]
 scancipher-core = { workspace = true }

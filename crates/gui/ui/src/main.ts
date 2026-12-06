@@ -192,10 +192,10 @@ function renderReport(): void {
         </div>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2 mt-5 pt-4 border-t border-slate-800 text-sm">
-        <div><span class="font-semibold text-slate-200 tabular-nums">${q.long_lived_usages}</span> <span class="text-slate-500">long-lived ${q.long_lived_usages === 1 ? "usage" : "usages"}</span></div>
-        <div><span class="font-semibold text-slate-200 tabular-nums">${q.pqc_ready_usages}</span> <span class="text-slate-500">PQC-ready ${q.pqc_ready_usages === 1 ? "usage" : "usages"}</span></div>
-        <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.high}</span> <span class="text-slate-500">high-priority ${priorities.high === 1 ? "migration" : "migrations"}</span></div>
-        <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.medium} / ${priorities.low}</span> <span class="text-slate-500">medium / low</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${q.long_lived_usages}</span> <span class="text-slate-400">long-lived ${q.long_lived_usages === 1 ? "usage" : "usages"}</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${q.pqc_ready_usages}</span> <span class="text-slate-400">PQC-ready ${q.pqc_ready_usages === 1 ? "usage" : "usages"}</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.high}</span> <span class="text-slate-400">high-priority ${priorities.high === 1 ? "migration" : "migrations"}</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.medium} / ${priorities.low}</span> <span class="text-slate-400">medium / low migrations</span></div>
       </div>
     </div>`;
 
@@ -338,7 +338,7 @@ function renderActions(): void {
           <p class="text-base font-medium text-white">${esc(g.item.title)}</p>
           <div class="flex items-center gap-2 flex-wrap mt-1.5">${pBadge}<span class="badge badge-neutral font-mono normal-case tracking-normal">${esc(g.item.rule_id)}</span><span class="badge badge-neutral">${g.count} detection${g.count > 1 ? "s" : ""}</span></div>
           <p class="text-sm text-slate-300 mt-2.5">Migrate to <span class="font-mono text-cyan-300 font-medium">${esc(g.item.migration)}</span></p>
-          <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">${esc(g.item.recommendation)}</p>
+          <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">${esc(g.item.recommendation)}</p>
         </div>
       </li>`;
     })

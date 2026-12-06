@@ -7,20 +7,22 @@
     <link rel="stylesheet" href="dist/app.css" />
   </head>
   <body class="bg-slate-950 text-slate-200 antialiased h-screen flex flex-col overflow-hidden">
-    <header class="shrink-0 border-b border-slate-800/80 bg-slate-950/95 px-6 py-3 flex items-center gap-6">
-      <div class="flex items-center gap-3">
-        <img src="dist/icon.png" alt="" class="h-8 w-8 rounded-lg" />
-        <div>
-          <h1 class="text-base font-semibold tracking-tight text-white">scancipher-rs</h1>
-          <p class="text-xs text-slate-400 -mt-0.5">Cryptographic inventory &amp; post-quantum compliance</p>
+    <header class="shrink-0 border-b border-slate-800/80 bg-slate-950/95 px-6 py-3">
+      <div class="mx-auto flex w-full max-w-6xl items-center gap-6">
+        <div class="flex items-center gap-3">
+          <img src="dist/icon.png" alt="" class="h-8 w-8 rounded-lg" />
+          <div>
+            <h1 class="text-base font-semibold tracking-tight text-white">scancipher-rs</h1>
+            <p class="text-xs text-slate-400 -mt-0.5">Cryptographic inventory &amp; post-quantum compliance</p>
+          </div>
         </div>
+        <nav class="flex gap-1 ml-auto" aria-label="Views">
+          <button data-nav="target" class="nav-btn">Target</button>
+          <button data-nav="report" class="nav-btn">Report</button>
+          <button data-nav="actions" class="nav-btn">Actions</button>
+          <button data-nav="export" class="nav-btn">Export</button>
+        </nav>
       </div>
-      <nav class="flex gap-1 ml-auto" aria-label="Views">
-        <button data-nav="target" class="nav-btn">Target</button>
-        <button data-nav="report" class="nav-btn">Report</button>
-        <button data-nav="actions" class="nav-btn">Actions</button>
-        <button data-nav="export" class="nav-btn">Export</button>
-      </nav>
     </header>
 
     <main class="flex-1 min-h-0 w-full max-w-6xl mx-auto px-6 py-6 flex">
@@ -30,13 +32,13 @@
           <h2 class="text-lg font-semibold text-white mb-1">Scan a code base</h2>
           <p class="text-sm text-slate-400 mb-4">Drag and drop a folder anywhere in this window. The scan runs locally, nothing leaves this machine.</p>
           <div id="dropzone" class="dropzone rounded-2xl border-2 border-dashed border-slate-600 bg-slate-900/40 px-6 py-16 text-center transition-all duration-200">
-            <svg class="mx-auto mb-4 h-12 w-12 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="mx-auto mb-4 h-12 w-12 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
               <path d="M12 10v5" />
               <path d="M9.5 12.5 12 15l2.5-2.5" />
             </svg>
             <p class="text-lg font-medium text-slate-200">Drop a project folder here</p>
-            <p id="dropzone-status" class="text-sm text-slate-500 mt-1.5">Waiting for a folder</p>
+            <p id="dropzone-status" class="text-sm text-slate-400 mt-1.5">Waiting for a folder</p>
           </div>
         </div>
         <div>
@@ -64,20 +66,22 @@
         <div id="report-placeholder" class="empty-state">Run a scan first (Target view).</div>
         <div id="report-content" class="hidden stack grow">
           <div id="quantum-block" class="shrink-0"></div>
-          <div class="shrink-0 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-2.5">
+          <div class="shrink-0 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-2.5 flex flex-col gap-2">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Severity</span>
               <div id="severity-filters" class="flex flex-wrap gap-1.5"></div>
-              <span id="report-meta" class="ml-auto truncate whitespace-nowrap text-xs text-slate-500" title=""></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
               <details id="category-panel" class="relative">
                 <summary class="cursor-pointer select-none list-none rounded-full border border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-slate-500 hover:text-slate-100 transition-colors">
                   <span id="category-summary-label">Categories</span>
-                  <span class="ml-1 text-slate-500 text-[10px]" aria-hidden="true">▾</span>
+                  <span class="ml-1 text-slate-400 text-[10px]" aria-hidden="true">▾</span>
                 </summary>
-                <div class="absolute right-0 top-full z-20 mt-2 w-[560px] max-w-[80vw] rounded-xl border border-slate-700 bg-slate-900 p-3 shadow-2xl shadow-black/50">
+                <div class="absolute left-0 top-full z-20 mt-2 w-[560px] max-w-[80vw] rounded-xl border border-slate-700 bg-slate-900 p-3 shadow-2xl shadow-black/50">
                   <div id="category-filters" class="flex flex-wrap gap-1.5"></div>
                 </div>
               </details>
+              <span id="report-meta" class="ml-auto truncate whitespace-nowrap text-xs text-slate-400" title=""></span>
             </div>
           </div>
           <div class="relative flex-1 min-h-0">
@@ -102,7 +106,7 @@
             </div>
             <div class="pointer-events-none absolute inset-x-0 bottom-0 h-6 rounded-b-xl bg-gradient-to-t from-slate-950/95 to-transparent" aria-hidden="true"></div>
           </div>
-          <p id="report-footer" class="shrink-0 text-xs text-slate-500"></p>
+          <p id="report-footer" class="shrink-0 text-xs text-slate-400"></p>
         </div>
       </section>
 
@@ -127,27 +131,27 @@
           <div>
             <h2 class="text-lg font-semibold text-white mb-1">Export the report</h2>
             <p class="text-sm text-slate-400">Each export opens the system save dialog; the file lands where you choose.</p>
-            <p class="text-xs text-slate-500 mt-1">All three are byte-identical to the CLI's output on the same target, up to the timestamp.</p>
+            <p class="text-xs text-slate-400 mt-1">All three are byte-identical to the CLI's output on the same target, up to the timestamp.</p>
           </div>
           <div class="rounded-xl border border-slate-800 bg-slate-900/40 divide-y divide-slate-800">
             <div class="flex items-center justify-between gap-4 px-5 py-4">
               <div class="min-w-0">
                 <p class="text-sm font-medium text-white">JSON report</p>
-                <p class="text-xs text-slate-500 mt-0.5">The full engine report: findings, locations, quantum block, counters.</p>
+                <p class="text-xs text-slate-400 mt-0.5">The full engine report: findings, locations, quantum block, counters.</p>
               </div>
               <button data-export="json" class="btn-primary shrink-0">Save JSON…</button>
             </div>
             <div class="flex items-center justify-between gap-4 px-5 py-4">
               <div class="min-w-0">
                 <p class="text-sm font-medium text-white">CycloneDX 1.6 CBOM</p>
-                <p class="text-xs text-slate-500 mt-0.5">The cryptographic bill of materials, for the inventory program.</p>
+                <p class="text-xs text-slate-400 mt-0.5">The cryptographic bill of materials, for the inventory program.</p>
               </div>
               <button data-export="cbom" class="btn-secondary shrink-0">Save CBOM…</button>
             </div>
             <div class="flex items-center justify-between gap-4 px-5 py-4">
               <div class="min-w-0">
                 <p class="text-sm font-medium text-white">SARIF 2.1.0</p>
-                <p class="text-xs text-slate-500 mt-0.5">Static analysis results, for GitHub Code Scanning and GitLab.</p>
+                <p class="text-xs text-slate-400 mt-0.5">Static analysis results, for GitHub Code Scanning and GitLab.</p>
               </div>
               <button data-export="sarif" class="btn-secondary shrink-0">Save SARIF…</button>
             </div>

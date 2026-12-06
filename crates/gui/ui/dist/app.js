@@ -14,10 +14,10 @@ function u(t,e,i,s){if(i==="a"&&!s)throw new TypeError("Private accessor was def
         </div>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2 mt-5 pt-4 border-t border-slate-800 text-sm">
-        <div><span class="font-semibold text-slate-200 tabular-nums">${t.long_lived_usages}</span> <span class="text-slate-500">long-lived ${t.long_lived_usages===1?"usage":"usages"}</span></div>
-        <div><span class="font-semibold text-slate-200 tabular-nums">${t.pqc_ready_usages}</span> <span class="text-slate-500">PQC-ready ${t.pqc_ready_usages===1?"usage":"usages"}</span></div>
-        <div><span class="font-semibold text-slate-200 tabular-nums">${s.high}</span> <span class="text-slate-500">high-priority ${s.high===1?"migration":"migrations"}</span></div>
-        <div><span class="font-semibold text-slate-200 tabular-nums">${s.medium} / ${s.low}</span> <span class="text-slate-500">medium / low</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${t.long_lived_usages}</span> <span class="text-slate-400">long-lived ${t.long_lived_usages===1?"usage":"usages"}</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${t.pqc_ready_usages}</span> <span class="text-slate-400">PQC-ready ${t.pqc_ready_usages===1?"usage":"usages"}</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${s.high}</span> <span class="text-slate-400">high-priority ${s.high===1?"migration":"migrations"}</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${s.medium} / ${s.low}</span> <span class="text-slate-400">medium / low migrations</span></div>
       </div>
     </div>`;let a=c.summary,h={critical:a.critical,high:a.high,medium:a.medium,low:a.low,info:a.info},l={critical:"text-red-400",high:"text-orange-400",medium:"text-amber-300",low:"text-slate-400",info:"text-sky-300"},C=new Map;for(let o of c.items)C.set(o.category,(C.get(o.category)??0)+1);r("severity-filters").innerHTML=ne.map(o=>`<label class="filter-chip"><input type="checkbox" data-sev="${o}" ${E.has(o)?"checked":""}/><span>${o}</span><span class="filter-count ${l[o]}">${h[o]}</span></label>`).join(""),r("category-filters").innerHTML=ye().map(o=>`<label class="filter-chip"><input type="checkbox" data-cat="${m(o)}" ${$.has(o)?"checked":""}/><span>${m(o)}</span><span class="filter-count">${C.get(o)??0}</span></label>`).join(""),document.querySelectorAll("[data-sev]").forEach(o=>o.addEventListener("change",()=>{let _=o.getAttribute("data-sev");o.checked?E.add(_):E.delete(_),ie()})),document.querySelectorAll("[data-cat]").forEach(o=>o.addEventListener("change",()=>{let _=o.getAttribute("data-cat");o.checked?$.add(_):$.delete(_),ie()})),ie()}var we={critical:0,high:1,medium:2,low:3,info:4};function ie(){if(!c)return;let t=c.items.filter(l=>E.has(l.severity)&&$.has(l.category)).sort((l,C)=>{let o=we[l.severity]-we[C.severity];if(o!==0)return o;let _=te(l),se=te(C);return _<se?-1:_>se?1:0});r("findings-body").innerHTML=t.map(l=>`
       <tr class="hover:bg-slate-800/40 transition-colors duration-100">
@@ -36,6 +36,6 @@ function u(t,e,i,s){if(i==="a"&&!s)throw new TypeError("Private accessor was def
           <p class="text-base font-medium text-white">${m(i.item.title)}</p>
           <div class="flex items-center gap-2 flex-wrap mt-1.5">${h}<span class="badge badge-neutral font-mono normal-case tracking-normal">${m(i.item.rule_id)}</span><span class="badge badge-neutral">${i.count} detection${i.count>1?"s":""}</span></div>
           <p class="text-sm text-slate-300 mt-2.5">Migrate to <span class="font-mono text-cyan-300 font-medium">${m(i.item.migration)}</span></p>
-          <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">${m(i.item.recommendation)}</p>
+          <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">${m(i.item.recommendation)}</p>
         </div>
       </li>`}).join("")}document.querySelectorAll("[data-export]").forEach(t=>{t.addEventListener("click",async()=>{if(!c)return;let e=t.getAttribute("data-export"),i=e==="json"?"scancipher-report.json":e==="cbom"?"scancipher-cbom.json":"scancipher.sarif.json",s=await pe({defaultPath:i,filters:[{name:i,extensions:["json"]}]});if(s)try{let a=await n("export_report",{format:e,path:s});r("export-status").textContent=`Written: ${a}`}catch(a){r("export-status").textContent=String(a)}})});

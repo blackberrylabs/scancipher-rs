@@ -8,7 +8,7 @@ The same engine has four front doors: a command line for scripts and CI, an MCP 
 
 *The report view after dropping the sample corpus. The quantum block states the exposure of the target, the filter bar counts the findings per severity, and the table lists one row per finding with its rule, its algorithm and its file and line.*
 
-Status: phases 1 to 8 built, phases 1 to 7 closed on external review, phase 8 under review. Next: the owner's audit of the software, then the `v0.1.0` release.
+Status: phases 1 to 8 built. Phases 1 to 7 closed on external review, phase 8 closed on its own measurements ([docs/phase8-verification.md](docs/phase8-verification.md)). Next: the owner's audit of the software, then the `v0.1.0` release.
 
 ## What it answers
 
@@ -55,6 +55,8 @@ That checks the signed manifest first, then every archive it lists, then the per
 Two things to know before downloading. The archives contain the command line tool only, the desktop application builds from source. The macOS archive is un-notarized, since there is no Apple Developer ID at this stage: Gatekeeper refuses it on first run until you clear the quarantine attribute (`xattr -d com.apple.quarantine <binary>`) or allow it in System Settings.
 
 `cargo install scancipher-rs` will be the third channel when `0.1.0` is published. The names are held on crates.io, and the `0.1.0-alpha.1` phase 1 shells are yanked: no install resolves to them, and nothing else is published under those names until the release. That path compiles the TLS stack, so it needs `cmake` and a C compiler on the machine, which the prebuilt archives do not.
+
+Three crates will carry `0.1.0`: the engine, the MCP server and the command line tool. The desktop application and the umbrella `scancipher` crate are pinned `publish = false`, because a Tauri application installs from source rather than from the registry; those two names are held on the registry only, so nobody takes them underneath the project.
 
 From source:
 
@@ -189,8 +191,9 @@ The CI follows the same split: one job builds, tests and lints the workspace wit
 
 ## Documents
 
-- [docs/SPEC.md](docs/SPEC.md): the specification, version 0.9.
+- [docs/SPEC.md](docs/SPEC.md): the specification, version 0.10.
 - [docs/ROADMAP.md](docs/ROADMAP.md): the nine phases, with the exit criteria and the review trail of each closed phase.
+- [docs/phase8-verification.md](docs/phase8-verification.md): what phase 8 measured, and what it did not.
 - [docs/mcp.md](docs/mcp.md): MCP client configuration.
 - [docs/release.md](docs/release.md): the release runbook.
 - [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md): third-party notices and license policy.

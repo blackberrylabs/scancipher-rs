@@ -133,6 +133,16 @@ and schemas before uploading. After all three:
 needs `cmake` and a C compiler, since the TLS stack builds
 `aws-lc-rs`.
 
+Three crates and no more. `scancipher-gui` and the umbrella
+`scancipher` carry `publish = false` in their manifests, so a stray
+`cargo publish --workspace` cannot upload them, and `cargo metadata`
+shows the other three as publishable. Their names stay held on the
+registry - the yanked phase 1 shells already occupy them - and that
+is a reservation against squatting, not a publication plan: a Tauri
+application installs from source, needing the system webview and the
+committed frontend bundle, and the umbrella crate only re-exports the
+engine.
+
 ## Reproducible builds
 
 `scripts/vendor.sh` vendors every dependency of the locked
