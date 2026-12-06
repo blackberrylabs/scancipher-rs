@@ -25,7 +25,7 @@
 
     <main class="flex-1 min-h-0 w-full max-w-6xl mx-auto px-6 py-6 flex">
       <!-- Target view -->
-      <section id="view-target" class="view overflow-y-auto pr-1">
+      <section id="view-target" class="view overflow-y-auto">
         <div>
           <h2 class="text-lg font-semibold text-white mb-1">Scan a code base</h2>
           <p class="text-sm text-slate-400 mb-4">Drag and drop a folder anywhere in this window. The scan runs locally, nothing leaves this machine.</p>
@@ -68,7 +68,7 @@
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Severity</span>
               <div id="severity-filters" class="flex flex-wrap gap-1.5"></div>
-              <span id="report-meta" class="ml-auto text-xs text-slate-500"></span>
+              <span id="report-meta" class="ml-auto truncate whitespace-nowrap text-xs text-slate-500" title=""></span>
               <details id="category-panel" class="relative">
                 <summary class="cursor-pointer select-none list-none rounded-full border border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-slate-500 hover:text-slate-100 transition-colors">
                   <span id="category-summary-label">Categories</span>
@@ -80,7 +80,8 @@
               </details>
             </div>
           </div>
-          <div class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-800">
+          <div class="relative flex-1 min-h-0">
+            <div class="absolute inset-0 overflow-auto rounded-xl border border-slate-800">
             <table class="w-full text-sm">
               <colgroup>
                 <col class="w-[104px]" />
@@ -98,27 +99,31 @@
               </thead>
               <tbody id="findings-body" class="divide-y divide-slate-800/70"></tbody>
             </table>
+            </div>
+            <div class="pointer-events-none absolute inset-x-0 bottom-0 h-6 rounded-b-xl bg-gradient-to-t from-slate-950/95 to-transparent" aria-hidden="true"></div>
           </div>
           <p id="report-footer" class="shrink-0 text-xs text-slate-500"></p>
         </div>
       </section>
 
       <!-- Actions view -->
-      <section id="view-actions" class="view hidden overflow-y-auto pr-1">
+      <section id="view-actions" class="view hidden overflow-y-auto">
         <div id="actions-placeholder" class="empty-state">Run a scan first (Target view).</div>
-        <div id="actions-content" class="hidden stack">
-          <div>
+        <div id="actions-content" class="hidden stack grow">
+          <div class="shrink-0">
             <h2 class="text-lg font-semibold text-white mb-1">Migration priorities</h2>
             <p class="text-sm text-slate-400">The five most urgent migrations, sorted by priority then by scope (number of detections to migrate).</p>
           </div>
-          <ol id="actions-list" class="space-y-4"></ol>
+          <div class="flex-1 min-h-0 overflow-y-auto rounded-xl border border-slate-800">
+            <ol id="actions-list" class="divide-y divide-slate-800"></ol>
+          </div>
         </div>
       </section>
 
       <!-- Export view -->
-      <section id="view-export" class="view hidden overflow-y-auto pr-1">
+      <section id="view-export" class="view hidden overflow-y-auto">
         <div id="export-placeholder" class="empty-state">Run a scan first (Target view).</div>
-        <div id="export-content" class="hidden stack">
+        <div id="export-content" class="hidden stack grow justify-center pb-10">
           <div>
             <h2 class="text-lg font-semibold text-white mb-1">Export the report</h2>
             <p class="text-sm text-slate-400">Each export opens the system save dialog; the file lands where you choose.</p>

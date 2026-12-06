@@ -188,14 +188,14 @@ function renderReport(): void {
         </div>
         <div class="shrink-0 text-right">
           <div class="text-5xl font-semibold tabular-nums leading-none ${accent.figure}">${q.classical_usages}</div>
-          <div class="ml-auto w-44 text-xs text-slate-400 mt-2">classical asymmetric usages to migrate</div>
+          <div class="ml-auto w-52 text-xs text-slate-400 mt-2 text-balance">classical asymmetric usages</div>
         </div>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2 mt-5 pt-4 border-t border-slate-800 text-sm">
         <div><span class="font-semibold text-slate-200 tabular-nums">${q.long_lived_usages}</span> <span class="text-slate-500">long-lived ${q.long_lived_usages === 1 ? "usage" : "usages"}</span></div>
         <div><span class="font-semibold text-slate-200 tabular-nums">${q.pqc_ready_usages}</span> <span class="text-slate-500">PQC-ready ${q.pqc_ready_usages === 1 ? "usage" : "usages"}</span></div>
         <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.high}</span> <span class="text-slate-500">high-priority ${priorities.high === 1 ? "migration" : "migrations"}</span></div>
-        <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.medium} / ${priorities.low}</span> <span class="text-slate-500">medium / low priority migrations</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.medium} / ${priorities.low}</span> <span class="text-slate-500">medium / low</span></div>
       </div>
     </div>`;
 
@@ -285,7 +285,8 @@ function renderFindings(): void {
   const total = s.critical + s.high + s.medium + s.low + s.info;
   const target = report.target.root ?? report.target.host;
   $("report-meta").textContent =
-    `${target} · ${items.length === total ? `${total} findings` : `${items.length} of ${total} findings`} · ${report.files_scanned} files`;
+    `${target} · ${items.length === total ? `${total} findings` : `${items.length} of ${total} findings`}`;
+  $("report-meta").setAttribute("title", String(target));
 
   // The disclosure must say when it is narrowing the table.
   const boxes = Array.from(document.querySelectorAll<HTMLInputElement>("[data-cat]"));
