@@ -40,16 +40,20 @@ struct McpClient {
 
 impl McpClient {
     /// Start the server with the given working directory (the
-    /// project root of the path policy).
-    fn start(project: &Path) -> Self {
-        let mut child = Command::new(BIN)
+    /// project root of the path policy) and extra environment
+    /// variables (the allow list under test).
+    fn start(project: &Path, env: &[(&str, &str)]) -> Self {
+        let mut command = Command::new(BIN);
+        command
             .arg("mcp")
             .current_dir(project)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("the binary starts");
+            .stderr(Stdio::piped());
+        for (key, value) in env {
+            command.env(key, value);
+        }
+        let mut child = command.spawn().expect("the binary starts");
         let stdin = Some(child.stdin.take().expect("stdin is piped"));
         let stdout = child.stdout.take().expect("stdout is piped");
         let stderr = child.stderr.take().expect("stderr is piped");
@@ -171,7 +175,14 @@ impl McpClient {
             "the tool call was refused: {}",
             McpClient::refusal(response)
         );
-        McpClient::structured(response.get("result").unwrap())
+        let result = response.get("result").unwrap();
+        assert_ne!(
+            result.get("isError"),
+            Some(&json!(true)),
+            "the tool call failed: {}",
+            McpClient::refusal(response)
+        );
+        McpClient::structured(result)
     }
 
     /// The structured content of a tool result.
@@ -248,7 +259,7 @@ fn secret_windows() -> Vec<String> {
 fn complete_exchange_over_stdio() {
     let dir = project("exchange");
     write_fixtures(&dir);
-    let mut client = McpClient::start(&dir);
+    let mut client = McpClient::start(&dir, &[]);
 
     let init = client.initialize();
     assert_eq!(
@@ -367,7 +378,7 @@ fn complete_exchange_over_stdio() {
 fn findings_are_capped_with_an_explicit_truncated_flag() {
     let dir = project("caps");
     write_many(&dir, "lots.py", 150);
-    let mut client = McpClient::start(&dir);
+    let mut client = McpClient::start(&dir, &[]);
     client.initialize();
 
     let summary = McpClient::success(&client.call_tool(
@@ -405,14 +416,19 @@ fn targets_outside_the_project_are_refused() {
         "import hashlib\nh = hashlib.md5(b\"x\")\n",
     )
     .unwrap();
-    let mut client = McpClient::start(&dir);
+    let mut client = McpClient::start(&dir, &[]);
     client.initialize();
 
-    let refusal = McpClient::refusal(&client.call_tool(
+    let outside_call = client.call_tool(
         2,
         "crypto_scan",
         json!({ "target": outside.display().to_string() }),
-    ));
+    );
+    assert!(
+        outside_call.get("result").is_some(),
+        "a policy refusal surfaces as a tool result the assistant displays, not a protocol error"
+    );
+    let refusal = McpClient::refusal(&outside_call);
     assert!(
         refusal.contains("outside the allowed roots"),
         "the outside scan is refused with the policy in the message: {refusal}"
@@ -433,6 +449,106 @@ fn targets_outside_the_project_are_refused() {
     }
 }
 
+/// An allow list that is set but contains no real root - an
+/// unresolved variable, a lone separator - refuses to start, and
+/// says so: reading it as "allow everything" would silently
+/// disable all confinement (phase 5 review, blocker B1).
+#[test]
+fn empty_allow_lists_refuse_to_start() {
+    for value in ["", ":", "::"] {
+        let dir = project("allow-refused");
+        write_fixtures(&dir);
+        let mut command = Command::new(BIN);
+        command
+            .arg("mcp")
+            .current_dir(&dir)
+            .env("SCANCIPHER_MCP_ALLOW", value)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let output = command
+            .spawn()
+            .expect("the binary starts")
+            .wait_with_output()
+            .expect("the server exits");
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "an empty allow list (value {value:?}) must refuse to start"
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("SCANCIPHER_MCP_ALLOW"),
+            "the refusal names the variable (value {value:?}): {stderr}"
+        );
+    }
+}
+
+/// A real allow list with a trailing separator still works: the
+/// empty entry is ignored with a warning and the listed root
+/// becomes scannable - the fix must not break the feature (review
+/// B1).
+#[test]
+fn allow_list_with_trailing_separator_extends_the_project() {
+    let dir = project("allow-trailing");
+    write_fixtures(&dir);
+    let outside = project("allow-trailing-outside");
+    std::fs::write(
+        outside.join("weak.py"),
+        "import hashlib\nh = hashlib.md5(b\"x\")\n",
+    )
+    .unwrap();
+    let allow = format!("{}:", outside.display());
+    let mut client = McpClient::start(&dir, &[("SCANCIPHER_MCP_ALLOW", allow.as_str())]);
+    client.initialize();
+    let scan = McpClient::success(&client.call_tool(
+        2,
+        "crypto_scan",
+        json!({ "target": outside.display().to_string() }),
+    ));
+    assert!(
+        scan["total_findings"].as_u64().unwrap_or(0) >= 1,
+        "the allowed root scans despite the trailing separator"
+    );
+    let transcript = client.transcript().join("\n");
+    assert!(
+        transcript.contains("ignoring 1 empty entry"),
+        "the ignored empty entry is announced: {transcript}"
+    );
+}
+
+/// A file target in a subdirectory is governed by the project
+/// root's `.scancipher.toml`, exactly as the CLI's scan of the
+/// project would be (phase 5 review, finding I1).
+#[test]
+fn file_scan_follows_the_project_configuration() {
+    let dir = project("governed");
+    write_fixtures(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("src").join("weak.py"),
+        "import hashlib\nh = hashlib.md5(b\"x\")\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join(".scancipher.toml"),
+        "[[suppress]]\nrule = \"MD5-CALL\"\nuntil = \"2030-01-01\"\nreason = \"legacy module\"\n",
+    )
+    .unwrap();
+    let mut client = McpClient::start(&dir, &[]);
+    client.initialize();
+    let scan = McpClient::success(&client.call_tool(
+        2,
+        "crypto_scan",
+        json!({ "target": dir.join("src").join("weak.py").display().to_string() }),
+    ));
+    assert_eq!(
+        scan["summary"]["suppressed"], 1,
+        "the project-level suppression applies to the subdirectory file"
+    );
+    assert_eq!(scan["total_findings"], 0, "the finding was suppressed");
+}
+
 /// No secret value leaves in full mode: the whole transcript
 /// (stdout and stderr, every line) is searched, secret bytes and
 /// every window of 6 characters or more.
@@ -440,7 +556,7 @@ fn targets_outside_the_project_are_refused() {
 fn no_secret_value_leaves_even_in_full_mode() {
     let dir = project("secret");
     write_fixtures(&dir);
-    let mut client = McpClient::start(&dir);
+    let mut client = McpClient::start(&dir, &[]);
     client.initialize();
 
     let full = McpClient::success(&client.call_tool(
@@ -483,7 +599,7 @@ fn no_secret_value_leaves_even_in_full_mode() {
 #[test]
 fn missing_paths_are_paths_and_hosts_report_unreachable() {
     let dir = project("targets");
-    let mut client = McpClient::start(&dir);
+    let mut client = McpClient::start(&dir, &[]);
     client.initialize();
 
     let missing = McpClient::refusal(&client.call_tool(
@@ -510,7 +626,7 @@ fn missing_paths_are_paths_and_hosts_report_unreachable() {
 fn export_cbom_accepts_a_single_file() {
     let dir = project("export-file");
     write_fixtures(&dir);
-    let mut client = McpClient::start(&dir);
+    let mut client = McpClient::start(&dir, &[]);
     client.initialize();
 
     let export = McpClient::success(&client.call_tool(

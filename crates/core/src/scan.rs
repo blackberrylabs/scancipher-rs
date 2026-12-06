@@ -45,6 +45,8 @@ pub enum ScanError {
     NotADirectory(PathBuf),
     #[error("path is not a regular file: {0}")]
     NotAFile(PathBuf),
+    #[error("path is not under the given root: {0}")]
+    NotUnderRoot(PathBuf),
     #[error("invalid configuration: {0}")]
     Config(#[from] config::ConfigError),
     #[error(transparent)]
@@ -203,23 +205,48 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
 
 /// Scan a single file and produce the report (specification 9: the
 /// MCP `crypto_scan` tool accepts a file target). The scan root is
-/// the file's parent directory, so the report's relative paths stay
-/// meaningful and the parent's `.scancipher.toml` governs profiles,
-/// lifetime annotations and suppressions, like any other scan. No
-/// dependency inventory: the target is the file, not the project.
+/// the file's parent directory, so a standalone call keeps sensible
+/// relative paths. The MCP server uses [`scan_single_file_at`]
+/// instead, with the project root, so the project's
+/// `.scancipher.toml` governs the scan exactly as the CLI's.
 pub fn scan_single_file(path: &Path) -> Result<ScanReport, ScanError> {
+    let root = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    scan_single_file_at(path, &root)
+}
+
+/// Scan a single file under an explicit governing root
+/// (specifications 6.4, 6.7 and 9). The root is the project root
+/// whose `.scancipher.toml` applies: profiles, dated suppressions,
+/// secret salt, lifetime annotations and exclusions all read from
+/// it, and the report's relative paths are relative to it - the
+/// same semantics a repository scan of that root would produce.
+/// An explicitly named file inside an excluded path is skipped and
+/// counted, like the walk would have pruned it. No dependency
+/// inventory: the target is the file, not the project.
+pub fn scan_single_file_at(path: &Path, root: &Path) -> Result<ScanReport, ScanError> {
     if !path.exists() {
         return Err(ScanError::PathDoesNotExist(path.to_path_buf()));
     }
     if !path.is_file() {
         return Err(ScanError::NotAFile(path.to_path_buf()));
     }
-    let root = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-    let config = ScanConfig::load(&root)?;
+    let relative = path
+        .strip_prefix(root)
+        .map_err(|_| ScanError::NotUnderRoot(path.to_path_buf()))?
+        .display()
+        .to_string();
+    let config = ScanConfig::load(root)?;
     let engine = Engine::new(crate::rules::load_rules()?, config.profile)?;
-    let (mut items, files_scanned, files_skipped) = match scan_file(&root, path, &engine, &config) {
-        FileOutcome::Scanned(batch) => (batch, 1, 0),
-        FileOutcome::Skipped => (Vec::new(), 0, 1),
+    // An excluded path is not part of the audited surface: the walk
+    // prunes it, and an explicit target inside it is skipped and
+    // counted, not scanned.
+    let (mut items, files_scanned, files_skipped) = if config.is_excluded(&relative) {
+        (Vec::new(), 0, 1)
+    } else {
+        match scan_file(root, path, &engine, &config) {
+            FileOutcome::Scanned(batch) => (batch, 1, 0),
+            FileOutcome::Skipped => (Vec::new(), 0, 1),
+        }
     };
     // Same stable order, lifetime derivation and suppression
     // semantics as a repository scan (specification 6.4 and 6.7).
@@ -259,7 +286,7 @@ pub fn scan_single_file(path: &Path) -> Result<ScanReport, ScanError> {
     let quantum = quantum::from_items(&items);
     Ok(ScanReport {
         schema_version: crate::SCHEMA_VERSION,
-        id: report_id(&root, &items),
+        id: report_id(root, &items),
         timestamp: OffsetDateTime::now_utc()
             .format(&time::format_description::well_known::Rfc3339)
             .expect("RFC 3339 formatting of a UTC timestamp cannot fail"),
@@ -554,10 +581,13 @@ fn is_comment(language: &str, line: &str) -> bool {
 /// Stable item id: rule, relative path, line number, short hash of the
 /// normalized context. Secret items hash only (kind, length): the
 /// secret bytes and the line text never enter the digest. When the
-/// project configures a salt, a truncated HMAC of the bytes joins the
-/// digest instead: a rotated secret gets a new id, --baseline flags
-/// the rotation, and the HMAC is too short to invert (specification
-/// 8.1).
+/// project configures a salt, the full truncated HMAC of the bytes -
+/// twenty-four hex characters, 96 bits, above the MAC truncation
+/// floor of NIST SP 800-107 - is appended to the id verbatim, so the
+/// observable surface carries the promised 96 bits, not a 12-hex
+/// shadow of them: a rotated secret gets a new id, `--baseline` flags
+/// the rotation, and the HMAC is too short to invert
+/// (specification 8.1).
 fn stable_id(
     rule_id: &str,
     file: &str,
@@ -582,7 +612,15 @@ fn stable_id(
         }
     }
     let digest = hasher.finalize();
-    format!("{rule_id}:{file}:{line_number}:{digest:.12x}")
+    match fingerprint {
+        // The salted id embeds the full 24-hex HMAC after the
+        // context digest: the id itself is the verification oracle
+        // the specification describes.
+        Some(fingerprint) => {
+            format!("{rule_id}:{file}:{line_number}:{digest:.12x}{fingerprint}")
+        }
+        None => format!("{rule_id}:{file}:{line_number}:{digest:.12x}"),
+    }
 }
 
 /// Truncated HMAC-SHA256 of the secret bytes under the project salt:
@@ -694,7 +732,7 @@ fn alternative_of(spec: &AlternativeSpec) -> crate::models::Alternative {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode, is_comment, scan_single_file, stable_id};
+    use super::{decode, is_comment, scan_single_file, scan_single_file_at, stable_id};
 
     /// A unique scratch directory per test run.
     fn scratch(name: &str) -> std::path::PathBuf {
@@ -757,6 +795,73 @@ mod tests {
             Err(super::ScanError::PathDoesNotExist(_)) => {}
             other => panic!("a missing path must be refused, got {other:?}"),
         }
+        let file = dir.join("weak.py");
+        std::fs::write(&file, "import hashlib\nh = hashlib.md5(b\"x\")\n").unwrap();
+        let elsewhere = scratch("elsewhere");
+        match scan_single_file_at(&file, &elsewhere) {
+            Err(super::ScanError::NotUnderRoot(_)) => {}
+            other => panic!("a file outside the root must be refused, got {other:?}"),
+        }
+    }
+
+    /// The MCP file scan is governed by the project root's
+    /// `.scancipher.toml`, not by the file's own directory (phase 5
+    /// review, finding I1): a project-level suppression applies to a
+    /// file in a subdirectory.
+    #[test]
+    fn single_file_scan_follows_the_governing_root() {
+        let dir = scratch("governed");
+        std::fs::write(
+            dir.join(".scancipher.toml"),
+            "[[suppress]]\nrule = \"MD5-CALL\"\nuntil = \"2030-01-01\"\nreason = \"legacy module\"\n",
+        )
+        .unwrap();
+        let deep = dir.join("src").join("deep");
+        std::fs::create_dir_all(&deep).unwrap();
+        let file = deep.join("weak.py");
+        std::fs::write(&file, "import hashlib\nh = hashlib.md5(b\"x\")\n").unwrap();
+        let report = scan_single_file_at(&file, &dir).expect("the file scans");
+        assert_eq!(
+            report.summary.suppressed, 1,
+            "the project-level suppression applies to a subdirectory file"
+        );
+        assert!(report.items.is_empty());
+        assert_eq!(report.files_scanned, 1);
+        // Standalone (parent root): the same file reports its
+        // finding, the parent directory governs and has no config.
+        let standalone = scan_single_file(&file).expect("the file scans");
+        assert_eq!(standalone.items.len(), 1);
+        assert_eq!(standalone.summary.suppressed, 0);
+    }
+
+    /// An explicitly named file inside an excluded path is skipped
+    /// and counted, the way the walk would have pruned it; a file
+    /// outside the exclusion scans with its project-relative path.
+    #[test]
+    fn single_file_scan_skips_excluded_paths() {
+        let dir = scratch("excluded");
+        std::fs::write(
+            dir.join(".scancipher.toml"),
+            "[exclude]\npaths = [\"src/deep\"]\n",
+        )
+        .unwrap();
+        let deep = dir.join("src").join("deep");
+        std::fs::create_dir_all(&deep).unwrap();
+        let excluded = deep.join("weak.py");
+        std::fs::write(&excluded, "import hashlib\nh = hashlib.md5(b\"x\")\n").unwrap();
+        let report = scan_single_file_at(&excluded, &dir).expect("the file scans");
+        assert_eq!(report.files_skipped, 1, "an excluded file is skipped");
+        assert_eq!(report.files_scanned, 0);
+        assert!(report.items.is_empty());
+
+        let kept = dir.join("src").join("kept.py");
+        std::fs::write(&kept, "import hashlib\nh = hashlib.md5(b\"x\")\n").unwrap();
+        let report = scan_single_file_at(&kept, &dir).expect("the file scans");
+        assert_eq!(report.files_scanned, 1);
+        assert!(
+            report.items[0].id.contains("src/kept.py:2:"),
+            "the item id carries the project-relative path"
+        );
     }
 
     #[test]
@@ -818,7 +923,10 @@ mod tests {
             None,
         );
         assert_ne!(a, c);
-        // A salted fingerprint changes the id without exposing bytes.
+        // A salted fingerprint changes the id without exposing bytes,
+        // and the id carries the full 24-hex HMAC verbatim: the
+        // observable surface is 96 bits, as specification 8.1
+        // promises, not a 12-hex shadow of it (review I3).
         let e = stable_id(
             "SECRET-KEY-LITERAL",
             "app/a.py",
@@ -827,6 +935,14 @@ mod tests {
             Some("a1b2c3d4e5f6"),
         );
         assert_ne!(a, e);
+        assert!(
+            e.ends_with("a1b2c3d4e5f6"),
+            "the salted id embeds the HMAC verbatim"
+        );
+        assert!(
+            e.len() > a.len(),
+            "the salted id is longer than the unsalted one"
+        );
         // Non-secret ids stay content-hashed.
         let d = stable_id("MD5-CALL", "app/a.py", 3, None, None);
         assert!(d.contains(':'));

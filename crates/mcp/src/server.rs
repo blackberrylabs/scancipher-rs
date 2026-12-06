@@ -16,14 +16,15 @@ use std::path::Path;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
-    CallToolResult, ErrorData as McpError, Implementation, ServerCapabilities, ServerConfig,
+    CallToolResult, ContentBlock, ErrorData as McpError, Implementation, ServerCapabilities,
+    ServerConfig,
 };
 use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use scancipher_core::models::ScanReport;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::policy::{PathPolicy, PolicyError, ScanTarget};
+use crate::policy::{PathPolicy, ScanTarget};
 use crate::response::{McpCbomExport, McpScanReport, ScanFormat};
 
 /// Name the CBOM export writes under the scanned root.
@@ -83,8 +84,14 @@ impl ScancipherServer {
         params: Parameters<CryptoScanParams>,
     ) -> Result<CallToolResult, McpError> {
         let params = params.0;
-        let target = self.policy.resolve(&params.target).map_err(policy_error)?;
-        let report = run_scan(target).await?;
+        let target = match self.policy.resolve(&params.target) {
+            Ok(target) => target,
+            Err(error) => return Ok(tool_error(error.to_string())),
+        };
+        let report = match run_scan(target).await {
+            Ok(report) => report,
+            Err(failure) => return Ok(tool_error(failure)),
+        };
         let response = McpScanReport::from_report(&report, params.format);
         to_tool_result(&response)
     }
@@ -100,11 +107,14 @@ impl ScancipherServer {
         &self,
         params: Parameters<CryptoExportCbomParams>,
     ) -> Result<CallToolResult, McpError> {
-        let target = self
-            .policy
-            .resolve(&params.0.target)
-            .map_err(policy_error)?;
-        let (report, cbom_path, cbom) = run_export(target).await?;
+        let target = match self.policy.resolve(&params.0.target) {
+            Ok(target) => target,
+            Err(error) => return Ok(tool_error(error.to_string())),
+        };
+        let (report, cbom_path, cbom) = match run_export(target).await {
+            Ok(export) => export,
+            Err(failure) => return Ok(tool_error(failure)),
+        };
         let response = McpCbomExport::from_report(&report, &cbom_path, &cbom);
         to_tool_result(&response)
     }
@@ -130,31 +140,37 @@ impl ServerHandler for ScancipherServer {
 }
 
 /// Run the scan for a resolved target, off the executor thread.
-async fn run_scan(target: ScanTarget) -> Result<ScanReport, McpError> {
+/// The error is the message shown to the assistant: every failure
+/// of this server surfaces as an `isError` tool result, the
+/// channel assistants display inline.
+async fn run_scan(target: ScanTarget) -> Result<ScanReport, String> {
     match target {
-        ScanTarget::Path { canonical, is_file } => {
-            let report = tokio::task::spawn_blocking(move || {
-                if is_file {
-                    scancipher_core::scan::scan_single_file(&canonical)
-                } else {
-                    scancipher_core::scan::scan_repo(&canonical, &Default::default())
-                }
-            })
-            .await
-            .map_err(join_error)?
-            .map_err(|error| internal_error(error.to_string()))?;
-            Ok(report)
-        }
+        // The matched root governs the file scan: the project's
+        // `.scancipher.toml` applies exactly as the CLI's would
+        // (review I1).
+        ScanTarget::Path {
+            canonical,
+            is_file,
+            root,
+        } => tokio::task::spawn_blocking(move || {
+            if is_file {
+                scancipher_core::scan::scan_single_file_at(&canonical, &root)
+            } else {
+                scancipher_core::scan::scan_repo(&canonical, &Default::default())
+            }
+        })
+        .await
+        .map_err(|error| format!("the scan task failed: {error}"))?
+        .map_err(|error| error.to_string()),
         ScanTarget::Host { host, port } => {
             #[cfg(feature = "network")]
             {
-                let report = tokio::task::spawn_blocking(move || {
+                tokio::task::spawn_blocking(move || {
                     scancipher_core::tls::audit::scan_endpoint(&host, port)
                 })
                 .await
-                .map_err(join_error)?
-                .map_err(|error| internal_error(error.to_string()))?;
-                Ok(report)
+                .map_err(|error| format!("the TLS audit task failed: {error}"))?
+                .map_err(|error| error.to_string())
             }
             // Without the network feature there is no TLS audit: a
             // host target is refused with an explicit message, not a
@@ -162,9 +178,7 @@ async fn run_scan(target: ScanTarget) -> Result<ScanReport, McpError> {
             #[cfg(not(feature = "network"))]
             {
                 let _ = (host, port);
-                Err(invalid_params(
-                    "host targets require the TLS audit, which this build does not include (built without the network feature)".to_string(),
-                ))
+                Err("host targets require the TLS audit, which this build does not include (built without the network feature)".to_string())
             }
         }
     }
@@ -176,16 +190,19 @@ async fn run_scan(target: ScanTarget) -> Result<ScanReport, McpError> {
 /// it next to itself.
 async fn run_export(
     target: ScanTarget,
-) -> Result<(ScanReport, std::path::PathBuf, serde_json::Value), McpError> {
-    let ScanTarget::Path { canonical, is_file } = target else {
-        return Err(invalid_params(
-            "crypto_export_cbom takes a file or directory path, not a host".to_string(),
-        ));
+) -> Result<(ScanReport, std::path::PathBuf, serde_json::Value), String> {
+    let ScanTarget::Path {
+        canonical,
+        is_file,
+        root,
+    } = target
+    else {
+        return Err("crypto_export_cbom takes a file or directory path, not a host".to_string());
     };
     let (report, cbom_path, cbom) = tokio::task::spawn_blocking(
         move || -> Result<(ScanReport, std::path::PathBuf, serde_json::Value), String> {
             let report = if is_file {
-                scancipher_core::scan::scan_single_file(&canonical)
+                scancipher_core::scan::scan_single_file_at(&canonical, &root)
             } else {
                 scancipher_core::scan::scan_repo(&canonical, &Default::default())
             }
@@ -208,33 +225,56 @@ async fn run_export(
         },
     )
     .await
-    .map_err(join_error)?
-    .map_err(internal_error)?;
+    .map_err(|error| format!("the export task failed: {error}"))??;
     Ok((report, cbom_path, cbom))
 }
 
 /// Serialize a response as structured content, with the same JSON
 /// as text for simple clients.
 fn to_tool_result<T: Serialize>(response: &T) -> Result<CallToolResult, McpError> {
-    let value = serde_json::to_value(response)
-        .map_err(|error| internal_error(format!("response serialization failed: {error}")))?;
+    let value = serde_json::to_value(response).map_err(|error| {
+        McpError::internal_error(format!("response serialization failed: {error}"), None)
+    })?;
     Ok(CallToolResult::structured(value))
 }
 
-/// A policy refusal is the client's fault: invalid params, with the
-/// remedy in the message.
-fn policy_error(error: PolicyError) -> McpError {
-    invalid_params(error.to_string())
+/// A tool failure as an `isError` result: the channel assistants
+/// display inline instead of dropping the turn. Every failure of
+/// this server - policy refusal, unreachable host, scan error -
+/// uses it (review M1); malformed requests stay JSON-RPC errors,
+/// and those are rmcp's.
+fn tool_error(message: String) -> CallToolResult {
+    // CallToolResult is non-exhaustive: built from its default, the
+    // fields set by name. Plain text content, not a JSON wrapper, so
+    // an assistant shows the message as written.
+    let mut result = CallToolResult::default();
+    result.content = vec![ContentBlock::text(message)];
+    result.is_error = Some(true);
+    result
 }
 
-fn invalid_params(message: String) -> McpError {
-    McpError::invalid_params(message, None)
-}
-
-fn internal_error(message: String) -> McpError {
-    McpError::internal_error(message, None)
-}
-
-fn join_error(error: tokio::task::JoinError) -> McpError {
-    internal_error(format!("the scan task failed: {error}"))
+#[cfg(all(test, not(feature = "network")))]
+mod tests {
+    /// Without the network feature there is no TLS audit: a host
+    /// target fails with the explicit message. Compiled and run
+    /// only in the network-off build, which the CI exercises on
+    /// every push (`cargo test -p scancipher-mcp
+    /// --no-default-features`, review I2).
+    #[test]
+    fn host_targets_are_refused_without_the_network_feature() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("the runtime builds");
+        let failure = runtime
+            .block_on(super::run_scan(super::ScanTarget::Host {
+                host: "example.com".to_string(),
+                port: 443,
+            }))
+            .expect_err("the host target is refused");
+        assert!(
+            failure.contains("network feature"),
+            "the refusal names the missing feature: {failure}"
+        );
+    }
 }

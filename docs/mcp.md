@@ -15,7 +15,7 @@ A `target` is a file path, a directory path, or a host name with an optional `:p
 
 ## Confinement and privacy policy
 
-- **Paths stay in the project.** Every received path is canonicalized, symlink resolution included, before the check; anything that resolves outside the project root is refused. To scan outside the project on purpose, list additional roots in the `SCANCIPHER_MCP_ALLOW` environment variable of the server (path list, platform separator):
+- **Paths stay in the project.** Every received path is canonicalized, symlink resolution included, before the check; anything that resolves outside the project root is refused. To scan outside the project on purpose, list additional roots in the `SCANCIPHER_MCP_ALLOW` environment variable of the server (path list, platform separator). A variable that is set but contains no real root — an unresolved editor variable, a lone separator — is refused at startup with a message naming it: an empty entry must never read as "allow everything".
 
   ```json
   { "mcpServers": { "scancipher": { "command": "scancipher-rs", "args": ["mcp"],
@@ -23,7 +23,7 @@ A `target` is a file path, a directory path, or a host name with an optional `:p
   ```
 
 - **The code scan is local and network-free.** Nothing is uploaded, no telemetry. The only network egress of the server is the TLS audit, and only when a host target is explicitly requested.
-- **Evidence is redacted.** Whatever enters an AI assistant's context leaves the machine, so no code excerpt travels over MCP: a finding carries its location (file, line, column), open the file for context. A secret finding carries only its type and length, never its value, and secret values never leave the machine in any mode.
+- **Evidence is redacted.** Whatever enters an AI assistant's context leaves the machine, so no code excerpt travels over MCP: a finding carries its location (file, line, column), open the file for context. A secret finding carries only its type and length, never its value, and secret values never leave the machine in any mode. Two documented exceptions to know about: the response carries the absolute path of the project root (the scan root, needed to locate findings), and when the project configures a secret salt in `.scancipher.toml`, a secret finding's `id` embeds a truncated HMAC-SHA256 of the secret bytes under that public salt — a verification oracle that confirms a guess without revealing anything, 96 bits, used for rotation detection.
 - **Responses are capped.** 20 findings in `summary`, 100 in `full`, with the honest `total_findings` count and a `truncated` flag; the response's `notes` field restates this contract so the assistant knows what it is seeing.
 
 ## Assistant configuration

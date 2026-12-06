@@ -25,8 +25,14 @@ pub const DEFAULT_TLS_PORT: u16 = 443;
 /// What a received target resolved to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScanTarget {
-    /// A canonical path under an allowed root.
-    Path { canonical: PathBuf, is_file: bool },
+    /// A canonical path under an allowed root. `root` is the
+    /// allowed root the path matched: the root whose
+    /// `.scancipher.toml` governs the scan.
+    Path {
+        canonical: PathBuf,
+        is_file: bool,
+        root: PathBuf,
+    },
     /// A host and port for the TLS audit.
     Host { host: String, port: u16 },
 }
@@ -54,11 +60,17 @@ pub struct PathPolicy {
 
 impl PathPolicy {
     /// Build the policy from the project directory and explicit
-    /// extra roots. Roots that cannot be canonicalized are kept as
-    /// given: a nonexistent root simply matches nothing.
+    /// extra roots. Empty entries are dropped before anything else:
+    /// `starts_with("")` is true for every path, so a single empty
+    /// root would silently disable all confinement. Roots that
+    /// cannot be canonicalized are kept as given: a root that does
+    /// not exist yet starts matching once it appears on disk.
     pub fn new(project_dir: &Path, extra_roots: impl IntoIterator<Item = PathBuf>) -> Self {
         let mut allowed_roots = vec![canonicalize_root(project_dir)];
         for root in extra_roots {
+            if root.as_os_str().is_empty() {
+                continue;
+            }
             allowed_roots.push(canonicalize_root(&root));
         }
         PathPolicy { allowed_roots }
@@ -66,34 +78,53 @@ impl PathPolicy {
 
     /// Build the policy from the project directory and the
     /// `SCANCIPHER_MCP_ALLOW` environment variable, the documented
-    /// explicit configuration (specification 9).
-    pub fn from_env(project_dir: &Path) -> Self {
-        let extra = std::env::var_os(ALLOW_ROOTS_ENV)
-            .map(|list| std::env::split_paths(&list).collect::<Vec<PathBuf>>())
-            .unwrap_or_default();
-        Self::new(project_dir, extra)
+    /// explicit configuration (specification 9). A variable that
+    /// is set but contains no real root is refused at startup: an
+    /// unresolved variable in an editor config must not read as
+    /// "allow everything".
+    pub fn from_env(project_dir: &Path) -> Result<Self, String> {
+        let Some(list) = std::env::var_os(ALLOW_ROOTS_ENV) else {
+            return Ok(Self::new(project_dir, []));
+        };
+        let (roots, empties) = split_allow_list(&list);
+        if roots.is_empty() {
+            return Err(format!(
+                "{ALLOW_ROOTS_ENV} is set but contains no root: empty entries are ignored, \
+                 and refusing to start is the only honest reading of a value that would \
+                 otherwise silently disable all confinement; unset the variable or list real roots"
+            ));
+        }
+        if empties > 0 {
+            let word = if empties == 1 { "entry" } else { "entries" };
+            eprintln!("scancipher-rs mcp: ignoring {empties} empty {word} in {ALLOW_ROOTS_ENV}");
+        }
+        Ok(Self::new(project_dir, roots))
     }
 
     /// Resolve a received target. Path checks come first: a target
     /// that exists on disk is a path, whatever it looks like; a
     /// target that does not exist and carries a path separator is a
-    /// refused path, not a host name.
+    /// refused path, not a host name. The `root` of a resolved path
+    /// is the allowed root it matched: the root whose
+    /// `.scancipher.toml` governs the scan.
     pub fn resolve(&self, target: &str) -> Result<ScanTarget, PolicyError> {
         let trimmed = target.trim();
         let path = Path::new(trimmed);
         if path.exists() {
             let canonical = std::fs::canonicalize(path)
                 .map_err(|_| PolicyError::NotCanonicalizable(path.display().to_string()))?;
-            if !self
+            let Some(root) = self
                 .allowed_roots
                 .iter()
-                .any(|root| canonical.starts_with(root))
-            {
+                .find(|root| canonical.starts_with(root))
+                .cloned()
+            else {
                 return Err(PolicyError::OutsideProject(canonical.display().to_string()));
-            }
+            };
             return Ok(ScanTarget::Path {
                 is_file: canonical.is_file(),
                 canonical,
+                root,
             });
         }
         if trimmed.contains('/') || trimmed.contains('\\') {
@@ -103,9 +134,25 @@ impl PathPolicy {
     }
 }
 
+/// Split an allow-list value into (real roots, empty-entry count).
+/// Empty entries are what `split_paths` produces for ``, `:` or a
+/// trailing separator: each of them would match every path.
+fn split_allow_list(list: &std::ffi::OsStr) -> (Vec<PathBuf>, usize) {
+    let entries: Vec<PathBuf> = std::env::split_paths(list).collect();
+    let empties = entries
+        .iter()
+        .filter(|entry| entry.as_os_str().is_empty())
+        .count();
+    let roots = entries
+        .into_iter()
+        .filter(|entry| !entry.as_os_str().is_empty())
+        .collect();
+    (roots, empties)
+}
+
 /// Canonicalize an allowed root, keeping the raw path when the
-/// filesystem refuses (a root that does not exist yet matches
-/// nothing and does no harm).
+/// filesystem refuses (a root that does not exist yet starts
+/// matching once it appears on disk).
 fn canonicalize_root(root: &Path) -> PathBuf {
     std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())
 }
@@ -187,7 +234,8 @@ mod tests {
             policy.resolve(file.to_str().unwrap()).unwrap(),
             ScanTarget::Path {
                 canonical: std::fs::canonicalize(&file).unwrap(),
-                is_file: true
+                is_file: true,
+                root: std::fs::canonicalize(&project).unwrap()
             }
         );
         let sub = project.join("pkg");
@@ -329,5 +377,62 @@ mod tests {
             policy.resolve("/definitely/not/here.py").unwrap_err(),
             PolicyError::PathNotFound(_)
         ));
+    }
+
+    /// Regression of the phase 5 review blocker: an empty entry in
+    /// an allow list (``, `:`, trailing separator) must never
+    /// become an allowed root, because `starts_with("")` is true
+    /// for every path.
+    #[test]
+    fn empty_allow_entries_never_match_anything() {
+        let project = scratch("empty-entries");
+        let outside = scratch("empty-entries-outside");
+        let file = write(&outside, "weak.py");
+        let policy = PathPolicy::new(&project, [PathBuf::new()]);
+        assert_eq!(
+            policy.resolve(file.to_str().unwrap()).unwrap_err(),
+            PolicyError::OutsideProject(
+                std::fs::canonicalize(&file).unwrap().display().to_string()
+            ),
+            "an empty root must not match every path"
+        );
+    }
+
+    /// The allow-list splitter drops empty entries and reports
+    /// them, whatever their position in the value.
+    #[test]
+    fn split_allow_list_drops_empty_entries() {
+        let (roots, empties) = super::split_allow_list(std::ffi::OsStr::new(""));
+        assert!(roots.is_empty());
+        assert_eq!(empties, 1);
+        let (roots, empties) = super::split_allow_list(std::ffi::OsStr::new(":"));
+        assert!(roots.is_empty());
+        assert_eq!(empties, 2);
+        let (roots, empties) =
+            super::split_allow_list(std::ffi::OsStr::new("/tmp/a:/data/corpus:"));
+        assert_eq!(
+            roots,
+            [PathBuf::from("/tmp/a"), PathBuf::from("/data/corpus")]
+        );
+        assert_eq!(empties, 1);
+    }
+
+    /// The policy carries the matched root, so the scan can load
+    /// the governing `.scancipher.toml` even for a target in a
+    /// subdirectory.
+    #[test]
+    fn resolved_paths_carry_the_matched_root() {
+        let project = scratch("matched-root");
+        let extra = scratch("matched-root-extra");
+        let file = write(&extra, "weak.py");
+        let policy = PathPolicy::new(&project, [extra.clone()]);
+        assert_eq!(
+            policy.resolve(file.to_str().unwrap()).unwrap(),
+            ScanTarget::Path {
+                canonical: std::fs::canonicalize(&file).unwrap(),
+                is_file: true,
+                root: std::fs::canonicalize(&extra).unwrap()
+            }
+        );
     }
 }

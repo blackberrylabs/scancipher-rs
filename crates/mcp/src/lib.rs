@@ -29,12 +29,16 @@ use policy::PathPolicy;
 /// normally.
 pub fn serve() -> Result<(), IoError> {
     let project_dir = std::env::current_dir()?;
+    // An allow list that is set but contains no real root is refused
+    // here, before the server says a word: an unresolved variable
+    // in an editor config must not silently disable confinement.
+    let policy = PathPolicy::from_env(&project_dir).map_err(IoError::other)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
     runtime.block_on(async move {
         use rmcp::ServiceExt;
-        let server = server::ScancipherServer::new(PathPolicy::from_env(&project_dir));
+        let server = server::ScancipherServer::new(policy);
         let transport = rmcp::transport::stdio();
         let running = server
             .serve(transport)
