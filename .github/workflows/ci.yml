@@ -13,18 +13,20 @@ jobs:
     name: build, test, clippy, fmt
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v5
+      # Matches the pinned toolchain in rust-toolchain.toml, so the
+      # clippy and rustfmt components land on the right toolchain.
+      - uses: dtolnay/rust-toolchain@1.94.0
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
-      - name: Build (toutes les cibles)
+      - name: Build (all targets)
         run: cargo build --workspace --all-targets
-      - name: Build sans la feature network
+      - name: Build without the network feature
         run: cargo build --workspace --no-default-features
       - name: Tests
         run: cargo test --workspace
-      - name: Clippy (tout avertissement échoue)
+      - name: Clippy (any warning fails)
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Format
         run: cargo fmt --all -- --check
@@ -33,13 +35,13 @@ jobs:
     name: cargo-deny, cargo-audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.94.0
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny,cargo-audit
-      - name: Licences et sources des dépendances
+      - name: Licenses and sources of dependencies
         run: cargo deny check
-      - name: Vulnérabilités connues (base RustSec, seule sortie réseau autorisée des jobs)
+      - name: Known vulnerabilities (RustSec database, the only authorized network egress of the jobs)
         run: cargo audit

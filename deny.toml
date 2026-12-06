@@ -1,6 +1,6 @@
 # cargo-deny: dependency licenses and known vulnerabilities.
 # Policy from the specification (section 11): MIT, Apache-2.0, BSD, ISC,
-# MPL-2.0 accepted; GPL and AGPL refused.
+# MPL-2.0 accepted; everything else is refused, which covers GPL and AGPL.
 
 [licenses]
 version = 2
@@ -14,14 +14,6 @@ allow = [
     "MPL-2.0",
     "Unicode-3.0",
     "Zlib",
-]
-deny = [
-    "GPL-2.0",
-    "GPL-2.0-or-later",
-    "GPL-3.0",
-    "GPL-3.0-or-later",
-    "AGPL-3.0",
-    "AGPL-3.0-or-later",
 ]
 
 [advisories]
