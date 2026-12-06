@@ -78,10 +78,14 @@ if [ ! -f SHA256SUMS ]; then
 fi
 minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p "$pub"
 
-# 2. Completeness: every archive on disk is listed, every listed
-#    file is present, and the directory holds nothing else.
+# 2. Completeness: every archive in the directory, whatever its
+#    name, is listed in SHA256SUMS, and every line of SHA256SUMS
+#    names a file that is present. The membership test compares the
+#    name column literally (awk, no regex): a review smuggled
+#    scancipher.rs-fixture.tar.gz past a grep whose interpolated
+#    pattern let the dot match the dash of the listed name.
 for archive in "${archives[@]}"; do
-    if ! grep -q "[[:space:]]$archive\$" SHA256SUMS; then
+    if ! awk -v f="$archive" '$2 == f { found = 1 } END { exit !found }' SHA256SUMS; then
         echo "$archive is not covered by SHA256SUMS" >&2
         exit 1
     fi
@@ -89,6 +93,10 @@ done
 while read -r _sum file; do
     # A blank line (a hand-edited manifest) is not a missing file.
     [ -z "${_sum:-}" ] && continue
+    if [ -z "${file:-}" ]; then
+        echo "SHA256SUMS has a malformed line with no file name" >&2
+        exit 1
+    fi
     if [ ! -f "$file" ]; then
         echo "SHA256SUMS lists $file, which is not in the directory" >&2
         exit 1

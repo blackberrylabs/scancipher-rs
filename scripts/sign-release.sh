@@ -48,9 +48,13 @@ fi
 
 cd "$dir"
 shopt -s nullglob
-archives=(scancipher-rs-*.tar.gz)
+# Every .tar.gz in the directory, the same definition of an
+# archive the verifier uses: the two scripts cannot disagree on
+# what a release contains (a review caught the verifier taking
+# every archive while the signer globbed scancipher-rs-* only).
+archives=(*.tar.gz)
 if [ ${#archives[@]} -eq 0 ]; then
-    echo "no scancipher-rs-*.tar.gz archive in $dir" >&2
+    echo "no .tar.gz archive in $dir" >&2
     exit 2
 fi
 
