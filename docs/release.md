@@ -21,14 +21,21 @@ builds and drafts everything else.
 - Green CI on `main`, `cargo audit` clean (the supply-chain job
   checks it on every push).
 - Bump the workspace version (`[workspace.package]` in
-  `Cargo.toml`) to the release version and update `Cargo.lock`
-  (`cargo update --workspace` is enough to rewrite the local
-  versions). A tag `vX.Y.Z` must sit on a commit whose binary
-  reports `X.Y.Z`: the archive names derive from the binary version,
-  so a drifted tag would produce misnamed archives.
-- The crates.io names are reserved with published `0.1.0-alpha.1`
-  placeholders: a release publishes `0.1.0`, which is a new version,
-  not an overwrite.
+  `Cargo.toml`) to the release version, update `Cargo.lock`
+  (`cargo update --workspace` rewrites the local versions), and
+  regenerate the golden reports, which embed the scanner version:
+  `SCANCIPHER_REGENERATE=1 cargo test -p scancipher-core` and the
+  existing regeneration mechanisms of `corpus/expected/`. A tag
+  `vX.Y.Z` must sit on a commit whose binary reports `X.Y.Z`: the
+  archive names derive from the binary version, so a drifted tag
+  would produce misnamed archives.
+- The crates.io names are reserved, but the published
+  `0.1.0-alpha.1` entries are early phase 1 shells: the registry
+  copy of `scancipher-core` has no `scan` or `export` module, and
+  the registry `scancipher-mcp` has no `network` feature. A
+  release publishes `0.1.0`, a new version none of them can shadow,
+  and every dependent then resolves the fresh crate from the
+  registry - never the stale alpha.
 
 ## 2. Tag and build
 
@@ -80,18 +87,28 @@ the committed public key and fails on tampered content.
 ## 5. crates.io (deferred)
 
 The crates.io publication is deferred until the owner's audit of
-the software is done. When it happens:
+the software is done. When it happens, the order is forced by the
+dependency graph, not just core-then-cli as the roadmap sketched
+it: the CLI binary depends on `scancipher-core` AND
+`scancipher-mcp`, and the registry alpha of the latter lacks the
+`network` feature the CLI requests, so `scancipher-mcp` must be
+published too:
 
 ```bash
 cargo publish --dry-run -p scancipher-core   # then without --dry-run
+cargo publish --dry-run -p scancipher-mcp   # then without --dry-run
 cargo publish --dry-run -p scancipher-rs     # then without --dry-run
 ```
 
-`scancipher-core` first, then the `scancipher-rs` binary crate (its
-path dependencies are rewritten to the version requirements of the
-workspace manifest at package time). Check `cargo package --list`
-for the embedded rule files and schemas before uploading. After
-both: `cargo install scancipher-rs` must work from the registry.
+Each publish verifies its tarball against the registry, so the
+sequence is self-checking: `scancipher-mcp` compiles only against
+the freshly published core, and the CLI only against both. With
+the stale alphas still at `0.1.0-alpha.1`, a dry-run of `mcp` or
+`cli` at the CURRENT version fails by design (it resolves the
+registry shell); after the version bump and the core publish, the
+dry-runs are meaningful. Check `cargo package --list` for the
+embedded rule files and schemas before uploading. After all three:
+`cargo install scancipher-rs` must work from the registry.
 
 ## Reproducible builds
 
