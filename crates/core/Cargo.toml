@@ -23,6 +23,10 @@ sha2 = { workspace = true }
 uuid = { workspace = true }
 time = { workspace = true }
 encoding_rs = { workspace = true }
+quick-xml = { workspace = true }
+
+[dev-dependencies]
+jsonschema = { workspace = true }
 
 [lints]
 workspace = true

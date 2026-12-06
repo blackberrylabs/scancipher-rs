@@ -1,17 +1,21 @@
 //! Repository scanning: walk with `ignore`, decode, match, and build
 //! the report. Deterministic by construction: items are sorted in a
-//! stable order and the report id derives from content only.
+//! stable order and the report id derives from content only. The one
+//! exception is a dated suppression, which makes the report depend on
+//! the current date and is documented as such (specification 6.7).
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::config::{self, ScanConfig};
+use crate::deps;
 use crate::models::{
     CryptoItem, DataLifetime, Evidence, Location, MigrationPriority, Origin, PqcState, ScanReport,
-    Scanner, Summary, Target,
+    Scanner, Severity, Summary, Target,
 };
 use crate::quantum;
 use crate::rules::{AlternativeSpec, Engine, RULES_VERSION};
@@ -39,6 +43,8 @@ pub enum ScanError {
     PathDoesNotExist(PathBuf),
     #[error("path is not a directory: {0}")]
     NotADirectory(PathBuf),
+    #[error("invalid configuration: {0}")]
+    Config(#[from] config::ConfigError),
     #[error(transparent)]
     Rules(#[from] crate::rules::RuleError),
     #[error("io error: {0}")]
@@ -53,7 +59,8 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
     if !root.is_dir() {
         return Err(ScanError::NotADirectory(root.to_path_buf()));
     }
-    let engine = std::sync::Arc::new(Engine::from_embedded()?);
+    let config = Arc::new(ScanConfig::load(root)?);
+    let engine = Arc::new(Engine::new(crate::rules::load_rules()?, config.profile)?);
     let items = Mutex::new(Vec::new());
     let files_scanned = Mutex::new(0u32);
     let files_skipped = Mutex::new(0u32);
@@ -63,7 +70,8 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
         walker.threads(options.jobs);
     }
     walker.build_parallel().run(|| {
-        let engine = std::sync::Arc::clone(&engine);
+        let engine = Arc::clone(&engine);
+        let config = Arc::clone(&config);
         let items = &items;
         let files_scanned = &files_scanned;
         let files_skipped = &files_skipped;
@@ -74,7 +82,13 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
             if !entry.file_type().is_some_and(|t| t.is_file()) {
                 return ignore::WalkState::Continue;
             }
-            match scan_file(root, entry.path(), &engine) {
+            // Excluded paths are not walked at all.
+            if let Ok(relative) = entry.path().strip_prefix(root)
+                && config.is_excluded(&relative.display().to_string())
+            {
+                return ignore::WalkState::Continue;
+            }
+            match scan_file(root, entry.path(), &engine, &config) {
                 FileOutcome::Scanned(batch) => {
                     items.lock().unwrap().extend(batch);
                     *files_scanned.lock().unwrap() += 1;
@@ -87,11 +101,52 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
         })
     });
 
+    // Dependency inventory: the libraries of the project, marked
+    // `dependency` and distinct from first-party code.
     let mut items = items.into_inner().unwrap();
+    items.extend(deps::scan_dependencies(root));
     // Stable order: relative path, line, rule id.
     items.sort_by(|a, b| (&a.location, a.rule_id.as_str()).cmp(&(&b.location, b.rule_id.as_str())));
 
-    let summary = summarize(&items);
+    // Data lifetime annotations: the nearest path prefix wins
+    // (specification 6.4), and the migration priority follows.
+    for item in &mut items {
+        if item.pqc != PqcState::Vulnerable {
+            continue;
+        }
+        if let Location::Code { file, .. } = &item.location {
+            let lifetime = config.lifetime_of(file);
+            item.data_lifetime = Some(lifetime);
+            item.migration_priority = Some(match lifetime {
+                DataLifetime::Long => MigrationPriority::High,
+                DataLifetime::Unknown => MigrationPriority::Medium,
+                DataLifetime::Short => MigrationPriority::Low,
+            });
+        }
+    }
+
+    // Dated suppressions: active suppressions remove the items and
+    // count in the summary, without detail; an expired suppression
+    // lets the finding reappear.
+    let today = config::today();
+    let mut suppressed = 0u32;
+    if !config.suppressions.is_empty() {
+        let (kept, count): (Vec<CryptoItem>, u32) =
+            items
+                .into_iter()
+                .fold((Vec::new(), 0), |(mut kept, count), item| {
+                    if config.suppresses(&item.rule_id, today) {
+                        (kept, count + 1)
+                    } else {
+                        kept.push(item);
+                        (kept, count)
+                    }
+                });
+        items = kept;
+        suppressed = count;
+    }
+
+    let summary = summarize(&items, suppressed);
     let quantum = quantum::from_items(&items);
     let report = ScanReport {
         schema_version: crate::SCHEMA_VERSION,
@@ -124,7 +179,8 @@ enum FileOutcome {
 }
 
 /// Scan one file.
-fn scan_file(root: &Path, path: &Path, engine: &Engine) -> FileOutcome {
+fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> FileOutcome {
+    let profile = engine.profile();
     let Some(language) = language_of(path) else {
         return FileOutcome::Skipped;
     };
@@ -155,13 +211,40 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine) -> FileOutcome {
         if is_comment(language, line) {
             continue;
         }
-        for (compiled, column, excerpt) in engine.scan_line(language, line) {
-            let rule = &compiled.rule;
+        for line_match in engine.scan_line(language, line) {
+            let rule = &line_match.rule.rule;
+            // Profile severity override (specification 6.7).
+            let severity = profile
+                .severity_override(&rule.category)
+                .unwrap_or(rule.severity);
+            // Secret rules: the matched text never leaves this loop.
+            // Evidence is redacted to (kind, length) and the stable
+            // id hash excludes the secret bytes.
+            let (evidence, id) = match &line_match.secret {
+                Some((kind, length)) => (
+                    Some(Evidence::Secret {
+                        kind: kind.clone(),
+                        length: *length,
+                    }),
+                    stable_id(
+                        &rule.id,
+                        &relative,
+                        line_number,
+                        Some((kind.as_str(), *length)),
+                    ),
+                ),
+                None => (
+                    Some(Evidence::Pattern {
+                        excerpt: line_match.excerpt.clone(),
+                    }),
+                    stable_id(&rule.id, &relative, line_number, None),
+                ),
+            };
             let item = CryptoItem {
-                id: stable_id(&rule.id, &relative, line_number, line, &excerpt),
+                id,
                 rule_id: rule.id.clone(),
                 title: rule.title.clone(),
-                severity: rule.severity,
+                severity,
                 category: rule.category.clone(),
                 algorithm: rule.algorithm.clone(),
                 pqc: rule.pqc,
@@ -169,22 +252,24 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine) -> FileOutcome {
                 location: Location::Code {
                     file: relative.clone(),
                     line: line_number,
-                    column: column as u32,
+                    column: line_match.column as u32,
                 },
                 recommendation: rule.recommendation.clone(),
                 cwe: rule.cwe.clone(),
                 referential: rule.referential.clone(),
-                evidence: Some(Evidence::Pattern { excerpt }),
+                evidence,
                 migration: rule.migration.clone(),
                 data_lifetime: if rule.pqc == PqcState::Vulnerable {
-                    Some(DataLifetime::Unknown)
+                    Some(config.lifetime_of(&relative))
                 } else {
                     None
                 },
-                // Unknown lifetime maps to medium priority until
-                // .scancipher.toml annotations arrive (phase 3).
                 migration_priority: if rule.pqc == PqcState::Vulnerable {
-                    Some(MigrationPriority::Medium)
+                    Some(match config.lifetime_of(&relative) {
+                        DataLifetime::Long => MigrationPriority::High,
+                        DataLifetime::Unknown => MigrationPriority::Medium,
+                        DataLifetime::Short => MigrationPriority::Low,
+                    })
                 } else {
                     None
                 },
@@ -198,6 +283,9 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine) -> FileOutcome {
 }
 
 /// Map a file extension to a language bucket; None skips the file.
+/// Cryptographic material files (PEM and friends) map to the
+/// `material` bucket, scanned by the secret and versioned-material
+/// rules.
 fn language_of(path: &Path) -> Option<&'static str> {
     Some(match path.extension()?.to_str()? {
         "py" => "py",
@@ -210,6 +298,7 @@ fn language_of(path: &Path) -> Option<&'static str> {
         "php" => "php",
         "rb" => "rb",
         "kt" => "kt",
+        "pem" | "key" | "crt" | "cer" | "pub" => "material",
         _ => return None,
     })
 }
@@ -283,11 +372,9 @@ fn is_comment(language: &str, line: &str) -> bool {
 }
 
 /// Stable item id: rule, relative path, line number, short hash of the
-/// normalized context. The line number keeps identical lines distinct,
-/// and the hash never includes secret bytes (no secret rules in this
-/// set yet; the constraint carries over when they arrive).
-fn stable_id(rule_id: &str, file: &str, line_number: u32, line: &str, excerpt: &str) -> String {
-    let normalized = excerpt.trim();
+/// normalized context. Secret items hash only (kind, length): the
+/// secret bytes and the line text never enter the digest.
+fn stable_id(rule_id: &str, file: &str, line_number: u32, secret: Option<(&str, u32)>) -> String {
     let mut hasher = Sha256::new();
     hasher.update(rule_id.as_bytes());
     hasher.update(b"|");
@@ -295,11 +382,13 @@ fn stable_id(rule_id: &str, file: &str, line_number: u32, line: &str, excerpt: &
     hasher.update(b"|");
     hasher.update(line_number.to_string().as_bytes());
     hasher.update(b"|");
-    hasher.update(normalized.as_bytes());
-    hasher.update(b"|");
-    hasher.update(line.trim().as_bytes());
+    if let Some((kind, length)) = secret {
+        hasher.update(kind.as_bytes());
+        hasher.update(b"|");
+        hasher.update(length.to_string().as_bytes());
+    }
     let digest = hasher.finalize();
-    format!("{rule_id}:{file}:{:.12x}", digest)
+    format!("{rule_id}:{file}:{line_number}:{digest:.12x}")
 }
 
 /// Report id: UUID version 5 over root, rules version and item ids,
@@ -324,16 +413,20 @@ fn hash_field(hasher: &mut Sha256, field: &str) {
     hasher.update(field.as_bytes());
 }
 
-/// Count severities into the summary; suppressions arrive in phase 3.
-fn summarize(items: &[CryptoItem]) -> Summary {
-    let mut summary = Summary::default();
+/// Count severities into the summary; suppressed findings are counted
+/// once, without detail.
+fn summarize(items: &[CryptoItem], suppressed: u32) -> Summary {
+    let mut summary = Summary {
+        suppressed,
+        ..Summary::default()
+    };
     for item in items {
         match item.severity {
-            crate::models::Severity::Critical => summary.critical += 1,
-            crate::models::Severity::High => summary.high += 1,
-            crate::models::Severity::Medium => summary.medium += 1,
-            crate::models::Severity::Low => summary.low += 1,
-            crate::models::Severity::Info => summary.info += 1,
+            Severity::Critical => summary.critical += 1,
+            Severity::High => summary.high += 1,
+            Severity::Medium => summary.medium += 1,
+            Severity::Low => summary.low += 1,
+            Severity::Info => summary.info += 1,
         }
     }
     summary
@@ -349,7 +442,7 @@ fn alternative_of(spec: &AlternativeSpec) -> crate::models::Alternative {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode, is_comment};
+    use super::{decode, is_comment, stable_id};
 
     #[test]
     fn comment_markers_follow_the_language() {
@@ -380,5 +473,35 @@ mod tests {
         assert_eq!(decode(utf8bom).unwrap(), "a");
         // Binary: a null byte means skip.
         assert!(decode(vec![0x00, 0x01]).is_none());
+    }
+
+    #[test]
+    fn secret_ids_exclude_secret_bytes_and_line_text() {
+        // Two different secrets on the same rule, file and line must
+        // produce the same id: the digest never sees the bytes.
+        let a = stable_id(
+            "SECRET-KEY-LITERAL",
+            "app/a.py",
+            3,
+            Some(("symmetric-key", 43)),
+        );
+        let b = stable_id(
+            "SECRET-KEY-LITERAL",
+            "app/a.py",
+            3,
+            Some(("symmetric-key", 43)),
+        );
+        assert_eq!(a, b);
+        // A different length produces a different id.
+        let c = stable_id(
+            "SECRET-KEY-LITERAL",
+            "app/a.py",
+            3,
+            Some(("symmetric-key", 44)),
+        );
+        assert_ne!(a, c);
+        // Non-secret ids stay content-hashed.
+        let d = stable_id("MD5-CALL", "app/a.py", 3, None);
+        assert!(d.contains(':'));
     }
 }

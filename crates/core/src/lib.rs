@@ -4,6 +4,9 @@
 //! server and the graphical application only call it and format its
 //! results. The TLS audit lives behind the `network` feature (phase 4).
 
+pub mod config;
+pub mod deps;
+pub mod export;
 pub mod models;
 pub mod quantum;
 pub mod rules;

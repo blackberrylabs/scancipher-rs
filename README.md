@@ -4,7 +4,7 @@ Cryptographic inventory and post-quantum compliance scanner, written in Rust. It
 
 Every detected use of classical asymmetric cryptography (RSA, ECC, DH) carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and its migration priority, derived from the lifetime of the data it protects.
 
-Status: phase 2 in progress, static engine v1 working. `scancipher-rs .` scans a code base today: 43 embedded rules over 7 families (broken and deprecated algorithms, undersized keys, weak modes, insecure randomness, classical asymmetric cryptography, PQC detection), text and JSON output, `--explain`, `--baseline`, exit codes for CI. Steering documents:
+Status: phases 1 to 3 delivered, static engine working end to end. `scancipher-rs .` scans a code base today: 48 embedded rules over 9 families (broken and deprecated algorithms, undersized keys, weak curves, weak modes and IVs, insecure randomness, classical asymmetric cryptography, PQC detection, hardcoded secrets, versioned material), dependency inventory from `Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt` and `pom.xml`, project configuration through `.scancipher.toml`, text, JSON, CycloneDX 1.6 CBOM and SARIF output, `--explain`, `--baseline`, exit codes for CI. Steering documents:
 
 - [docs/SPEC.md](docs/SPEC.md): the specification (v0.5), grounded in the cryptographic news of December 2026.
 - [docs/ROADMAP.md](docs/ROADMAP.md): the seven-phase construction plan, with measurable exit criteria.
@@ -23,6 +23,45 @@ scancipher-rs --baseline report.json .  # fail only on new findings (CI)
 Exit codes: 0 clean, 1 the `--fail-severity` threshold is reached (default `high`), 2 usage error, 3 runtime error. Every classical asymmetric detection carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and the report scores quantum exposure (`none`, `legacy-only`, `long-lived`, `at-risk`).
 
 The five crate names (`scancipher`, `scancipher-rs`, `scancipher-core`, `scancipher-mcp`, `scancipher-gui`) are published on crates.io and owned by the `blackberrylabs:crates` team.
+
+## Project configuration (.scancipher.toml)
+
+One optional file at the scan root drives the four knobs of an audit. A missing file means the `default` profile and no suppression.
+
+```toml
+# Compliance profile: default (NIST), rgs (French RGS annex B1:
+# 3072-bit RSA/DH required, flagged through a dedicated rule),
+# strict (to-confirm hints raised to medium), quantum (classical
+# asymmetric cryptography raised to medium).
+profile = "default"
+
+# Paths excluded from the walk, relative to the root, prefix match.
+[exclude]
+paths = ["vendor/", "testdata/generated/"]
+
+# Dated suppressions: silenced findings stay counted in the summary,
+# never detailed. An expired suppression lets the finding reappear,
+# which makes the report depend on the current date: the one
+# documented exception to determinism.
+[[suppress]]
+rule = "CBC-NO-MAC"
+until = "2027-06-30"
+reason = "migrating to GCM in Q2"
+
+# Data lifetime annotations, by path prefix (specification 6.4):
+# what the classical asymmetric cryptography of a path protects
+# decides its migration priority - long is high, unknown is medium,
+# short is low.
+[lifetime]
+"src/keys/" = "long"
+"src/session/" = "short"
+```
+
+## Dependency inventory and CBOM
+
+Known cryptographic libraries (`rustls`, `ring`, `openssl`, `aws-lc-rs`, Bouncy Castle, `cryptography`, `crypto-js`, `golang.org/x/crypto`, liboqs bindings, and others) are inventoried from the dependency files of the usual package managers and marked `dependency`, distinct from first-party code. The inventory describes what is present; it is not CVE matching.
+
+`--format cbom` produces a CycloneDX 1.6 CBOM (algorithms, certificates, related cryptographic material with `cryptoProperties`), `--format sarif` a SARIF 2.1.0 log for CI platforms. The schemas are pinned under `crates/core/data/` and validated in CI against the golden reports of the corpus. Secret values never enter any output: a hardcoded private key is reported as (type, length) in every format, and the item identifier hash excludes the secret bytes.
 
 ## Performance
 

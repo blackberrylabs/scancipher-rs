@@ -1,0 +1,241 @@
+//! Standardized exports: CBOM (CycloneDX 1.6 with `cryptoProperties`)
+//! and SARIF 2.1.0. The schemas are pinned under `crates/core/data/`
+//! and validated in CI against the golden reports. Secret values
+//! never enter any export: related-crypto-material components carry
+//! a type and a state, never a value.
+
+use serde_json::{Value, json};
+
+use crate::models::{CryptoItem, Evidence, Location, Origin, PqcState, ScanReport, Severity};
+
+/// Build a CycloneDX 1.6 CBOM from a report. Algorithms, certificates
+/// and cryptographic material become `cryptographic-asset` components
+/// with `cryptoProperties`; known cryptographic dependencies become
+/// `library` components. Protocols arrive with the TLS audit (phase
+/// 4) through the same exporter.
+pub fn to_cbom(report: &ScanReport) -> Value {
+    let mut components: Vec<Value> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    for item in &report.items {
+        match item.origin {
+            Origin::Dependency => {
+                let key = format!("dep:{}", item.algorithm);
+                if !seen.insert(key) {
+                    continue;
+                }
+                let version = match &item.evidence {
+                    Some(Evidence::Pattern { excerpt }) => excerpt
+                        .rsplit(' ')
+                        .next()
+                        .filter(|v| !v.is_empty())
+                        .map(str::to_string),
+                    _ => None,
+                };
+                components.push(json!({
+                    "bom-ref": item.id,
+                    "type": "library",
+                    "name": item.algorithm,
+                    "version": version,
+                    "description": item.recommendation,
+                }));
+            }
+            Origin::FirstParty => match cbom_asset(item) {
+                Some(component) => {
+                    let key = component["cryptoProperties"]["assetType"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string()
+                        + ":"
+                        + component["name"].as_str().unwrap_or_default();
+                    if seen.insert(key) {
+                        components.push(component);
+                    }
+                }
+                None => continue,
+            },
+        }
+    }
+
+    let serial = report
+        .id
+        .strip_prefix("urn:uuid:")
+        .map(|uuid| format!("urn:uuid:{uuid}"))
+        .unwrap_or_else(|| report.id.clone());
+    json!({
+        "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "serialNumber": serial,
+        "version": 1,
+        "metadata": {
+            "timestamp": report.timestamp,
+            "tools": {
+                "components": [{
+                    "type": "application",
+                    "name": "scancipher-rs",
+                    "version": report.scanner.version
+                }]
+            }
+        },
+        "components": components
+    })
+}
+
+/// One `cryptographic-asset` component from a first-party item, or
+/// None for items that describe usage rather than material.
+fn cbom_asset(item: &CryptoItem) -> Option<Value> {
+    let asset_type = match item.category.as_str() {
+        "hardcoded-secret" => "related-crypto-material",
+        "versioned-material" => {
+            if item.algorithm == "Certificate" {
+                "certificate"
+            } else {
+                "related-crypto-material"
+            }
+        }
+        "dependency" => return None,
+        _ => "algorithm",
+    };
+    let mut crypto_properties = json!({ "assetType": asset_type });
+    match asset_type {
+        "algorithm" => {
+            crypto_properties["algorithmProperties"] = json!({
+                "parameterSetIdentifier": item.algorithm,
+                "primitive": primitive_of(item),
+            });
+        }
+        "certificate" => {
+            crypto_properties["certificateProperties"] = json!({
+                "certificateFormat": "X.509 (PEM)",
+            });
+        }
+        _ => {
+            // Related cryptographic material: type only, never a
+            // value. Material versioned in a repository is considered
+            // compromised (NIST SP 800-57 key state).
+            let material_type = match &item.evidence {
+                Some(Evidence::Secret { kind, .. }) => match kind.as_str() {
+                    "pem-private-key" => "private-key",
+                    "public-key" => "public-key",
+                    "certificate" => "other",
+                    _ => "secret-key",
+                },
+                _ => "other",
+            };
+            let state = if item.category == "hardcoded-secret" {
+                "compromised"
+            } else {
+                "active"
+            };
+            crypto_properties["relatedCryptoMaterialProperties"] = json!({
+                "type": material_type,
+                "state": state,
+            });
+        }
+    }
+    Some(json!({
+        "bom-ref": item.id,
+        "type": "cryptographic-asset",
+        "name": item.algorithm,
+        "description": item.recommendation,
+        "cryptoProperties": crypto_properties,
+    }))
+}
+
+/// CycloneDX 1.6 primitive of a detection.
+fn primitive_of(item: &CryptoItem) -> &'static str {
+    match item.algorithm.as_str() {
+        "MD5" | "SHA-1" => "hash",
+        "DES" | "3DES" | "Blowfish" => "block-cipher",
+        "RC4" => "stream-cipher",
+        "AES-ECB" | "CBC" => "block-cipher",
+        "IV" => "other",
+        "Randomness" => "other",
+        "RSA" => "pke",
+        "ECC" | "EdDSA" | "X25519" | "P-256" => "key-agree",
+        "Private key" | "Symmetric key" | "Certificate" | "Public key" => "other",
+        _ => match item.pqc {
+            PqcState::PqcReady if item.algorithm.contains("ML-KEM") => "kem",
+            PqcState::PqcReady => "signature",
+            _ => "other",
+        },
+    }
+}
+
+/// Build a SARIF 2.1.0 log from a report: one rule entry per distinct
+/// rule id, one result per finding, severity mapped to SARIF levels.
+pub fn to_sarif(report: &ScanReport) -> Value {
+    let mut rule_ids: Vec<&str> = report.items.iter().map(|i| i.rule_id.as_str()).collect();
+    rule_ids.sort();
+    rule_ids.dedup();
+    let rules: Vec<Value> = rule_ids
+        .iter()
+        .map(|id| {
+            let item = report
+                .items
+                .iter()
+                .find(|i| i.rule_id == *id)
+                .expect("the rule id comes from the items");
+            json!({
+                "id": id,
+                "name": id.replace('-', "_"),
+                "shortDescription": { "text": item.title },
+                "fullDescription": { "text": item.recommendation },
+                "properties": { "tags": [item.category, item.algorithm] },
+            })
+        })
+        .collect();
+    let results: Vec<Value> = report
+        .items
+        .iter()
+        .map(|item| match &item.location {
+            Location::Code { file, line, column } => json!({
+                "ruleId": item.rule_id,
+                "level": sarif_level(item.severity),
+                "message": { "text": item.recommendation },
+                "locations": [{
+                    "physicalLocation": {
+                        "artifactLocation": { "uri": file },
+                        "region": { "startLine": line, "startColumn": column }
+                    }
+                }]
+            }),
+            Location::Network { host, port } => json!({
+                "ruleId": item.rule_id,
+                "level": sarif_level(item.severity),
+                "message": { "text": item.recommendation },
+                "locations": [{
+                    "physicalLocation": {
+                        "artifactLocation": { "uri": format!("{host}:{port}") },
+                        "region": { "startLine": 1, "startColumn": 1 }
+                    }
+                }]
+            }),
+        })
+        .collect();
+    json!({
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {
+                "driver": {
+                    "name": "scancipher-rs",
+                    "version": report.scanner.version,
+                    "informationUri": "https://github.com/blackberrylabs/scancipher-rs",
+                    "rules": rules
+                }
+            },
+            "results": results
+        }]
+    })
+}
+
+/// Severity to SARIF level.
+fn sarif_level(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Critical | Severity::High => "error",
+        Severity::Medium | Severity::Low => "warning",
+        Severity::Info => "note",
+    }
+}

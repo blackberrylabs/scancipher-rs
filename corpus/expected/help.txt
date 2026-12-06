@@ -12,7 +12,7 @@ Arguments:
   [TARGET]  Path or host to scan, auto-detected when no subcommand is given
 
 Options:
-      --format <FORMAT>                Output format (cbom and sarif arrive in phase 3) [default: text] [possible values: text, json]
+      --format <FORMAT>                Output format: text, json, cbom (CycloneDX 1.6) or sarif (2.1.0) [default: text] [possible values: text, json, cbom, sarif]
       --output <FILE>                  Write the report to a file instead of stdout
       --quiet                          One-line summary
       --explain <RULE_ID>              Show one rule: pattern, severity, remedy, alternatives

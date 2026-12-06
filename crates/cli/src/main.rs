@@ -30,7 +30,7 @@ struct Cli {
     #[arg(value_name = "TARGET")]
     target: Option<String>,
 
-    /// Output format (cbom and sarif arrive in phase 3)
+    /// Output format: text, json, cbom (CycloneDX 1.6) or sarif (2.1.0)
     #[arg(long, value_enum, default_value_t = Format::Text)]
     format: Format,
 
@@ -82,6 +82,8 @@ enum Command {
 enum Format {
     Text,
     Json,
+    Cbom,
+    Sarif,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
@@ -317,6 +319,10 @@ fn render(cli: &Cli, report: &ScanReport) -> Option<String> {
     Some(match cli.format {
         Format::Text => display::render_text(report),
         Format::Json => serde_json::to_string_pretty(report).expect("report serializes"),
+        Format::Cbom => serde_json::to_string_pretty(&scancipher_core::export::to_cbom(report))
+            .expect("CBOM serializes"),
+        Format::Sarif => serde_json::to_string_pretty(&scancipher_core::export::to_sarif(report))
+            .expect("SARIF serializes"),
     })
 }
 

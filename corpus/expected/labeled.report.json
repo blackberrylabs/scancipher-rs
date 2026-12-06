@@ -1,0 +1,899 @@
+{
+  "schema_version": 1,
+  "id": "urn:uuid:ff7311c5-147c-5d9a-b567-1e8d26a2af13",
+  "timestamp": "2026-12-06T10:30:42.911159047Z",
+  "target": {
+    "type": "code",
+    "root": "corpus/labeled"
+  },
+  "scanner": {
+    "version": "0.1.0-alpha.1",
+    "rules_version": "2026-12.1"
+  },
+  "files_scanned": 19,
+  "files_skipped": 2,
+  "items": [
+    {
+      "id": "MD5-JAVA:app/CryptoService.java:6:fcafde7706a9",
+      "rule_id": "MD5-JAVA",
+      "title": "MD5 selected through Java MessageDigest",
+      "severity": "high",
+      "category": "broken-algorithm",
+      "algorithm": "MD5",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/CryptoService.java",
+        "line": 6,
+        "column": 16
+      },
+      "recommendation": "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "MessageDigest.getInstance(\"MD5\""
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "RND-JAVA:app/CryptoService.java:10:69e2c3409206",
+      "rule_id": "RND-JAVA",
+      "title": "Non-cryptographic randomness from java.util.Random",
+      "severity": "medium",
+      "category": "insecure-randomness",
+      "algorithm": "java.util.Random",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/CryptoService.java",
+        "line": 10,
+        "column": 16
+      },
+      "recommendation": "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom().",
+      "cwe": "CWE-338",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "new Random()"
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "CBC-NO-MAC:app/cbc_mode.py:5:fd196a7556d4",
+      "rule_id": "CBC-NO-MAC",
+      "title": "CBC mode without MAC (to confirm)",
+      "severity": "low",
+      "category": "weak-mode",
+      "algorithm": "CBC",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/cbc_mode.py",
+        "line": 5,
+        "column": 31
+      },
+      "recommendation": "CBC without authentication is vulnerable to padding oracles. Confirm the encrypted data reaches an HMAC or an AEAD; if not, switch to AES-GCM.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "MODE_CBC"
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "BLOWFISH-GENERIC:app/deprecated_crypto.py:1:ceb75c27b4b1",
+      "rule_id": "BLOWFISH-GENERIC",
+      "title": "Use of Blowfish",
+      "severity": "medium",
+      "category": "deprecated-algorithm",
+      "algorithm": "Blowfish",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/deprecated_crypto.py",
+        "line": 1,
+        "column": 33
+      },
+      "recommendation": "Replace Blowfish with AES-256 in GCM; its 64-bit block size and unstandardized mode use make it a poor choice.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "Blowfish"
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "3DES-PY:app/deprecated_crypto.py:3:e974a7e4f3de",
+      "rule_id": "3DES-PY",
+      "title": "3DES selected through PyCryptodome",
+      "severity": "medium",
+      "category": "deprecated-algorithm",
+      "algorithm": "3DES",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/deprecated_crypto.py",
+        "line": 3,
+        "column": 6
+      },
+      "recommendation": "Replace 3DES with AES-256 in GCM; the 64-bit block size exposes it to birthday attacks.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "DES3.new("
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "ECB-MODE:app/deprecated_crypto.py:3:a4a55d4b4abf",
+      "rule_id": "ECB-MODE",
+      "title": "ECB mode in use",
+      "severity": "high",
+      "category": "weak-mode",
+      "algorithm": "AES-ECB",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/deprecated_crypto.py",
+        "line": 3,
+        "column": 25
+      },
+      "recommendation": "Replace ECB with an authenticated mode: ECB leaks patterns and never composes into a secure channel.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "MODE_ECB"
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "BLOWFISH-GENERIC:app/deprecated_crypto.py:4:fcd91865e4d9",
+      "rule_id": "BLOWFISH-GENERIC",
+      "title": "Use of Blowfish",
+      "severity": "medium",
+      "category": "deprecated-algorithm",
+      "algorithm": "Blowfish",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/deprecated_crypto.py",
+        "line": 4,
+        "column": 6
+      },
+      "recommendation": "Replace Blowfish with AES-256 in GCM; its 64-bit block size and unstandardized mode use make it a poor choice.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "Blowfish"
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "EDDSA-GENERIC:app/eddsa.py:1:71fbc5ced2ff",
+      "rule_id": "EDDSA-GENERIC",
+      "title": "EdDSA / Ed25519 signature",
+      "severity": "info",
+      "category": "quantum-risk",
+      "algorithm": "EdDSA",
+      "pqc": "vulnerable",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/eddsa.py",
+        "line": 1,
+        "column": 6
+      },
+      "recommendation": "EdDSA is excellent against classical adversaries and still falls to a quantum one. Plan the move to ML-DSA.",
+      "cwe": "CWE-328",
+      "referential": null,
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "ed25519.verify"
+      },
+      "migration": "ML-DSA-65",
+      "data_lifetime": "unknown",
+      "migration_priority": "medium",
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "SECRET-PEM-PRIVATE:app/fake_key.pem:1:830b90925d43",
+      "rule_id": "SECRET-PEM-PRIVATE",
+      "title": "Private key material in the code base",
+      "severity": "critical",
+      "category": "hardcoded-secret",
+      "algorithm": "Private key",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/fake_key.pem",
+        "line": 1,
+        "column": 1
+      },
+      "recommendation": "A private key belongs to a secret manager or a locked key directory, never to the repository. Rotate the key: anything versioned once is compromised. git filter-repo can erase the history.",
+      "cwe": "CWE-798",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "secret",
+        "type": "pem-private-key",
+        "length": 37
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "SECRET-KEY-LITERAL:app/hardcoded.py:3:9e9be3cd520d",
+      "rule_id": "SECRET-KEY-LITERAL",
+      "title": "High-entropy secret literal",
+      "severity": "critical",
+      "category": "hardcoded-secret",
+      "algorithm": "Symmetric key",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/hardcoded.py",
+        "line": 3,
+        "column": 1
+      },
+      "recommendation": "A random-looking literal assigned to a key or credential variable is a hardcoded secret. Move it to a secret manager or an environment variable and rotate the value.",
+      "cwe": "CWE-798",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "secret",
+        "type": "symmetric-key",
+        "length": 31
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "MD5-NEW:app/hashlib_new.py:3:4de87c0349c0",
+      "rule_id": "MD5-NEW",
+      "title": "MD5 selected through hashlib.new",
+      "severity": "high",
+      "category": "broken-algorithm",
+      "algorithm": "MD5",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/hashlib_new.py",
+        "line": 3,
+        "column": 6
+      },
+      "recommendation": "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "hashlib.new(\"md5\""
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": [
+        {
+          "algorithm": "SHA-3",
+          "condition": "long-lived data or certification context",
+          "cost": "slower than SHA-256, larger state"
+        }
+      ]
+    },
+    {
+      "id": "SHA1-NEW:app/hashlib_new.py:4:2648055fc2a5",
+      "rule_id": "SHA1-NEW",
+      "title": "SHA-1 selected through hashlib.new",
+      "severity": "high",
+      "category": "broken-algorithm",
+      "algorithm": "SHA-1",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/hashlib_new.py",
+        "line": 4,
+        "column": 6
+      },
+      "recommendation": "Replace SHA-1 with SHA-256; SHA-1 collisions are practical.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "hashlib.new(\"sha1\""
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "INFO-PEM-PUBKEY:app/id_pub.pem:1:8aea5c652c50",
+      "rule_id": "INFO-PEM-PUBKEY",
+      "title": "Public key versioned in the repository",
+      "severity": "info",
+      "category": "versioned-material",
+      "algorithm": "Public key",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/id_pub.pem",
+        "line": 1,
+        "column": 1
+      },
+      "recommendation": "A committed public key is public material, not a secret. It feeds the CBOM inventory; pin its fingerprint instead of trusting the file blindly.",
+      "cwe": "CWE-321",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "secret",
+        "type": "public-key",
+        "length": 26
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "RND-GO:app/keys.go:9:9c46893e23cb",
+      "rule_id": "RND-GO",
+      "title": "Non-cryptographic randomness from math/rand",
+      "severity": "medium",
+      "category": "insecure-randomness",
+      "algorithm": "math/rand",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/keys.go",
+        "line": 9,
+        "column": 9
+      },
+      "recommendation": "Use crypto/rand: crypto/rand.Read or math/big.Int with crypto/rand sources.",
+      "cwe": "CWE-338",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "rand.Intn("
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "SHA1-CALL:app/keys.go:13:c831b2af864e",
+      "rule_id": "SHA1-CALL",
+      "title": "Use of SHA-1",
+      "severity": "high",
+      "category": "broken-algorithm",
+      "algorithm": "SHA-1",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/keys.go",
+        "line": 13,
+        "column": 9
+      },
+      "recommendation": "Replace SHA-1 with SHA-256; SHA-1 collisions are practical.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "sha1.New("
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "MD5-CALL:app/legacy.py:6:c1fc66bb11f3",
+      "rule_id": "MD5-CALL",
+      "title": "Use of MD5",
+      "severity": "high",
+      "category": "broken-algorithm",
+      "algorithm": "MD5",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/legacy.py",
+        "line": 6,
+        "column": 20
+      },
+      "recommendation": "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "md5("
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "RND-PY:app/legacy.py:10:dc57903436c3",
+      "rule_id": "RND-PY",
+      "title": "Non-cryptographic randomness from Python's random module",
+      "severity": "medium",
+      "category": "insecure-randomness",
+      "algorithm": "random",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/legacy.py",
+        "line": 10,
+        "column": 12
+      },
+      "recommendation": "Use the secrets module: secrets.token_bytes, secrets.token_hex, secrets.randbelow.",
+      "cwe": "CWE-338",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "random.randint("
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "ECB-MODE:app/modes.js:3:8386fce2bb56",
+      "rule_id": "ECB-MODE",
+      "title": "ECB mode in use",
+      "severity": "high",
+      "category": "weak-mode",
+      "algorithm": "AES-ECB",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/modes.js",
+        "line": 3,
+        "column": 46
+      },
+      "recommendation": "Replace ECB with an authenticated mode: ECB leaks patterns and never composes into a secure channel.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "-ecb"
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "MD5-NODE:app/node_app.js:2:09020362163f",
+      "rule_id": "MD5-NODE",
+      "title": "MD5 selected through Node createHash",
+      "severity": "high",
+      "category": "broken-algorithm",
+      "algorithm": "MD5",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/node_app.js",
+        "line": 2,
+        "column": 23
+      },
+      "recommendation": "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "createHash(\"md5\""
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "RC4-JS:app/node_app.js:3:2a5036894634",
+      "rule_id": "RC4-JS",
+      "title": "RC4 selected through Node crypto",
+      "severity": "high",
+      "category": "broken-algorithm",
+      "algorithm": "RC4",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/node_app.js",
+        "line": 3,
+        "column": 24
+      },
+      "recommendation": "Replace RC4 with AES-256 in GCM; RC4 is broken in practice.",
+      "cwe": "CWE-327",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "createCipheriv(\"rc4"
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "RND-JS:app/node_app.js:4:63447ba341f4",
+      "rule_id": "RND-JS",
+      "title": "Non-cryptographic randomness from Math.random",
+      "severity": "medium",
+      "category": "insecure-randomness",
+      "algorithm": "Math.random",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/node_app.js",
+        "line": 4,
+        "column": 15
+      },
+      "recommendation": "Use crypto.getRandomValues in the browser, crypto.randomBytes or crypto.randomInt in Node.",
+      "cwe": "CWE-338",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "Math.random("
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "PQC-KYBER:app/pqc_research.go:3:da33ba4b3aed",
+      "rule_id": "PQC-KYBER",
+      "title": "Kyber: round-3 name of ML-KEM",
+      "severity": "info",
+      "category": "pqc-detected",
+      "algorithm": "Kyber",
+      "pqc": "pqc-legacy-name",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/pqc_research.go",
+        "line": 3,
+        "column": 12
+      },
+      "recommendation": "Kyber is the pre-standardization name of ML-KEM. Rename to ML-KEM and align the implementation with FIPS 203.",
+      "cwe": null,
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "kyber768"
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "PQC-DILITHIUM:app/pqc_research.go:4:b5fc2076dfe5",
+      "rule_id": "PQC-DILITHIUM",
+      "title": "Dilithium: round-3 name of ML-DSA",
+      "severity": "info",
+      "category": "pqc-detected",
+      "algorithm": "Dilithium",
+      "pqc": "pqc-legacy-name",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/pqc_research.go",
+        "line": 4,
+        "column": 12
+      },
+      "recommendation": "Dilithium is the pre-standardization name of ML-DSA. Rename to ML-DSA and align the implementation with FIPS 204.",
+      "cwe": null,
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "dilithium2"
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "PQC-HYBRID-TLS:app/server.rs:2:dae6905a28bd",
+      "rule_id": "PQC-HYBRID-TLS",
+      "title": "Hybrid post-quantum key exchange",
+      "severity": "info",
+      "category": "pqc-detected",
+      "algorithm": "X25519MLKEM768",
+      "pqc": "pqc-hybrid",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/server.rs",
+        "line": 2,
+        "column": 6
+      },
+      "recommendation": "Good: a hybrid classical and ML-KEM key exchange. Keep it in place.",
+      "cwe": null,
+      "referential": "ANSSI",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "X25519MLKEM768"
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "INFO-PEM-CERT:app/server_cert.pem:1:33153d0060e3",
+      "rule_id": "INFO-PEM-CERT",
+      "title": "Certificate versioned in the repository",
+      "severity": "info",
+      "category": "versioned-material",
+      "algorithm": "Certificate",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/server_cert.pem",
+        "line": 1,
+        "column": 1
+      },
+      "recommendation": "A committed certificate is public material, not a secret, but it belongs to deployment configuration rather than source. Feed it to the CBOM inventory and track its expiry.",
+      "cwe": "CWE-321",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "secret",
+        "type": "certificate",
+        "length": 27
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "RSA-LIB:app/small_rsa.py:1:914cbc661e7e",
+      "rule_id": "RSA-LIB",
+      "title": "RSA library import",
+      "severity": "info",
+      "category": "quantum-risk",
+      "algorithm": "RSA",
+      "pqc": "vulnerable",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/small_rsa.py",
+        "line": 1,
+        "column": 23
+      },
+      "recommendation": "RSA falls to a quantum adversary. Inventory every use behind this import and plan the migration to ML-KEM or ML-DSA.",
+      "cwe": "CWE-328",
+      "referential": null,
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "import RSA"
+      },
+      "migration": "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)",
+      "data_lifetime": "unknown",
+      "migration_priority": "medium",
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "RSA-GEN:app/small_rsa.py:3:7b8bd2f565ff",
+      "rule_id": "RSA-GEN",
+      "title": "RSA key generation",
+      "severity": "info",
+      "category": "quantum-risk",
+      "algorithm": "RSA",
+      "pqc": "vulnerable",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/small_rsa.py",
+        "line": 3,
+        "column": 7
+      },
+      "recommendation": "RSA falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures.",
+      "cwe": "CWE-328",
+      "referential": null,
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "RSA.generate("
+      },
+      "migration": "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)",
+      "data_lifetime": "unknown",
+      "migration_priority": "medium",
+      "breakable_today": false,
+      "alternatives": [
+        {
+          "algorithm": "ML-KEM-1024",
+          "condition": "CNSA 2.0 compliance",
+          "cost": "larger ciphertexts than ML-KEM-768"
+        }
+      ]
+    },
+    {
+      "id": "SHORTKEY-ASYM:app/small_rsa.py:3:e148d0cd7573",
+      "rule_id": "SHORTKEY-ASYM",
+      "title": "Undersized asymmetric key",
+      "severity": "high",
+      "category": "short-key",
+      "algorithm": "RSA",
+      "pqc": "vulnerable",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/small_rsa.py",
+        "line": 3,
+        "column": 7
+      },
+      "recommendation": "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA.",
+      "cwe": "CWE-326",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "RSA.generate(1024"
+      },
+      "migration": "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)",
+      "data_lifetime": "unknown",
+      "migration_priority": "medium",
+      "breakable_today": true,
+      "alternatives": [
+        {
+          "algorithm": "ML-DSA-87",
+          "condition": "CNSA 2.0 compliance",
+          "cost": "larger signatures"
+        }
+      ]
+    },
+    {
+      "id": "WEAK-IV-LITERAL:app/static_iv.py:3:24cb3e4ccab1",
+      "rule_id": "WEAK-IV-LITERAL",
+      "title": "Hardcoded IV or nonce",
+      "severity": "critical",
+      "category": "weak-iv",
+      "algorithm": "IV",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/static_iv.py",
+        "line": 3,
+        "column": 1
+      },
+      "recommendation": "A fixed IV or nonce breaks the security contract of the cipher; with GCM, nonce reuse is catastrophic. Generate a fresh IV per message.",
+      "cwe": "CWE-329",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "iv = \"0123456789abcdef0123456789abcdef\""
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
+      "id": "WEAK-CURVE:app/weak_curve.py:3:69ec795e0762",
+      "rule_id": "WEAK-CURVE",
+      "title": "Weak elliptic curve (below 224 bits)",
+      "severity": "high",
+      "category": "short-key",
+      "algorithm": "ECC",
+      "pqc": "vulnerable",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/weak_curve.py",
+        "line": 3,
+        "column": 34
+      },
+      "recommendation": "The curve offers less than 112 bits of security and is breakable today; move to P-256 or X25519, and plan the post-quantum migration.",
+      "cwe": "CWE-326",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "pattern",
+        "excerpt": "SECP112R1"
+      },
+      "migration": "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (key exchange)",
+      "data_lifetime": "unknown",
+      "migration_priority": "medium",
+      "breakable_today": true,
+      "alternatives": []
+    }
+  ],
+  "summary": {
+    "critical": 3,
+    "high": 11,
+    "medium": 7,
+    "low": 1,
+    "info": 8,
+    "suppressed": 0
+  },
+  "quantum": {
+    "exposure": "at-risk",
+    "at_risk": true,
+    "classical_usages": 5,
+    "long_lived_usages": 0,
+    "pqc_ready_usages": 1,
+    "migration_priorities": {
+      "high": 0,
+      "medium": 5,
+      "low": 0
+    }
+  }
+}

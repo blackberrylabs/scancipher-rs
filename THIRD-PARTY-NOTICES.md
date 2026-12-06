@@ -29,6 +29,10 @@ Redistribution of the Django extracts carries the following notice, as required 
 
 Phase 1: `clap`, `serde`, `serde_json`, `thiserror` (MIT or Apache-2.0). The full license record of the dependency tree will be generated in phase 7 and archived with every release.
 
+## Method credits
+
+The hardcoded-secret rules follow the method of [gitleaks](https://github.com/gitleaks/gitleaks) (MIT): a named-assignment pattern combined with a randomness (entropy) check on the captured literal. No gitleaks pattern or code is redistributed; only the method is borrowed, and the credit is repeated in the specification.
+
 ## Policy
 
 `deny.toml` refuses GPL and AGPL in the dependency tree. MPL-2.0 is accepted (case of `webpki-roots`, the TLS root store); the gap with the initial policy is documented in the specification, section 11.

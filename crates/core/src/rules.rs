@@ -13,7 +13,7 @@ use serde::Deserialize;
 use crate::models::{PqcState, Severity};
 
 /// Version of the embedded rule set, bumped when rules change behavior.
-pub const RULES_VERSION: &str = "2026-12";
+pub const RULES_VERSION: &str = "2026-12.1";
 
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
@@ -26,6 +26,7 @@ const RULE_FILES: &[(&str, &str)] = &[
         include_str!("../rules/classical_asymmetric.toml"),
     ),
     ("pqc.toml", include_str!("../rules/pqc.toml")),
+    ("secrets.toml", include_str!("../rules/secrets.toml")),
 ];
 
 /// A conditional alternative to the primary recommendation.
@@ -62,14 +63,86 @@ pub struct Rule {
     /// from the category string.
     #[serde(default)]
     pub breakable_today: bool,
+    /// True when the matched text is secret material: the excerpt
+    /// never reaches any surface, evidence is redacted to (kind,
+    /// length) and the stable id hash excludes the matched bytes.
+    #[serde(default)]
+    pub secret: bool,
+    /// Evidence kind carried by redacted items (pem-private-key,
+    /// symmetric-key, certificate...).
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// Minimum Shannon entropy (bits per character) required on the
+    /// captured literal; below, the match is discarded.
+    #[serde(default)]
+    pub min_entropy: Option<f64>,
+    /// Profiles the rule is active under; empty means every profile.
+    #[serde(default)]
+    pub profiles: Vec<String>,
     /// At most two conditional alternatives (specification 6.5).
     #[serde(default)]
     pub alternatives: Vec<AlternativeSpec>,
 }
 
 /// Language buckets a rule may target; any other value fails to load.
-pub const KNOWN_LANGUAGES: &[&str] =
-    &["py", "js", "java", "go", "rs", "cs", "c", "php", "rb", "kt"];
+pub const KNOWN_LANGUAGES: &[&str] = &[
+    "py", "js", "java", "go", "rs", "cs", "c", "php", "rb", "kt", "material",
+];
+
+/// Compliance profile: selects profile-scoped rules and severity
+/// overrides (specification 6.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Profile {
+    /// NIST thresholds.
+    #[default]
+    Default,
+    /// French RGS annex B1: higher RSA/DH sizes through profile-scoped
+    /// rules.
+    Rgs,
+    /// Raises the to-confirm hints.
+    Strict,
+    /// Raises classical asymmetric cryptography to medium.
+    Quantum,
+}
+
+impl Profile {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Profile::Default => "default",
+            Profile::Rgs => "rgs",
+            Profile::Strict => "strict",
+            Profile::Quantum => "quantum",
+        }
+    }
+
+    /// Parse a profile name from the configuration file.
+    pub fn parse(name: &str) -> Result<Self, String> {
+        match name {
+            "default" => Ok(Profile::Default),
+            "rgs" => Ok(Profile::Rgs),
+            "strict" => Ok(Profile::Strict),
+            "quantum" => Ok(Profile::Quantum),
+            other => Err(format!(
+                "unknown profile {other:?} (known: default, rgs, strict, quantum)"
+            )),
+        }
+    }
+
+    /// Severity override for a category under this profile.
+    pub fn severity_override(self, category: &str) -> Option<Severity> {
+        match (self, category) {
+            (Profile::Quantum, "quantum-risk") => Some(Severity::Medium),
+            (Profile::Strict, "weak-mode") => Some(Severity::Medium),
+            _ => None,
+        }
+    }
+
+    /// True when a rule scoped to `rule_profiles` is active under this
+    /// profile. Unscoped rules are active everywhere.
+    pub fn includes(self, rule_profiles: &[String]) -> bool {
+        rule_profiles.is_empty() || rule_profiles.iter().any(|p| p == self.as_str())
+    }
+}
 
 /// Wrapper matching the `[[rule]]` array-of-tables layout of a rule file.
 #[derive(Debug, Deserialize)]
@@ -143,19 +216,36 @@ pub struct CompiledRule {
     pub regex: Regex,
 }
 
+/// One match on a line: the rule, the 1-based column, and either the
+/// excerpt or, for secret rules, the redacted (kind, length) pair.
+/// The excerpt of a secret rule never leaves the matching loop.
+#[derive(Debug)]
+pub struct LineMatch<'a> {
+    pub rule: &'a CompiledRule,
+    pub column: usize,
+    pub excerpt: String,
+    /// Redacted evidence for secret rules.
+    pub secret: Option<(String, u32)>,
+}
+
 /// The matching engine: one regex per rule, bucketed by language and
 /// prefiltered through a `RegexSet` per bucket, so a line pays one
 /// multi-pattern pass instead of one pass per rule.
 pub struct Engine {
     buckets: HashMap<String, Vec<CompiledRule>>,
     sets: HashMap<String, RegexSet>,
+    profile: Profile,
 }
 
 impl Engine {
-    /// Build the engine from a rule set.
-    pub fn new(rules: Vec<Rule>) -> Result<Self, RuleError> {
+    /// Build the engine from a rule set under a compliance profile:
+    /// rules scoped to other profiles are left out.
+    pub fn new(rules: Vec<Rule>, profile: Profile) -> Result<Self, RuleError> {
         let mut buckets: HashMap<String, Vec<CompiledRule>> = HashMap::new();
         for rule in rules {
+            if !profile.includes(&rule.profiles) {
+                continue;
+            }
             let compiled = CompiledRule {
                 regex: Regex::new(&rule.pattern).map_err(|e| RuleError::BadPattern {
                     id: rule.id.clone(),
@@ -181,12 +271,21 @@ impl Engine {
             })?;
             sets.insert(key.clone(), set);
         }
-        Ok(Self { buckets, sets })
+        Ok(Self {
+            buckets,
+            sets,
+            profile,
+        })
     }
 
     /// Build the engine from the embedded rule set.
     pub fn from_embedded() -> Result<Self, RuleError> {
-        Self::new(load_rules()?)
+        Self::new(load_rules()?, Profile::Default)
+    }
+
+    /// The compliance profile this engine was built under.
+    pub fn profile(&self) -> Profile {
+        self.profile
     }
 
     /// Total number of compiled rules across all buckets.
@@ -194,11 +293,13 @@ impl Engine {
         self.buckets.values().map(Vec::len).sum()
     }
 
-    /// Match one line of `language` code. Returns one (rule, column,
-    /// excerpt) triple per matching rule id; the column is 1-based and
-    /// counted in characters. Comment lines are filtered by the caller.
-    pub fn scan_line(&self, language: &str, line: &str) -> Vec<(&CompiledRule, usize, String)> {
-        let mut out: Vec<(&CompiledRule, usize, String)> = Vec::new();
+    /// Match one line of `language` code. Returns one `LineMatch` per
+    /// matching rule id; the column is 1-based and counted in
+    /// characters. Comment lines are filtered by the caller. Secret
+    /// rules yield redacted evidence and no excerpt; entropy-gated
+    /// rules yield only when the captured literal is random enough.
+    pub fn scan_line(&self, language: &str, line: &str) -> Vec<LineMatch<'_>> {
+        let mut out: Vec<LineMatch> = Vec::new();
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         for key in [language, ""] {
             let (Some(bucket), Some(set)) = (self.buckets.get(key), self.sets.get(key)) else {
@@ -209,13 +310,89 @@ impl Engine {
                 if !seen.insert(compiled.rule.id.clone()) {
                     continue;
                 }
-                if let Some(m) = compiled.regex.find(line) {
+                if let Some(min_entropy) = compiled.rule.min_entropy {
+                    // Entropy-gated rule: the candidate is the
+                    // captured literal when the pattern captures one,
+                    // the whole match otherwise.
+                    let Some(captures) = compiled.regex.captures(line) else {
+                        continue;
+                    };
+                    let literal = captures
+                        .iter()
+                        .skip(1)
+                        .flatten()
+                        .last()
+                        .map(|m| m.as_str())
+                        .unwrap_or_else(|| captures.get(0).map(|m| m.as_str()).unwrap_or_default());
+                    if literal.len() < 16 || shannon_entropy(literal) < min_entropy {
+                        continue;
+                    }
+                    let column = captures
+                        .get(0)
+                        .map(|m| line[..m.start()].chars().count() + 1)
+                        .unwrap_or(1);
+                    let secret = if compiled.rule.secret {
+                        Some((
+                            compiled
+                                .rule
+                                .kind
+                                .clone()
+                                .unwrap_or_else(|| "secret".to_string()),
+                            literal.chars().count() as u32,
+                        ))
+                    } else {
+                        None
+                    };
+                    out.push(LineMatch {
+                        rule: compiled,
+                        column,
+                        excerpt: String::new(),
+                        secret,
+                    });
+                } else if let Some(m) = compiled.regex.find(line) {
                     let column = line[..m.start()].chars().count() + 1;
                     let excerpt: String = m.as_str().chars().take(80).collect();
-                    out.push((compiled, column, excerpt));
+                    let secret = if compiled.rule.secret {
+                        Some((
+                            compiled
+                                .rule
+                                .kind
+                                .clone()
+                                .unwrap_or_else(|| "secret".to_string()),
+                            excerpt.chars().count() as u32,
+                        ))
+                    } else {
+                        None
+                    };
+                    out.push(LineMatch {
+                        rule: compiled,
+                        column,
+                        excerpt,
+                        secret,
+                    });
                 }
             }
         }
         out
     }
+}
+
+/// Shannon entropy of a literal, in bits per character.
+fn shannon_entropy(text: &str) -> f64 {
+    let mut counts = [0u32; 256];
+    for byte in text.as_bytes() {
+        counts[*byte as usize] += 1;
+    }
+    let len = text.len() as f64;
+    if len == 0.0 {
+        return 0.0;
+    }
+    let mut entropy = 0.0;
+    for &count in &counts {
+        if count > 0 {
+            let p = count as f64 / len;
+            entropy -= p * p.log2();
+        }
+    }
+    entropy
 }

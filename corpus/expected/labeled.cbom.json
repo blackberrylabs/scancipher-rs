@@ -1,0 +1,306 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "MD5-JAVA:app/CryptoService.java:6:fcafde7706a9",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "MD5",
+          "primitive": "hash"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures.",
+      "name": "MD5",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "RND-JAVA:app/CryptoService.java:10:69e2c3409206",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "java.util.Random",
+          "primitive": "other"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom().",
+      "name": "java.util.Random",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "CBC-NO-MAC:app/cbc_mode.py:5:fd196a7556d4",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "CBC",
+          "primitive": "block-cipher"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "CBC without authentication is vulnerable to padding oracles. Confirm the encrypted data reaches an HMAC or an AEAD; if not, switch to AES-GCM.",
+      "name": "CBC",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "BLOWFISH-GENERIC:app/deprecated_crypto.py:1:ceb75c27b4b1",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "Blowfish",
+          "primitive": "block-cipher"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Replace Blowfish with AES-256 in GCM; its 64-bit block size and unstandardized mode use make it a poor choice.",
+      "name": "Blowfish",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "3DES-PY:app/deprecated_crypto.py:3:e974a7e4f3de",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "3DES",
+          "primitive": "block-cipher"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Replace 3DES with AES-256 in GCM; the 64-bit block size exposes it to birthday attacks.",
+      "name": "3DES",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "ECB-MODE:app/deprecated_crypto.py:3:a4a55d4b4abf",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "AES-ECB",
+          "primitive": "block-cipher"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Replace ECB with an authenticated mode: ECB leaks patterns and never composes into a secure channel.",
+      "name": "AES-ECB",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "EDDSA-GENERIC:app/eddsa.py:1:71fbc5ced2ff",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "EdDSA",
+          "primitive": "key-agree"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "EdDSA is excellent against classical adversaries and still falls to a quantum one. Plan the move to ML-DSA.",
+      "name": "EdDSA",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "SECRET-PEM-PRIVATE:app/fake_key.pem:1:830b90925d43",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "state": "compromised",
+          "type": "private-key"
+        }
+      },
+      "description": "A private key belongs to a secret manager or a locked key directory, never to the repository. Rotate the key: anything versioned once is compromised. git filter-repo can erase the history.",
+      "name": "Private key",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "SECRET-KEY-LITERAL:app/hardcoded.py:3:9e9be3cd520d",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "state": "compromised",
+          "type": "secret-key"
+        }
+      },
+      "description": "A random-looking literal assigned to a key or credential variable is a hardcoded secret. Move it to a secret manager or an environment variable and rotate the value.",
+      "name": "Symmetric key",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "SHA1-NEW:app/hashlib_new.py:4:2648055fc2a5",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "SHA-1",
+          "primitive": "hash"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Replace SHA-1 with SHA-256; SHA-1 collisions are practical.",
+      "name": "SHA-1",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "INFO-PEM-PUBKEY:app/id_pub.pem:1:8aea5c652c50",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "state": "active",
+          "type": "public-key"
+        }
+      },
+      "description": "A committed public key is public material, not a secret. It feeds the CBOM inventory; pin its fingerprint instead of trusting the file blindly.",
+      "name": "Public key",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "RND-GO:app/keys.go:9:9c46893e23cb",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "math/rand",
+          "primitive": "other"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Use crypto/rand: crypto/rand.Read or math/big.Int with crypto/rand sources.",
+      "name": "math/rand",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "RND-PY:app/legacy.py:10:dc57903436c3",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "random",
+          "primitive": "other"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Use the secrets module: secrets.token_bytes, secrets.token_hex, secrets.randbelow.",
+      "name": "random",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "RC4-JS:app/node_app.js:3:2a5036894634",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "RC4",
+          "primitive": "stream-cipher"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Replace RC4 with AES-256 in GCM; RC4 is broken in practice.",
+      "name": "RC4",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "RND-JS:app/node_app.js:4:63447ba341f4",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "Math.random",
+          "primitive": "other"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Use crypto.getRandomValues in the browser, crypto.randomBytes or crypto.randomInt in Node.",
+      "name": "Math.random",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "PQC-KYBER:app/pqc_research.go:3:da33ba4b3aed",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "Kyber",
+          "primitive": "other"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Kyber is the pre-standardization name of ML-KEM. Rename to ML-KEM and align the implementation with FIPS 203.",
+      "name": "Kyber",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "PQC-DILITHIUM:app/pqc_research.go:4:b5fc2076dfe5",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "Dilithium",
+          "primitive": "other"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Dilithium is the pre-standardization name of ML-DSA. Rename to ML-DSA and align the implementation with FIPS 204.",
+      "name": "Dilithium",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "PQC-HYBRID-TLS:app/server.rs:2:dae6905a28bd",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "X25519MLKEM768",
+          "primitive": "other"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "Good: a hybrid classical and ML-KEM key exchange. Keep it in place.",
+      "name": "X25519MLKEM768",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "INFO-PEM-CERT:app/server_cert.pem:1:33153d0060e3",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "certificateFormat": "X.509 (PEM)"
+        }
+      },
+      "description": "A committed certificate is public material, not a secret, but it belongs to deployment configuration rather than source. Feed it to the CBOM inventory and track its expiry.",
+      "name": "Certificate",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "RSA-LIB:app/small_rsa.py:1:914cbc661e7e",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "RSA",
+          "primitive": "pke"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "RSA falls to a quantum adversary. Inventory every use behind this import and plan the migration to ML-KEM or ML-DSA.",
+      "name": "RSA",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "WEAK-IV-LITERAL:app/static_iv.py:3:24cb3e4ccab1",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "IV",
+          "primitive": "other"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "A fixed IV or nonce breaks the security contract of the cipher; with GCM, nonce reuse is catastrophic. Generate a fresh IV per message.",
+      "name": "IV",
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "WEAK-CURVE:app/weak_curve.py:3:69ec795e0762",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "parameterSetIdentifier": "ECC",
+          "primitive": "key-agree"
+        },
+        "assetType": "algorithm"
+      },
+      "description": "The curve offers less than 112 bits of security and is breakable today; move to P-256 or X25519, and plan the post-quantum migration.",
+      "name": "ECC",
+      "type": "cryptographic-asset"
+    }
+  ],
+  "metadata": {
+    "timestamp": "2026-12-06T10:30:42.93448457Z",
+    "tools": {
+      "components": [
+        {
+          "name": "scancipher-rs",
+          "type": "application",
+          "version": "0.1.0-alpha.1"
+        }
+      ]
+    }
+  },
+  "serialNumber": "urn:uuid:ff7311c5-147c-5d9a-b567-1e8d26a2af13",
+  "specVersion": "1.6",
+  "version": 1
+}

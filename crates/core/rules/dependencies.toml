@@ -1,0 +1,170 @@
+# Known cryptographic libraries, by package manager. The inventory
+# describes what is present, not what is vulnerable (no CVE matching,
+# specification 6.6). `match` is the exact package name (cargo, pip,
+# npm), the module path (go), or groupId:artifactId (maven).
+
+version = "2026-12.1"
+
+[[lib]]
+manager = "cargo"
+match = "rustls"
+name = "rustls"
+provides = "TLS 1.2, TLS 1.3, AES-GCM, ChaCha20-Poly1305, X25519, X25519MLKEM768 hybrid"
+
+[[lib]]
+manager = "cargo"
+match = "ring"
+name = "ring"
+provides = "AES-GCM, ChaCha20-Poly1305, ECDSA P-256, Ed25519, HKDF"
+
+[[lib]]
+manager = "cargo"
+match = "openssl"
+name = "openssl"
+provides = "TLS, AES, RSA, ECDSA, SHA, HMAC, EVP interface"
+
+[[lib]]
+manager = "cargo"
+match = "openssl-sys"
+name = "openssl-sys"
+provides = "FFI bindings to OpenSSL"
+
+[[lib]]
+manager = "cargo"
+match = "aws-lc-rs"
+name = "aws-lc-rs"
+provides = "AES-GCM, ML-KEM, ML-DSA, X25519MLKEM768 hybrid, HMAC, HKDF"
+
+[[lib]]
+manager = "cargo"
+match = "ed25519-dalek"
+name = "ed25519-dalek"
+provides = "Ed25519 signatures"
+
+[[lib]]
+manager = "cargo"
+match = "x25519-dalek"
+name = "x25519-dalek"
+provides = "X25519 key exchange"
+
+[[lib]]
+manager = "cargo"
+match = "rsa"
+name = "rsa"
+provides = "RSA encryption and signatures (PKCS#1, PSS)"
+
+[[lib]]
+manager = "cargo"
+match = "k256"
+name = "k256"
+provides = "secp256k1 ECDSA"
+
+[[lib]]
+manager = "cargo"
+match = "p256"
+name = "p256"
+provides = "NIST P-256 ECDSA and ECDH"
+
+[[lib]]
+manager = "cargo"
+match = "libcrux"
+name = "libcrux"
+provides = "ML-KEM, ML-DSA, SHA-3"
+
+[[lib]]
+manager = "npm"
+match = "crypto-js"
+name = "crypto-js"
+provides = "AES, DES, RC4, MD5, SHA, HMAC, PBKDF2"
+
+[[lib]]
+manager = "npm"
+match = "node-forge"
+name = "node-forge"
+provides = "TLS, X.509, RSA, AES, DES, RC4, PKCS#12"
+
+[[lib]]
+manager = "npm"
+match = "tweetnacl"
+name = "tweetnacl"
+provides = "NaCl: XSalsa20-Poly1305, Ed25519, X25519"
+
+[[lib]]
+manager = "npm"
+match = "jose"
+name = "jose"
+provides = "JWT, JWS, JWE, RSA, ECDSA, Ed25519, AES-GCM"
+
+[[lib]]
+manager = "npm"
+match = "jsonwebtoken"
+name = "jsonwebtoken"
+provides = "JWT signing and verification"
+
+[[lib]]
+manager = "pip"
+match = "cryptography"
+name = "cryptography"
+provides = "TLS, X.509, AES-GCM, RSA, ECDSA, Ed25519, X25519"
+
+[[lib]]
+manager = "pip"
+match = "pycryptodome"
+name = "pycryptodome"
+provides = "AES, DES, 3DES, Blowfish, RSA, ECC, SHA, HMAC"
+
+[[lib]]
+manager = "pip"
+match = "pyjwt"
+name = "pyjwt"
+provides = "JWT signing and verification"
+
+[[lib]]
+manager = "pip"
+match = "paramiko"
+name = "paramiko"
+provides = "SSHv2: AES, RSA, ECDSA, Ed25519"
+
+[[lib]]
+manager = "pip"
+match = "nacl"
+name = "pynacl"
+provides = "NaCl bindings: XSalsa20-Poly1305, Ed25519, X25519"
+
+[[lib]]
+manager = "pip"
+match = "oqs"
+name = "liboqs-python"
+provides = "ML-KEM, ML-DSA, SLH-DSA (liboqs bindings)"
+pqc = "pqc-ready"
+
+[[lib]]
+manager = "go"
+match = "golang.org/x/crypto"
+name = "golang.org/x/crypto"
+provides = "AES-GCM, ChaCha20-Poly1305, Ed25519, X25519, HKDF, SSH"
+
+[[lib]]
+manager = "go"
+match = "github.com/open-quantum-safe/liboqs-go"
+name = "liboqs-go"
+provides = "ML-KEM, ML-DSA, SLH-DSA (liboqs bindings)"
+pqc = "pqc-ready"
+
+[[lib]]
+manager = "maven"
+match = "org.bouncycastle:bcprov-jdk18on"
+name = "Bouncy Castle bcprov"
+provides = "AES, RSA, ECDSA, EdDSA, SHA, HMAC, ML-KEM, ML-DSA"
+
+[[lib]]
+manager = "maven"
+match = "org.bouncycastle:bcpkix-jdk18on"
+name = "Bouncy Castle bcpkix"
+provides = "X.509, PKCS, CMS on top of bcprov"
+
+[[lib]]
+manager = "maven"
+match = "com.google.crypto.tink:tink"
+name = "Tink"
+provides = "AES-GCM, XChaCha20-Poly1305, ECDSA, Ed25519, HMAC"

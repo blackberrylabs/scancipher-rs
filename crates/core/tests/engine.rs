@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use scancipher_core::models::{Location, ScanReport, Severity};
-use scancipher_core::rules::{Engine, load_rules};
+use scancipher_core::rules::{Engine, Profile, load_rules};
 use scancipher_core::scan::{ScanOptions, scan_repo};
 use serde::Deserialize;
 
@@ -43,7 +43,7 @@ fn rule_set_loads_unique_and_compiles() {
     );
     let ids: HashSet<&str> = rules.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids.len(), rules.len(), "rule ids must be unique");
-    let engine = Engine::new(rules).expect("rules compile");
+    let engine = Engine::new(rules, Profile::Default).expect("rules compile");
     assert!(engine.rule_count() >= 40);
 }
 
@@ -93,7 +93,7 @@ fn rules_match_their_samples() {
         let matched = engine
             .scan_line(language, line)
             .iter()
-            .any(|(compiled, _, _)| compiled.rule.id == *rule_id);
+            .any(|m| m.rule.rule.id == *rule_id);
         assert!(matched, "rule {rule_id} must match its sample: {line}");
     }
 }

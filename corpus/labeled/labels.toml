@@ -139,3 +139,25 @@ line = 4
 
 # hashlib.new("sha256", ...) on line 5 must NOT fire: covered by the
 # [[expect.none]] semantics through the precision test below.
+
+# --- secrets and versioned material (phase 3) ---
+
+[[expect]]
+file = "app/fake_key.pem"
+rule = "SECRET-PEM-PRIVATE"
+line = 1
+
+[[expect]]
+file = "app/hardcoded.py"
+rule = "SECRET-KEY-LITERAL"
+line = 3
+
+[[expect]]
+file = "app/server_cert.pem"
+rule = "INFO-PEM-CERT"
+line = 1
+
+[[expect]]
+file = "app/id_pub.pem"
+rule = "INFO-PEM-PUBKEY"
+line = 1

@@ -66,3 +66,18 @@ replacement = "P-256 or X25519"
 cwe = "CWE-326"
 referential = "NIST"
 migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (key exchange)"
+
+[[rule]]
+id = "SHORTKEY-RGS"
+category = "short-key"
+severity = "high"
+algorithm = "RSA"
+pqc = "vulnerable"
+profiles = ["rgs"]
+pattern = '(?i)\b(rsa|dh|ecdh|ecdsa)\b[^\n]{0,40}\b2048\b|\b2048\b[^\n]{0,40}\b(rsa|dh|ecdh|ecdsa)\b'
+title = "2048-bit key below the RGS profile"
+recommendation = "The RGS profile (annex B1) requires 3072-bit RSA and DH keys; 2048 stays acceptable under the default NIST profile until 2030."
+replacement = "RSA >= 3072"
+cwe = "CWE-326"
+referential = "RGS"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
