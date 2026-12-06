@@ -1,0 +1,94 @@
+name: Release
+
+# Builds the per-platform CLI archives of a release (specification
+# section 11: one archive per platform - Linux x86-64, macOS
+# aarch64, Windows x86-64). The archives land in a draft GitHub
+# release with their SHA256SUMS; the minisign signatures are added
+# afterwards by the owner with scripts/sign-release.sh, because the
+# secret key never enters the CI (docs/release.md is the runbook).
+#
+# Triggers: a pushed v* tag drafts the release; a manual dispatch
+# builds and uploads the archives as workflow artifacts only.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  archives:
+    name: CLI archive (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: x86_64-linux
+          - os: macos-15
+            platform: aarch64-macos
+          - os: windows-2025
+            platform: x86_64-windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.94.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the release CLI
+        run: cargo build --release -p scancipher-rs --locked
+      - name: Package the archive
+        # One archive per platform, tar.gz on all of them (Windows
+        # ships a built-in tar since 1809). The version in the name
+        # comes from the binary itself, so a tag and the built
+        # version can never drift apart.
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=target/release/scancipher-rs
+          if [ "$RUNNER_OS" = "Windows" ]; then bin="target/release/scancipher-rs.exe"; fi
+          version=$("$bin" --version | awk '{print $2}')
+          name="scancipher-rs-${version}-${{ matrix.platform }}.tar.gz"
+          tar czf "$name" -C target/release "$(basename "$bin")" \
+            -C "$GITHUB_WORKSPACE" LICENSE README.md
+          mkdir -p staging && mv "$name" staging/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.platform }}
+          path: staging/
+
+  draft-release:
+    name: draft the release
+    needs: archives
+    # Only a tag push drafts the release; a manual dispatch stops at
+    # the workflow artifacts.
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      # One artifact per platform, each carrying its archive;
+      # merge-multiple flattens them all into release/.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          merge-multiple: true
+          path: release
+      - name: Checksums
+        run: |
+          cd release
+          sha256sum scancipher-rs-*.tar.gz | sort -k2 > SHA256SUMS
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --draft \
+            --generate-notes \
+            --title "scancipher-rs ${GITHUB_REF_NAME}" \
+            release/*
+          echo "Draft release created. The owner now signs the archives"
+          echo "with scripts/sign-release.sh, uploads the .minisig files and"
+          echo "SHA256SUMS.minisig, then publishes (docs/release.md)."

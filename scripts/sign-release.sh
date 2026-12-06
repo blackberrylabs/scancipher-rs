@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Sign the release archives of scancipher-rs (phase 7).
+#
+# Usage: scripts/sign-release.sh <release-directory>
+#
+# For every archive (scancipher-rs-*) in the directory:
+#   - refresh SHA256SUMS (SHA-256 of every archive, sorted by name)
+#   - produce <archive>.minisig with the project secret key
+#   - sign SHA256SUMS itself as SHA256SUMS.minisig
+#
+# The secret key never enters the repository. It defaults to
+# ~/.minisign/scancipher-rs.key and can be moved with
+# SCANCIPHER_MINISIGN_KEY; the public counterpart is committed as
+# keys/scancipher.pub. Users verify with scripts/verify-release.sh.
+
+set -euo pipefail
+
+if [ $# -ne 1 ]; then
+    echo "usage: scripts/sign-release.sh <release-directory>" >&2
+    exit 2
+fi
+dir=$1
+key=${SCANCIPHER_MINISIGN_KEY:-$HOME/.minisign/scancipher-rs.key}
+if [ ! -f "$key" ]; then
+    echo "secret key not found: $key (or set SCANCIPHER_MINISIGN_KEY)" >&2
+    exit 2
+fi
+if [ ! -d "$dir" ]; then
+    echo "not a directory: $dir" >&2
+    exit 2
+fi
+
+cd "$dir"
+shopt -s nullglob
+archives=(scancipher-rs-*.tar.gz)
+if [ ${#archives[@]} -eq 0 ]; then
+    echo "no scancipher-rs-*.tar.gz archive in $dir" >&2
+    exit 2
+fi
+
+sha256sum "${archives[@]}" | sort -k2 > SHA256SUMS
+for archive in "${archives[@]}"; do
+    minisign -S -m "$archive" -s "$key" -x "$archive.minisig" \
+        -t "scancipher-rs archive $archive"
+done
+minisign -S -m SHA256SUMS -s "$key" -x SHA256SUMS.minisig \
+    -t "scancipher-rs release checksums"
+
+echo "signed in $dir:"
+ls -1 SHA256SUMS *.minisig

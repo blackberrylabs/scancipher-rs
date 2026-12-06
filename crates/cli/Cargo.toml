@@ -19,3 +19,8 @@ serde_json = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# Release-signing verification (phase 7): the committed public key
+# must verify the committed fixture signature in CI. MIT.
+minisign-verify = "0.3"

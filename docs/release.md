@@ -1,0 +1,109 @@
+# Release runbook
+
+How a scancipher-rs release is built, signed and published. The
+owner drives the parts that need the minisign secret key; the CI
+builds and drafts everything else.
+
+## Overview
+
+- The `Release` workflow (`.github/workflows/release.yml`) builds
+  the CLI release binary on ubuntu-24.04, macos-15 and windows-2025,
+  packages one tar.gz archive per platform (Linux x86-64, macOS
+  aarch64, Windows x86-64; Windows ships a built-in tar), and drafts
+  a GitHub release with the archives and `SHA256SUMS`.
+- The minisign signatures are added by the owner afterwards:
+  the secret key never enters the repository and never enters the
+  CI. The public key is committed as `keys/scancipher.pub`.
+- Users verify a release with `scripts/verify-release.sh`.
+
+## 1. Before tagging
+
+- Green CI on `main`, `cargo audit` clean (the supply-chain job
+  checks it on every push).
+- Bump the workspace version (`[workspace.package]` in
+  `Cargo.toml`) to the release version and update `Cargo.lock`
+  (`cargo update --workspace` is enough to rewrite the local
+  versions). A tag `vX.Y.Z` must sit on a commit whose binary
+  reports `X.Y.Z`: the archive names derive from the binary version,
+  so a drifted tag would produce misnamed archives.
+- The crates.io names are reserved with published `0.1.0-alpha.1`
+  placeholders: a release publishes `0.1.0`, which is a new version,
+  not an overwrite.
+
+## 2. Tag and build
+
+```bash
+git tag -s v0.1.0 -m "scancipher-rs 0.1.0"
+git push origin v0.1.0
+```
+
+The tag triggers the `Release` workflow: per-platform archives land
+in a draft release. A manual `workflow_dispatch` run builds the same
+artifacts without drafting (useful to test the pipeline before a
+real tag).
+
+## 3. Sign
+
+On the owner machine (the secret key defaults to
+`~/.minisign/scancipher-rs.key`, override with
+`SCANCIPHER_MINISIGN_KEY`):
+
+```bash
+gh release download v0.1.0 --draft   # the archives and SHA256SUMS
+scripts/sign-release.sh <download-dir>
+gh release upload v0.1.0 \
+  <download-dir>/SHA256SUMS \
+  <download-dir>/*.minisig --clobber
+```
+
+`sign-release.sh` refreshes `SHA256SUMS`, signs every archive and
+`SHA256SUMS` itself. To protect the secret key with a passphrase
+before signing: `minisign -C -s ~/.minisign/scancipher-rs.key`.
+
+## 4. Publish and verify
+
+```bash
+gh release edit v0.1.0 --draft=false
+```
+
+On a fresh machine (the release verification a user performs):
+
+```bash
+gh release download v0.1.0
+scripts/verify-release.sh .
+```
+
+The CLI crate pins the same verification path in CI: the
+`release_signing` test verifies a committed, signed fixture against
+the committed public key and fails on tampered content.
+
+## 5. crates.io (deferred)
+
+The crates.io publication is deferred until the owner's audit of
+the software is done. When it happens:
+
+```bash
+cargo publish --dry-run -p scancipher-core   # then without --dry-run
+cargo publish --dry-run -p scancipher-rs     # then without --dry-run
+```
+
+`scancipher-core` first, then the `scancipher-rs` binary crate (its
+path dependencies are rewritten to the version requirements of the
+workspace manifest at package time). Check `cargo package --list`
+for the embedded rule files and schemas before uploading. After
+both: `cargo install scancipher-rs` must work from the registry.
+
+## Reproducible builds
+
+`scripts/vendor.sh` vendors every dependency of the locked
+workspace and writes `.cargo/config.toml`; the build then runs
+offline:
+
+```bash
+scripts/vendor.sh
+cargo build --locked --offline -p scancipher-rs
+```
+
+The vendor tree is not committed (the gui crate pulls the whole
+Tauri stack): reproducibility rests on the committed `Cargo.lock`
+plus this script.

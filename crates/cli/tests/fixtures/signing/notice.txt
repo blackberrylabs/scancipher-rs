@@ -1,0 +1,7 @@
+scancipher-rs release signing fixture
+
+This file is signed with the scancipher-rs release key. The
+committed signature must verify against the committed public key
+(keys/scancipher.pub), and any tampering with these bytes must
+fail that verification. The same command a user runs on a released
+archive is the one that verifies this fixture.
