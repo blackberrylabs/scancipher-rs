@@ -70,6 +70,24 @@ fn rules_match_their_samples() {
         ("ECC-GENERIC", "py", "curve = 'prime256v1'"),
         ("PQC-KEM", "py", "from ml_kem import ML_KEM_768"),
         ("PQC-SLH", "py", "alg = 'SLH-DSA'"),
+        // API variants flagged by the phase 2 review: the underscore
+        // boundary covers OpenSSL, Spring's hex helper, the dash
+        // spelling in Node, and hashlib.new.
+        ("MD5-CALL", "c", "return EVP_md5();"),
+        ("MD5-CALL", "java", "byte[] d = DigestUtils.md5Hex(data);"),
+        ("MD5-NEW", "py", "h = hashlib.new(\"md5\", data)"),
+        ("SHA1-NEW", "py", "h = hashlib.new(\"sha1\", data)"),
+        ("SHA1-NODE", "js", "const h = crypto.createHash(\"sha-1\");"),
+        (
+            "WEAK-CURVE",
+            "py",
+            "key = ec.generate_private_key(ec.SECP112R1)",
+        ),
+        (
+            "WEAK-IV-LITERAL",
+            "py",
+            "nonce = \"00112233445566778899aabbccddeeff\"",
+        ),
     ];
     for (rule_id, language, line) in cases {
         let matched = engine

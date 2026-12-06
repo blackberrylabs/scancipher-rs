@@ -19,6 +19,7 @@ fn minimal_report() -> ScanReport {
             rules_version: "2026-12".to_string(),
         },
         files_scanned: 1,
+        files_skipped: 0,
         items: vec![CryptoItem {
             id: "demo-0001".to_string(),
             rule_id: "PY-HASH-001".to_string(),
@@ -42,6 +43,7 @@ fn minimal_report() -> ScanReport {
             migration: None,
             data_lifetime: None,
             migration_priority: None,
+            breakable_today: false,
             alternatives: Vec::new(),
         }],
         summary: Summary {

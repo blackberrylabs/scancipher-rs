@@ -10,8 +10,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::models::{
-    CryptoItem, DataLifetime, Evidence, Location, Origin, PqcState, ScanReport, Scanner, Summary,
-    Target,
+    CryptoItem, DataLifetime, Evidence, Location, MigrationPriority, Origin, PqcState, ScanReport,
+    Scanner, Summary, Target,
 };
 use crate::quantum;
 use crate::rules::{AlternativeSpec, Engine, RULES_VERSION};
@@ -56,13 +56,17 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
     let engine = std::sync::Arc::new(Engine::from_embedded()?);
     let items = Mutex::new(Vec::new());
     let files_scanned = Mutex::new(0u32);
+    let files_skipped = Mutex::new(0u32);
 
     let mut walker = ignore::WalkBuilder::new(root);
-    walker.hidden(true).threads(options.jobs.max(1));
+    if options.jobs > 0 {
+        walker.threads(options.jobs);
+    }
     walker.build_parallel().run(|| {
         let engine = std::sync::Arc::clone(&engine);
         let items = &items;
         let files_scanned = &files_scanned;
+        let files_skipped = &files_skipped;
         Box::new(move |entry| {
             let Ok(entry) = entry else {
                 return ignore::WalkState::Continue;
@@ -70,9 +74,14 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
             if !entry.file_type().is_some_and(|t| t.is_file()) {
                 return ignore::WalkState::Continue;
             }
-            if let Some(item_batch) = scan_file(root, entry.path(), &engine) {
-                items.lock().unwrap().extend(item_batch);
-                *files_scanned.lock().unwrap() += 1;
+            match scan_file(root, entry.path(), &engine) {
+                FileOutcome::Scanned(batch) => {
+                    items.lock().unwrap().extend(batch);
+                    *files_scanned.lock().unwrap() += 1;
+                }
+                FileOutcome::Skipped => {
+                    *files_skipped.lock().unwrap() += 1;
+                }
             }
             ignore::WalkState::Continue
         })
@@ -98,6 +107,7 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
             rules_version: RULES_VERSION.to_string(),
         },
         files_scanned: files_scanned.into_inner().unwrap(),
+        files_skipped: files_skipped.into_inner().unwrap(),
         items,
         summary,
         quantum,
@@ -105,27 +115,50 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
     Ok(report)
 }
 
-/// Scan one file; returns None when the file is skipped (unknown
-/// extension, binary, oversized).
-fn scan_file(root: &Path, path: &Path, engine: &Engine) -> Option<Vec<CryptoItem>> {
-    let language = language_of(path)?;
-    let bytes = std::fs::read(path).ok()?;
-    if bytes.len() as u64 > MAX_FILE_BYTES {
-        return None;
+/// The per-file scan outcome: matched items, or a skip (unknown
+/// extension, unreadable, oversized, binary). Skips are counted in the
+/// report so that "clean" stays distinguishable from "not scanned".
+enum FileOutcome {
+    Scanned(Vec<CryptoItem>),
+    Skipped,
+}
+
+/// Scan one file.
+fn scan_file(root: &Path, path: &Path, engine: &Engine) -> FileOutcome {
+    let Some(language) = language_of(path) else {
+        return FileOutcome::Skipped;
+    };
+    // Size check before reading: a 2 GB file must not be loaded first.
+    let metadata = match std::fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(_) => return FileOutcome::Skipped,
+    };
+    if !metadata.is_file() || metadata.len() > MAX_FILE_BYTES {
+        return FileOutcome::Skipped;
     }
-    let text = decode(bytes)?;
-    let relative = path.strip_prefix(root).ok()?.display().to_string();
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(_) => return FileOutcome::Skipped,
+    };
+    let text = match decode(bytes) {
+        Some(text) => text,
+        None => return FileOutcome::Skipped,
+    };
+    let relative = match path.strip_prefix(root) {
+        Ok(relative) => relative.display().to_string(),
+        Err(_) => return FileOutcome::Skipped,
+    };
 
     let mut items = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let line_number = index as u32 + 1;
-        if is_comment(line) {
+        if is_comment(language, line) {
             continue;
         }
         for (compiled, column, excerpt) in engine.scan_line(language, line) {
             let rule = &compiled.rule;
             let item = CryptoItem {
-                id: stable_id(&rule.id, &relative, line, &excerpt),
+                id: stable_id(&rule.id, &relative, line_number, line, &excerpt),
                 rule_id: rule.id.clone(),
                 title: rule.title.clone(),
                 severity: rule.severity,
@@ -148,13 +181,20 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine) -> Option<Vec<CryptoItem
                 } else {
                     None
                 },
-                migration_priority: None,
+                // Unknown lifetime maps to medium priority until
+                // .scancipher.toml annotations arrive (phase 3).
+                migration_priority: if rule.pqc == PqcState::Vulnerable {
+                    Some(MigrationPriority::Medium)
+                } else {
+                    None
+                },
+                breakable_today: rule.breakable_today,
                 alternatives: rule.alternatives.iter().map(alternative_of).collect(),
             };
             items.push(item);
         }
     }
-    Some(items)
+    FileOutcome::Scanned(items)
 }
 
 /// Map a file extension to a language bucket; None skips the file.
@@ -174,16 +214,23 @@ fn language_of(path: &Path) -> Option<&'static str> {
     })
 }
 
-/// Decode file bytes: UTF-8 by default, UTF-16 recognized by its byte
-/// order mark and transcoded; None means binary (specification 6.3).
+/// Decode file bytes: UTF-8 by default; UTF-32 and UTF-16 recognized by
+/// their byte order mark and transcoded; None means binary
+/// (specification 6.3).
 fn decode(bytes: Vec<u8>) -> Option<String> {
+    if bytes.starts_with(&[0xFF, 0xFE, 0x00, 0x00]) {
+        return Some(decode_utf32(&bytes[4..], true));
+    }
+    if bytes.starts_with(&[0x00, 0x00, 0xFE, 0xFF]) {
+        return Some(decode_utf32(&bytes[4..], false));
+    }
     if bytes.starts_with(&[0xFF, 0xFE]) {
-        let (text, _, _) = encoding_rs::UTF_16LE.decode(&bytes[2..]);
-        return Some(text.into_owned());
+        let text: String = encoding_rs::UTF_16LE.decode(&bytes[2..]).0.into_owned();
+        return Some(text);
     }
     if bytes.starts_with(&[0xFE, 0xFF]) {
-        let (text, _, _) = encoding_rs::UTF_16BE.decode(&bytes[2..]);
-        return Some(text.into_owned());
+        let text: String = encoding_rs::UTF_16BE.decode(&bytes[2..]).0.into_owned();
+        return Some(text);
     }
     if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
         return Some(String::from_utf8_lossy(&bytes[3..]).into_owned());
@@ -194,27 +241,59 @@ fn decode(bytes: Vec<u8>) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// True when the line is comment-only for the languages we scan.
-/// A cheap, testable false-positive filter, not a parser.
-fn is_comment(line: &str) -> bool {
-    let trimmed = line.trim_start();
-    trimmed.starts_with("//")
-        || trimmed.starts_with('#')
-        || trimmed.starts_with("/*")
-        || trimmed.starts_with('*')
-        || trimmed.starts_with("--")
-        || trimmed.starts_with("<!--")
+/// UTF-32 is not in the WHATWG encoding standard, so encoding_rs does
+/// not cover it: decode scalar values directly, little or big endian.
+fn decode_utf32(bytes: &[u8], little_endian: bool) -> String {
+    bytes
+        .chunks_exact(4)
+        .map(|chunk| {
+            let code = if little_endian {
+                u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
+            } else {
+                u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
+            };
+            char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER)
+        })
+        .collect()
 }
 
-/// Stable item id: rule, relative path, short hash of the normalized
-/// context. The hash never includes secret bytes (no secret rules in
-/// this rule set yet; the constraint carries over when they arrive).
-fn stable_id(rule_id: &str, file: &str, line: &str, excerpt: &str) -> String {
+/// True when the line is comment-only for the given language.
+///
+/// Deliberately conservative: `#` only in hash-comment languages, so
+/// that C preprocessor directives and Rust attributes are scanned;
+/// block-comment continuation lines starting with `*` are scanned too,
+/// because `*out++ = MD5(...)` is real code. False positives inside
+/// comments are trimmed later by the syntax-tree iteration.
+fn is_comment(language: &str, line: &str) -> bool {
+    let trimmed = line.trim_start();
+    // `//` and `/*` are comments only in slash-comment languages:
+    // in Python and Ruby, `//` is floor division.
+    let slash = matches!(
+        language,
+        "js" | "java" | "go" | "rs" | "cs" | "c" | "php" | "kt"
+    );
+    if slash && (trimmed.starts_with("//") || trimmed.starts_with("/*")) {
+        return true;
+    }
+    // Legacy HTML comment openers are single-line comments in JS.
+    if language == "js" && trimmed.starts_with("<!--") {
+        return true;
+    }
+    matches!(language, "py" | "rb" | "php") && trimmed.starts_with('#')
+}
+
+/// Stable item id: rule, relative path, line number, short hash of the
+/// normalized context. The line number keeps identical lines distinct,
+/// and the hash never includes secret bytes (no secret rules in this
+/// set yet; the constraint carries over when they arrive).
+fn stable_id(rule_id: &str, file: &str, line_number: u32, line: &str, excerpt: &str) -> String {
     let normalized = excerpt.trim();
     let mut hasher = Sha256::new();
     hasher.update(rule_id.as_bytes());
     hasher.update(b"|");
     hasher.update(file.as_bytes());
+    hasher.update(b"|");
+    hasher.update(line_number.to_string().as_bytes());
     hasher.update(b"|");
     hasher.update(normalized.as_bytes());
     hasher.update(b"|");
@@ -224,15 +303,25 @@ fn stable_id(rule_id: &str, file: &str, line: &str, excerpt: &str) -> String {
 }
 
 /// Report id: UUID version 5 over root, rules version and item ids,
-/// excluding the timestamp and any secret bytes.
+/// excluding the timestamp and any secret bytes. Fields are
+/// length-prefixed so that separators inside a path cannot make two
+/// distinct scans collide.
 fn report_id(root: &Path, items: &[CryptoItem]) -> String {
-    let mut name = format!("{}|{}|", root.display(), RULES_VERSION);
+    let mut hasher = Sha256::new();
+    hash_field(&mut hasher, &root.display().to_string());
+    hash_field(&mut hasher, RULES_VERSION);
     for item in items {
-        name.push_str(&item.id);
-        name.push(';');
+        hash_field(&mut hasher, &item.id);
     }
-    let uuid = Uuid::new_v5(&REPORT_NAMESPACE, name.as_bytes());
+    let digest = hasher.finalize();
+    let uuid = Uuid::new_v5(&REPORT_NAMESPACE, &digest);
     format!("urn:uuid:{uuid}")
+}
+
+/// Length-prefix one field into the hasher.
+fn hash_field(hasher: &mut Sha256, field: &str) {
+    hasher.update((field.len() as u64).to_le_bytes());
+    hasher.update(field.as_bytes());
 }
 
 /// Count severities into the summary; suppressions arrive in phase 3.
@@ -255,5 +344,41 @@ fn alternative_of(spec: &AlternativeSpec) -> crate::models::Alternative {
         algorithm: spec.algorithm.clone(),
         condition: spec.condition.clone(),
         cost: spec.cost.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{decode, is_comment};
+
+    #[test]
+    fn comment_markers_follow_the_language() {
+        // `#` is a comment only in hash-comment languages.
+        assert!(is_comment("py", "    # hashlib.md5(data)"));
+        assert!(!is_comment("c", "#define WEAK md5(x)"));
+        assert!(!is_comment("py", "    // not a comment in python"));
+        // `*` and `--` are NOT comment markers: real code must be scanned.
+        assert!(!is_comment("c", "*out++ = MD5(buf, n, out);"));
+        assert!(!is_comment("rs", "*x = md5(b\"y\");"));
+        assert!(!is_comment("sql", "-- not scanned: sql is not a bucket"));
+        // Line comments and block starts in all bucket languages.
+        assert!(is_comment("rs", "    // let weak = md5(x);"));
+        assert!(is_comment("java", "/* block comment start"));
+        assert!(is_comment("js", "<!-- raw markup line"));
+    }
+
+    #[test]
+    fn decoding_handles_boms_and_binary() {
+        // UTF-16LE BOM with two characters.
+        let utf16 = vec![0xFF, 0xFE, b'a', 0x00, b'b', 0x00];
+        assert_eq!(decode(utf16).unwrap(), "ab");
+        // UTF-32LE BOM with one character.
+        let utf32 = vec![0xFF, 0xFE, 0x00, 0x00, b'a', 0x00, 0x00, 0x00];
+        assert_eq!(decode(utf32).unwrap(), "a");
+        // UTF-8 BOM.
+        let utf8bom = vec![0xEF, 0xBB, 0xBF, b'a'];
+        assert_eq!(decode(utf8bom).unwrap(), "a");
+        // Binary: a null byte means skip.
+        assert!(decode(vec![0x00, 0x01]).is_none());
     }
 }

@@ -11,7 +11,9 @@ use scancipher_core::scan::{ScanOptions, scan_repo};
 
 /// Exit code 1: the detection threshold was reached.
 const EXIT_THRESHOLD: u8 = 1;
-/// Exit code 3: runtime error, distinct from usage (2, owned by clap).
+/// Exit code 2: usage error (missing target, unknown rule).
+const EXIT_USAGE_ERROR: u8 = 2;
+/// Exit code 3: runtime error, distinct from usage.
 const EXIT_RUNTIME_ERROR: u8 = 3;
 
 #[derive(Parser)]
@@ -84,6 +86,7 @@ enum Format {
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
 enum FailSeverity {
+    Info,
     Low,
     Medium,
     High,
@@ -93,6 +96,7 @@ enum FailSeverity {
 impl FailSeverity {
     fn as_severity(self) -> Severity {
         match self {
+            FailSeverity::Info => Severity::Info,
             FailSeverity::Low => Severity::Low,
             FailSeverity::Medium => Severity::Medium,
             FailSeverity::High => Severity::High,
@@ -106,7 +110,7 @@ fn main() -> ExitCode {
     let code = run(cli);
     match code {
         0 => ExitCode::SUCCESS,
-        EXIT_THRESHOLD => ExitCode::from(EXIT_THRESHOLD),
+        EXIT_THRESHOLD | EXIT_USAGE_ERROR | EXIT_RUNTIME_ERROR => ExitCode::from(code),
         _ => ExitCode::from(EXIT_RUNTIME_ERROR),
     }
 }
@@ -114,6 +118,10 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> u8 {
     if let Some(rule_id) = cli.explain {
         return explain(&rule_id);
+    }
+    // A missing target is a usage error (exit 2), not a runtime error.
+    if cli.command.is_none() && cli.target.is_none() {
+        return usage_error("no target given: pass a path or a host, or use a subcommand");
     }
     let root = match resolve_target(&cli) {
         Ok(Some(path)) => path,
@@ -199,19 +207,29 @@ fn refuse(message: &str) -> u8 {
     EXIT_RUNTIME_ERROR
 }
 
-/// Print the rule card for --explain.
+fn usage_error(message: &str) -> u8 {
+    eprintln!("scancipher-rs: {message}");
+    EXIT_USAGE_ERROR
+}
+
+/// Print the rule card for --explain. Values print in the same form as
+/// the JSON report (lowercase severity, kebab-case pqc), and no
+/// reference is invented when the rule carries none.
 fn explain(rule_id: &str) -> u8 {
     let rules = match rules::load_rules() {
         Ok(rules) => rules,
         Err(error) => return refuse(&error.to_string()),
     };
     let Some(rule) = rules.iter().find(|r| r.id == rule_id) else {
-        return refuse(&format!("unknown rule: {rule_id}"));
+        return usage_error(&format!("unknown rule: {rule_id}"));
     };
     println!("{}: {}", rule.id, rule.title);
     println!(
-        "  category: {}, severity: {:?}, algorithm: {}, pqc: {:?}",
-        rule.category, rule.severity, rule.algorithm, rule.pqc
+        "  category: {}, severity: {}, algorithm: {}, pqc: {}",
+        rule.category,
+        severity_str(rule.severity),
+        rule.algorithm,
+        pqc_str(rule.pqc),
     );
     println!("  pattern: {}", rule.pattern);
     println!("  finding: {}", rule.recommendation);
@@ -220,10 +238,10 @@ fn explain(rule_id: &str) -> u8 {
         println!("  NIST target: {migration}");
     }
     if let Some(cwe) = &rule.cwe {
-        println!(
-            "  reference: {cwe} ({})",
-            rule.referential.as_deref().unwrap_or("NIST")
-        );
+        match rule.referential.as_deref() {
+            Some(referential) => println!("  reference: {cwe} ({referential})"),
+            None => println!("  reference: {cwe}"),
+        }
     }
     for alternative in &rule.alternatives {
         println!(
@@ -267,6 +285,28 @@ fn threshold_reached(
         }
     });
     if reached { EXIT_THRESHOLD } else { 0 }
+}
+
+/// Lowercase severity, matching the JSON form.
+fn severity_str(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Info => "info",
+        Severity::Low => "low",
+        Severity::Medium => "medium",
+        Severity::High => "high",
+        Severity::Critical => "critical",
+    }
+}
+
+/// Kebab-case pqc state, matching the JSON form.
+fn pqc_str(pqc: scancipher_core::models::PqcState) -> &'static str {
+    match pqc {
+        scancipher_core::models::PqcState::PqcReady => "pqc-ready",
+        scancipher_core::models::PqcState::PqcHybrid => "pqc-hybrid",
+        scancipher_core::models::PqcState::PqcLegacyName => "legacy-name",
+        scancipher_core::models::PqcState::Vulnerable => "vulnerable",
+        scancipher_core::models::PqcState::Na => "n/a",
+    }
 }
 
 /// Render the report for stdout or --output; None for no output.

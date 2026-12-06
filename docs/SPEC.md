@@ -67,7 +67,7 @@ Selected dependencies, to be pinned during the relevant phase:
 | Domain | Crates |
 |---|---|
 | CLI and errors | `clap` (derive), `serde`, `serde_json`, `thiserror` |
-| Walking and rules | `ignore` (built-in parallel walking), `rayon` (processing), `regex` with `aho-corasick` (multi-pattern filtering), `toml`, `sha2` (stable identifiers), `uuid` (v5, frozen namespace), `time` (RFC 3339) |
+| Walking and rules | `ignore` (built-in parallel walking), `rayon` (processing), `regex` with `RegexSet` (multi-pattern prefilter), `toml`, `sha2` (stable identifiers), `uuid` (v5, frozen namespace), `time` (RFC 3339) |
 | Encoding | `encoding_rs` (non UTF-8 files, UTF-16) |
 | Network and certificates (`network` feature) | `tokio`, `rustls` with its `aws-lc-rs` provider (ML-KEM hybrid groups; cmake required at build time), `x509-parser`, `webpki-roots` (MPL-2.0, accepted) |
 | MCP server | `rmcp` (MIT/Apache) |
@@ -99,7 +99,7 @@ Thresholds depend on the targeted framework: the `default` profile follows NIST 
 
 ### 6.2 Detection engine
 
-First engine iteration: regex over text content, line by line, with line and column capture, multi-pattern filtering through `aho-corasick` before fine application. The regex is a prefilter, a confirmation heuristic limits false positives: call context (`hashlib.md5(` counts, the word `md5` in a documentation URL does not), language inferred from the extension, test patterns recognized as such and reported separately.
+First engine iteration: regex over text content, line by line, with line and column capture, multi-pattern prefiltering through one `RegexSet` per language bucket (each line pays a single multi-pattern pass instead of one pass per rule) before fine application; the literal `aho-corasick` prefilter planned earlier was dropped: `RegexSet` already guarantees linear-time matching. The regex is a prefilter, a confirmation heuristic limits false positives: call context (`hashlib.md5(` counts, the word `md5` in a documentation URL does not), language inferred from the extension, test patterns recognized as such and reported separately.
 
 Behavior is measured on a labeled corpus with explicit thresholds (per-category recall and precision, see the roadmap). The second iteration (syntax-tree confirmation for six languages, actual reading of PEM and DER files for effective key size) only starts if the thresholds are not reached without it.
 

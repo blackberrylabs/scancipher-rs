@@ -17,9 +17,10 @@ pub fn from_items(items: &[CryptoItem]) -> Quantum {
         .filter(|i| is_classical(i) && i.data_lifetime == Some(DataLifetime::Long))
         .count() as u32;
     let pqc_ready_usages = items.iter().filter(|i| is_pqc_ready(i)).count() as u32;
-    // A short-key detection means the asymmetric material is breakable
-    // today in the classical sense: at-risk overrides everything.
-    let at_risk = items.iter().any(|i| i.category == "short-key");
+    // A rule flagging material breakable today in the classical sense
+    // (short keys, weak curves) sets the item's typed flag: at-risk
+    // overrides everything. Never derived from the category string.
+    let at_risk = items.iter().any(|i| i.breakable_today);
 
     let exposure = if at_risk {
         QuantumExposure::AtRisk

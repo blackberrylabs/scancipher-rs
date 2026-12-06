@@ -17,7 +17,7 @@ Options:
       --quiet                          One-line summary
       --explain <RULE_ID>              Show one rule: pattern, severity, remedy, alternatives
       --baseline <REPORT>              Reference report: only new detections trigger the threshold
-      --fail-severity <FAIL_SEVERITY>  Severity that fails the run [default: high] [possible values: low, medium, high, critical]
+      --fail-severity <FAIL_SEVERITY>  Severity that fails the run [default: high] [possible values: info, low, medium, high, critical]
       --jobs <JOBS>                    Number of walker threads [default: 0]
   -h, --help                           Print help
   -V, --version                        Print version

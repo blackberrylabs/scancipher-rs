@@ -84,3 +84,58 @@ line = 5
 
 [[expect.none]]
 file = "app/comments.py"
+
+# --- families added by the phase 2 review integration ---
+
+[[expect]]
+file = "app/small_rsa.py"
+rule = "RSA-LIB"
+line = 1
+
+[[expect]]
+file = "app/deprecated_crypto.py"
+rule = "BLOWFISH-GENERIC"
+line = 1
+
+[[expect]]
+file = "app/deprecated_crypto.py"
+rule = "3DES-PY"
+line = 3
+
+[[expect]]
+file = "app/deprecated_crypto.py"
+rule = "ECB-MODE"
+line = 3
+
+[[expect]]
+file = "app/deprecated_crypto.py"
+rule = "BLOWFISH-GENERIC"
+line = 4
+
+[[expect]]
+file = "app/modes.js"
+rule = "ECB-MODE"
+line = 3
+
+[[expect]]
+file = "app/weak_curve.py"
+rule = "WEAK-CURVE"
+line = 3
+
+[[expect]]
+file = "app/static_iv.py"
+rule = "WEAK-IV-LITERAL"
+line = 3
+
+[[expect]]
+file = "app/hashlib_new.py"
+rule = "MD5-NEW"
+line = 3
+
+[[expect]]
+file = "app/hashlib_new.py"
+rule = "SHA1-NEW"
+line = 4
+
+# hashlib.new("sha256", ...) on line 5 must NOT fire: covered by the
+# [[expect.none]] semantics through the precision test below.

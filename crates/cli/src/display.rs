@@ -23,23 +23,22 @@ pub fn quiet_line(report: &ScanReport) -> String {
     )
 }
 
-/// The default text report.
+/// The default text report. Counters come from the summary block, not
+/// from recounting items: they stay correct once suppressions land.
 pub fn render_text(report: &ScanReport) -> String {
+    let summary = &report.summary;
+    let total = summary.critical + summary.high + summary.medium + summary.low + summary.info;
     let mut out = String::new();
     out.push_str(&format!("scancipher-rs report for {}\n", target_of(report)));
     out.push_str(&format!(
-        "Scanned {} files. {} findings ({} critical, {} high, {} medium, {} low, {} info).\n\n",
+        "Scanned {} files ({} skipped). {total} findings ({critical} critical, {high} high, {medium} medium, {low} low, {info} info).\n\n",
         report.files_scanned,
-        count(&report.items, Severity::Critical)
-            + count(&report.items, Severity::High)
-            + count(&report.items, Severity::Medium)
-            + count(&report.items, Severity::Low)
-            + count(&report.items, Severity::Info),
-        count(&report.items, Severity::Critical),
-        count(&report.items, Severity::High),
-        count(&report.items, Severity::Medium),
-        count(&report.items, Severity::Low),
-        count(&report.items, Severity::Info),
+        report.files_skipped,
+        critical = summary.critical,
+        high = summary.high,
+        medium = summary.medium,
+        low = summary.low,
+        info = summary.info,
     ));
 
     let mut sorted: Vec<&CryptoItem> = report.items.iter().collect();
@@ -50,8 +49,10 @@ pub fn render_text(report: &ScanReport) -> String {
     });
     for item in sorted {
         out.push_str(&format!(
-            "[{:?}] {} - {}\n",
-            item.severity, item.rule_id, item.title
+            "[{}] {} - {}\n",
+            severity_of(item),
+            item.rule_id,
+            item.title
         ));
         out.push_str(&format!(
             "  {}  algorithm: {}\n",
@@ -64,17 +65,40 @@ pub fn render_text(report: &ScanReport) -> String {
         out.push_str(&format!("  {}\n", item.recommendation));
     }
 
-    out.push_str(&format!(
-        "\nQuantum exposure: {} ({} classical asymmetric usages, {} to clarify)\n",
-        exposure(report),
-        report.quantum.classical_usages,
-        report.quantum.migration_priorities.medium,
-    ));
+    out.push_str(&quantum_block(report));
     out
 }
 
-fn count(items: &[CryptoItem], severity: Severity) -> u32 {
-    items.iter().filter(|i| i.severity == severity).count() as u32
+/// The quantum block: exposure, the at-risk flag, usage counts and
+/// migration priorities (specification 8.3).
+fn quantum_block(report: &ScanReport) -> String {
+    let quantum = &report.quantum;
+    format!(
+        "\nQuantum exposure: {}{}\n  classical asymmetric usages: {} ({} long-lived, {} to clarify)\n  post-quantum-ready usages: {}\n  migration priorities: {} high, {} medium, {} low\n",
+        exposure(report),
+        if quantum.at_risk {
+            " [at risk: breakable today]"
+        } else {
+            ""
+        },
+        quantum.classical_usages,
+        quantum.long_lived_usages,
+        quantum.migration_priorities.medium,
+        quantum.pqc_ready_usages,
+        quantum.migration_priorities.high,
+        quantum.migration_priorities.medium,
+        quantum.migration_priorities.low,
+    )
+}
+
+fn severity_of(item: &CryptoItem) -> &'static str {
+    match item.severity {
+        Severity::Critical => "critical",
+        Severity::High => "high",
+        Severity::Medium => "medium",
+        Severity::Low => "low",
+        Severity::Info => "info",
+    }
 }
 
 fn location_of(item: &CryptoItem) -> String {
@@ -91,7 +115,11 @@ fn target_of(report: &ScanReport) -> String {
     }
 }
 
-fn exposure(report: &ScanReport) -> String {
-    let exposure = format!("{:?}", report.quantum.exposure);
-    exposure.to_lowercase()
+fn exposure(report: &ScanReport) -> &'static str {
+    match report.quantum.exposure {
+        scancipher_core::models::QuantumExposure::None => "none",
+        scancipher_core::models::QuantumExposure::LegacyOnly => "legacy-only",
+        scancipher_core::models::QuantumExposure::LongLived => "long-lived",
+        scancipher_core::models::QuantumExposure::AtRisk => "at-risk",
+    }
 }

@@ -202,6 +202,12 @@ pub struct CryptoItem {
     pub data_lifetime: Option<DataLifetime>,
     #[serde(default)]
     pub migration_priority: Option<MigrationPriority>,
+    /// True when the rule flags material breakable today in the
+    /// classical sense (short keys, weak curves): drives the quantum
+    /// block's at-risk flag. Typed, never derived from the category
+    /// string.
+    #[serde(default)]
+    pub breakable_today: bool,
     #[serde(default)]
     pub alternatives: Vec<Alternative>,
 }
@@ -218,6 +224,11 @@ pub struct ScanReport {
     pub target: Target,
     pub scanner: Scanner,
     pub files_scanned: u32,
+    /// Files the engine could not or chose not to scan: unknown
+    /// extension, unreadable, oversized, binary. Counted so that
+    /// "clean" stays distinguishable from "not scanned".
+    #[serde(default)]
+    pub files_skipped: u32,
     #[serde(default)]
     pub items: Vec<CryptoItem>,
     #[serde(default)]

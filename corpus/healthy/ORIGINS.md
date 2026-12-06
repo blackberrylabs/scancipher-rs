@@ -28,7 +28,7 @@ scanned files.
   tests using math/rand). These are factually correct detections; the
   security relevance of each is a profile decision, not a scanner error.
 - False positives: 2 (0.69 per 1,000 files). Both in Kubernetes
-  `types_swagger_doc_generated.go` line 140: documentation strings
+  `staging/src/k8s.io/api/certificates/v1beta1/types_swagger_doc_generated.go` line 140: documentation strings; margin note: 2 findings for 2,906 files is 0.69 per 1,000, one more finding would cross the 1 per 1,000 threshold
   mentioning `crypto/ecdsa.SignASN1` and `crypto/ed25519.Sign`, matched
   by the name-mention rules despite the call-context tightening. String
   literals are indistinguishable from code at the regex level; the

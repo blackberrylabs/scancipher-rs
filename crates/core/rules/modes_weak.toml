@@ -41,3 +41,16 @@ recommendation = "CBC without authentication is vulnerable to padding oracles. C
 replacement = "AES-GCM"
 cwe = "CWE-327"
 referential = "NIST"
+
+[[rule]]
+id = "WEAK-IV-LITERAL"
+category = "weak-iv"
+severity = "critical"
+algorithm = "IV"
+pqc = "n/a"
+pattern = "(?i)\\b(iv|nonce)\\b[^\\n]{0,8}=\\s*[\"'][0-9a-fA-F]{16,}[\"']"
+title = "Hardcoded IV or nonce"
+recommendation = "A fixed IV or nonce breaks the security contract of the cipher; with GCM, nonce reuse is catastrophic. Generate a fresh IV per message."
+replacement = "random IV per message"
+cwe = "CWE-329"
+referential = "NIST"

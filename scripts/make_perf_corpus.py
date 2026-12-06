@@ -4,7 +4,9 @@
 Writes `count` Python files of ~`size` bytes each under a target
 directory, one file in `files_per_dir` subdirectories, so the walker
 pays realistic directory traversal. A fraction of the files carries
-detection triggers so matching costs are not zero.
+detection triggers. Padding is repeated *code* lines, never comment
+lines: comment-only padding is skipped by the comment filter and the
+measurement would only exercise I/O, not the matching engine.
 
 Usage: make_perf_corpus.py <target_dir> [count] [size] [files_per_dir]
 """
@@ -27,6 +29,20 @@ TRIGGER = """def weak_{index}(data):
 """
 
 
+def filler_lines(rng: random.Random, size: int) -> str:
+    """Build ~`size` bytes of ordinary code lines."""
+    body = []
+    written = 0
+    index = 0
+    while written < size:
+        line = FILLER.format(index=rng.randrange(1_000_000)).splitlines()
+        for text in line:
+            body.append(text)
+            written += len(text) + 1
+        index += 1
+    return "\n".join(body) + "\n"
+
+
 def main() -> None:
     target = sys.argv[1]
     count = int(sys.argv[2]) if len(sys.argv) > 2 else 100_000
@@ -38,13 +54,10 @@ def main() -> None:
         subdirectory = os.path.join(target, f"d{index // files_per_dir}")
         os.makedirs(subdirectory, exist_ok=True)
         if index % 97 == 0:
-            body = TRIGGER.format(index=index)
+            head = TRIGGER.format(index=index)
+            body = head + filler_lines(rng, size - len(head))
         else:
-            body = FILLER.format(index=index)
-        # Pad to the requested size with comment lines.
-        padding = size - len(body)
-        if padding > 0:
-            body += "# " + "x" * (padding - 3) + "\n"
+            body = filler_lines(rng, size)
         with open(os.path.join(subdirectory, f"f{index}.py"), "w") as handle:
             handle.write(body)
 

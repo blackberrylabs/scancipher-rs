@@ -13,6 +13,18 @@ This file holds the mentions that the licenses of our dependencies and borrowing
 
 `corpus/healthy/` vendors extracts of django (BSD-3-Clause), kubernetes (Apache-2.0) and rust (MIT OR Apache-2.0) at pinned tags, as false-positive test data. Origins, extraction rule and licenses: corpus/healthy/ORIGINS.md.
 
+Redistribution of the Django extracts carries the following notice, as required by BSD-3-Clause:
+
+> Copyright (c) Django Software Foundation and individual contributors.
+> All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without
+> modification, are permitted provided that the conditions of the
+> BSD 3-Clause License distributed with Django are met, including the
+> reproduction of the copyright notice, this list of conditions and
+> the disclaimer in the documentation and/or other materials provided
+> with the distribution.
+
 ## Current dependencies
 
 Phase 1: `clap`, `serde`, `serde_json`, `thiserror` (MIT or Apache-2.0). The full license record of the dependency tree will be generated in phase 7 and archived with every release.

@@ -57,9 +57,19 @@ pub struct Rule {
     pub referential: Option<String>,
     #[serde(default)]
     pub migration: Option<String>,
+    /// True when the rule flags material breakable today in the
+    /// classical sense (short keys, weak curves). Typed, never derived
+    /// from the category string.
+    #[serde(default)]
+    pub breakable_today: bool,
+    /// At most two conditional alternatives (specification 6.5).
     #[serde(default)]
     pub alternatives: Vec<AlternativeSpec>,
 }
+
+/// Language buckets a rule may target; any other value fails to load.
+pub const KNOWN_LANGUAGES: &[&str] =
+    &["py", "js", "java", "go", "rs", "cs", "c", "php", "rb", "kt"];
 
 /// Wrapper matching the `[[rule]]` array-of-tables layout of a rule file.
 #[derive(Debug, Deserialize)]
@@ -82,6 +92,17 @@ pub fn load_rules() -> Result<Vec<Rule>, RuleError> {
         if !seen.insert(rule.id.as_str()) {
             return Err(RuleError::DuplicateId(rule.id.clone()));
         }
+        if rule.alternatives.len() > 2 {
+            return Err(RuleError::TooManyAlternatives(rule.id.clone()));
+        }
+        for language in &rule.languages {
+            if !KNOWN_LANGUAGES.contains(&language.as_str()) {
+                return Err(RuleError::UnknownLanguage {
+                    id: rule.id.clone(),
+                    language: language.clone(),
+                });
+            }
+        }
         // Compilation here doubles as validation: a broken pattern must
         // fail at startup, never at scan time.
         Regex::new(&rule.pattern).map_err(|e| RuleError::BadPattern {
@@ -103,6 +124,10 @@ pub enum RuleError {
     },
     #[error("duplicate rule id {0}")]
     DuplicateId(String),
+    #[error("rule {0} declares more than two alternatives")]
+    TooManyAlternatives(String),
+    #[error("rule {id} targets unknown language {language:?}")]
+    UnknownLanguage { id: String, language: String },
     #[error("rule {id} has an invalid pattern")]
     BadPattern {
         id: String,

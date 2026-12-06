@@ -87,17 +87,47 @@ fn quiet_prints_one_line() {
     assert!(lines[0].contains("quantum exposure"));
 }
 
-/// --explain prints the rule card and exits 0; an unknown rule exits 3.
+/// --explain prints the rule card and exits 0; an unknown rule is a
+/// usage error (exit 2).
 #[test]
 fn explain_prints_the_rule_card() {
     let (code, stdout, _) = run(&["--explain", "MD5-CALL"]);
     assert_eq!(code, 0);
     assert!(stdout.contains("MD5-CALL"));
     assert!(stdout.contains("SHA-256"));
+    // Values print in the JSON form: lowercase severity, kebab-case
+    // pqc, no invented reference.
+    assert!(
+        stdout.contains("severity: high"),
+        "lowercase severity: {stdout}"
+    );
+    assert!(stdout.contains("pqc: n/a"), "kebab-case pqc: {stdout}");
 
     let (code, _, stderr) = run(&["--explain", "NOPE-001"]);
-    assert_eq!(code, 3);
+    assert_eq!(code, 2);
     assert!(stderr.contains("unknown rule"));
+}
+
+/// A missing target is a usage error (exit 2), not a runtime error.
+#[test]
+fn missing_target_is_a_usage_error() {
+    let (code, _, stderr) = run(&[]);
+    assert_eq!(code, 2, "no target is a usage error: {stderr}");
+    assert!(stderr.contains("no target"));
+}
+
+/// --fail-severity info fails on any finding, however small.
+#[test]
+fn fail_severity_info_fails_on_any_finding() {
+    let dir = scratch_dir("info-threshold");
+    std::fs::write(dir.join("ed25519.py"), "sig = ed25519.sign(message)\n").unwrap();
+    let (code, _, _) = run(&[
+        "--fail-severity",
+        "info",
+        "scan-repo",
+        dir.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 1, "an info-level finding must fail the run");
 }
 
 /// --baseline: a report against itself fails nothing; a new finding

@@ -22,11 +22,19 @@ scancipher-rs --baseline report.json .  # fail only on new findings (CI)
 
 Exit codes: 0 clean, 1 the `--fail-severity` threshold is reached (default `high`), 2 usage error, 3 runtime error. Every classical asymmetric detection carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and the report scores quantum exposure (`none`, `legacy-only`, `long-lived`, `at-risk`).
 
-The four crate names (`scancipher`, `scancipher-rs`, `scancipher-core`, `scancipher-mcp`, `scancipher-gui`) are published on crates.io and held by the `blackberrylabs:crates` team (transfer in progress).
+The five crate names (`scancipher`, `scancipher-rs`, `scancipher-core`, `scancipher-mcp`, `scancipher-gui`) are published on crates.io and owned by the `blackberrylabs:crates` team.
 
 ## Performance
 
-Prototype measure, phase 2 (NVMe, release build): 100,000 files (~1.2 GB) scanned in 1.1 s, about 92,000 files/s and 1.1 GB/s. The specification's target (100,000 files in under 30 s on an 8-core laptop) is met with a wide margin; the non-regression guard lands with the CI corpus (phase 7).
+Phase 2 measure, code-filled corpus (100,000 Python files of real code, 1.0 GB, release build, 32-core NVMe desktop, `scripts/make_perf_corpus.py`):
+
+| Threads | Time | Throughput |
+|---|---|---|
+| default (walker decides) | 1.7 s | ~60,000 files/s, ~600 MB/s |
+| `--jobs 1` | 9.0 s | ~11,000 files/s |
+| `--jobs 8` | 1.4 s | ~74,000 files/s |
+
+The corpus is padded with repeated code lines, not comments: the matching engine reads every byte, so these numbers measure scanning, not I/O. The specification's target (100,000 files in under 30 s on an 8-core laptop) is met with a wide margin; the non-regression guard lands with the CI corpus (phase 7).
 
 ## Development
 
