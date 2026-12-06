@@ -6,8 +6,8 @@
     <title>scancipher-rs</title>
     <link rel="stylesheet" href="app.css" />
   </head>
-  <body class="bg-slate-950 text-slate-200 antialiased min-h-screen">
-    <header class="border-b border-slate-800/80 bg-slate-950/95 backdrop-blur px-6 py-3 flex items-center gap-6 sticky top-0 z-10">
+  <body class="bg-slate-950 text-slate-200 antialiased h-screen flex flex-col overflow-hidden">
+    <header class="shrink-0 border-b border-slate-800/80 bg-slate-950/95 px-6 py-3 flex items-center gap-6">
       <div class="flex items-center gap-3">
         <img src="icon.png" alt="" class="h-8 w-8 rounded-lg" />
         <div>
@@ -23,9 +23,9 @@
       </nav>
     </header>
 
-    <main class="max-w-6xl mx-auto px-6 py-10">
+    <main class="flex-1 min-h-0 w-full max-w-6xl mx-auto px-6 py-6 flex">
       <!-- Target view -->
-      <section id="view-target" class="view space-y-10">
+      <section id="view-target" class="view overflow-y-auto pr-1">
         <div>
           <h2 class="text-lg font-semibold text-white mb-1">Scan a code base</h2>
           <p class="text-sm text-slate-400 mb-4">Drag and drop a folder anywhere in this window. The scan runs locally, nothing leaves this machine.</p>
@@ -59,16 +59,17 @@
         <div id="scan-error" class="hidden rounded-xl border border-red-500/30 bg-red-950/40 px-4 py-3 text-sm text-red-300"></div>
       </section>
 
-      <!-- Report view -->
-      <section id="view-report" class="view hidden space-y-6">
+      <!-- Report view: the table alone scrolls, header and hero stay put -->
+      <section id="view-report" class="view hidden">
         <div id="report-placeholder" class="empty-state">Run a scan first (Target view).</div>
-        <div id="report-content" class="hidden space-y-6">
-          <div id="quantum-block"></div>
-          <div class="rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3">
-            <div class="flex flex-wrap items-center gap-2">
+        <div id="report-content" class="hidden stack grow">
+          <div id="quantum-block" class="shrink-0"></div>
+          <div class="shrink-0 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-2.5">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Severity</span>
               <div id="severity-filters" class="flex flex-wrap gap-1.5"></div>
-              <details id="category-panel" class="relative ml-auto">
+              <span id="report-meta" class="ml-auto text-xs text-slate-500"></span>
+              <details id="category-panel" class="relative">
                 <summary class="cursor-pointer select-none list-none rounded-full border border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-slate-500 hover:text-slate-100 transition-colors">
                   <span id="category-summary-label">Categories</span>
                   <span class="ml-1 text-slate-500 text-[10px]" aria-hidden="true">▾</span>
@@ -79,8 +80,7 @@
               </details>
             </div>
           </div>
-          <p id="report-meta" class="text-xs text-slate-500 px-1"></p>
-          <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <div class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-800">
             <table class="w-full text-sm">
               <colgroup>
                 <col class="w-[104px]" />
@@ -88,7 +88,7 @@
                 <col class="w-[170px]" />
                 <col />
               </colgroup>
-              <thead class="bg-slate-900/90 text-left text-xs uppercase tracking-wider text-slate-400">
+              <thead class="thead-sticky bg-slate-900 text-left text-xs uppercase tracking-wider text-slate-400">
                 <tr>
                   <th class="px-4 py-2.5 font-semibold">Severity</th>
                   <th class="px-4 py-2.5 font-semibold">Rule</th>
@@ -99,14 +99,14 @@
               <tbody id="findings-body" class="divide-y divide-slate-800/70"></tbody>
             </table>
           </div>
-          <p id="report-footer" class="text-xs text-slate-500"></p>
+          <p id="report-footer" class="shrink-0 text-xs text-slate-500"></p>
         </div>
       </section>
 
       <!-- Actions view -->
-      <section id="view-actions" class="view hidden space-y-5">
+      <section id="view-actions" class="view hidden overflow-y-auto pr-1">
         <div id="actions-placeholder" class="empty-state">Run a scan first (Target view).</div>
-        <div id="actions-content" class="hidden space-y-5">
+        <div id="actions-content" class="hidden stack">
           <div>
             <h2 class="text-lg font-semibold text-white mb-1">Migration priorities</h2>
             <p class="text-sm text-slate-400">The five most urgent migrations, sorted by priority then by scope (number of detections to migrate).</p>
@@ -116,9 +116,9 @@
       </section>
 
       <!-- Export view -->
-      <section id="view-export" class="view hidden space-y-5">
+      <section id="view-export" class="view hidden overflow-y-auto pr-1">
         <div id="export-placeholder" class="empty-state">Run a scan first (Target view).</div>
-        <div id="export-content" class="hidden space-y-5">
+        <div id="export-content" class="hidden stack">
           <div>
             <h2 class="text-lg font-semibold text-white mb-1">Export the report</h2>
             <p class="text-sm text-slate-400">Each export opens the system save dialog; the file lands where you choose.</p>

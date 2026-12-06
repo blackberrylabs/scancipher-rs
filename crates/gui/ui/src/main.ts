@@ -166,8 +166,8 @@ function renderReport(): void {
   const exposureText: Record<string, string> = {
     none: "No classical asymmetric cryptography detected",
     "legacy-only": "Classical asymmetric cryptography, short-lived data only",
-    "long-lived": "Classical cryptography protecting long-lived data: harvest now, decrypt later",
-    "at-risk": "Migrate immediately: an asymmetric algorithm in use is breakable today",
+    "long-lived": "Classical asymmetric cryptography protecting long-lived data",
+    "at-risk": "Asymmetric cryptography breakable today: migrate immediately",
   };
   const accent =
     q.exposure === "at-risk"
