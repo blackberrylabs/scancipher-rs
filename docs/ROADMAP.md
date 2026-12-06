@@ -14,6 +14,7 @@ Breakdown adopted on December 6, 2026, based on specification version 0.5 (incor
 | 6 | Graphical interface | Tauri v2 application | Complete (two review rounds, closure confirmed) |
 | 7 | Hardening and release | Tagged v0.1.0, signed and notarized packaging | In progress (first external review settled; tag and publication deferred to the owner) |
 | 8 | Interface finishing | Dark professional theme, restyled application | Planned (decided with the owner at the end of phase 7) |
+| 9 | Audit, then release | The owner's audit, then v0.1.0 published and signed | Planned (decided with the owner; carries the phase 7 deferrals) |
 
 Phase 4 review trail: the first external review found three blockers and eight important findings, all settled on commit 403badb; the re-check verified the fixes adversarially, kept two of them open (per-read-syscall bounding, the Heartbleed conformant echo) and both were settled on commit c2914c5 together with the end-to-end budget enforcement; the final closure check reproduced every measurement itself and confirmed: phase 4 closes. Its two remaining nits (a path hint firing on address literals, the missing dribble regression test) and a title symmetry were settled on the closure commit.
 
@@ -72,6 +73,12 @@ Adaptations decided with the owner during the phase (December 2026, arbitrations
 Content: a dedicated visual polish pass of the desktop application, asked for by the owner after phase 6 delivered a functional but visually minimal interface. Direction decided with the owner: a dark, professional theme (the classic aesthetic of security tooling), the quantum block as the visual anchor of the report view. Scope: styling only in `crates/gui/ui` (Tailwind classes, no framework, no logic change), hover/active/disabled states, empty and loading states, keyboard focus, refined spacing and hierarchy; the frontend bundle rebuilt and recommitted, the Xvfb behavioral harness re-run (drop, filters, export) as the regression net, fresh screenshots for the README.
 
 Exit criteria: the four views restyled under the dark theme; the phase 6 behavioral verification (drag and drop, filters, actions, export through the save dialog) re-run green on the restyled bundle; the README screenshots replaced; the existing guards (bundle coherence, architecture boundary, export identity) untouched and green.
+
+## Phase 9: audit, then release
+
+Content: the owner's audit of the delivered software, then the release the phase 7 arbitrations deferred to it. First the audit: a full review of what seven phases produced - the engine (rules, redaction, reports, exports), the TLS audit, the MCP server, the desktop application - against the specification, with the adversarial review ritual of the previous phases; findings settled on the code. Then the release: workspace version bumped to 0.1.0 with the golden reports regenerated, crates.io publication in the order the phase 7 dry-runs verified (`scancipher-core`, then `scancipher-mcp`, then `scancipher-rs`), the `v0.1.0` tag pushed by the owner on the audited commit, the Release workflow drafting the archives, the owner signing them per `docs/release.md`.
+
+Exit criteria: the audit's findings are settled and written down (`docs/phase9-verification.md`); the tag `v0.1.0` sits on the audited commit; every published archive passes `scripts/verify-release.sh` on a fresh machine; `cargo install scancipher-rs` installs the CLI from crates.io; `cargo-audit` reports no known vulnerability at tag time - the phase 7 exit criteria, finally met for real.
 
 ## Known risks and fallbacks
 

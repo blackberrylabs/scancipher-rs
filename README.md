@@ -24,7 +24,7 @@ The screenshots come from the phase 6 behavioral verification (a real drag and d
 Steering documents:
 
 - [docs/SPEC.md](docs/SPEC.md): the specification (v0.8), grounded in the cryptographic news of December 2026.
-- [docs/ROADMAP.md](docs/ROADMAP.md): the eight-phase construction plan, with measurable exit criteria.
+- [docs/ROADMAP.md](docs/ROADMAP.md): the nine-phase construction plan, with measurable exit criteria.
 - [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md): third-party notices and license policy.
 
 ## Usage
