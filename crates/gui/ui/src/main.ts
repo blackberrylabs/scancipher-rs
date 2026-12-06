@@ -166,8 +166,8 @@ function renderReport(): void {
   const exposureText: Record<string, string> = {
     none: "No classical asymmetric cryptography detected",
     "legacy-only": "Classical asymmetric cryptography, short-lived data only",
-    "long-lived": "Classical asymmetric cryptography protecting long-lived data",
-    "at-risk": "Asymmetric cryptography breakable today: migrate immediately",
+    "long-lived": "Classical cryptography protecting long-lived data: harvest now, decrypt later",
+    "at-risk": "Migrate immediately: an asymmetric algorithm in use is breakable today",
   };
   const accent =
     q.exposure === "at-risk"
@@ -188,14 +188,14 @@ function renderReport(): void {
         </div>
         <div class="shrink-0 text-right">
           <div class="text-5xl font-semibold tabular-nums leading-none ${accent.figure}">${q.classical_usages}</div>
-          <div class="text-xs text-slate-400 mt-2">classical asymmetric usages to migrate</div>
+          <div class="ml-auto w-44 text-xs text-slate-400 mt-2">classical asymmetric usages to migrate</div>
         </div>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2 mt-5 pt-4 border-t border-slate-800 text-sm">
         <div><span class="font-semibold text-slate-200 tabular-nums">${q.long_lived_usages}</span> <span class="text-slate-500">long-lived ${q.long_lived_usages === 1 ? "usage" : "usages"}</span></div>
         <div><span class="font-semibold text-slate-200 tabular-nums">${q.pqc_ready_usages}</span> <span class="text-slate-500">PQC-ready ${q.pqc_ready_usages === 1 ? "usage" : "usages"}</span></div>
         <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.high}</span> <span class="text-slate-500">high-priority ${priorities.high === 1 ? "migration" : "migrations"}</span></div>
-        <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.medium} / ${priorities.low}</span> <span class="text-slate-500">medium / low</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.medium} / ${priorities.low}</span> <span class="text-slate-500">medium / low priority migrations</span></div>
       </div>
     </div>`;
 
@@ -250,24 +250,48 @@ function renderReport(): void {
   renderFindings();
 }
 
+// Severity first, then location: the engine emits walk order, and
+// with the location column gone the ordering had no visible reason.
+const severityRank: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+
 function renderFindings(): void {
   if (!report) return;
-  const items = report.items.filter(
-    (i) => severityFilters.has(i.severity) && categoryFilters.has(i.category),
-  );
+  const items = report.items
+    .filter((i) => severityFilters.has(i.severity) && categoryFilters.has(i.category))
+    .sort((a, b) => {
+      const rank = severityRank[a.severity] - severityRank[b.severity];
+      if (rank !== 0) return rank;
+      const ka = locationText(a);
+      const kb = locationText(b);
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
   $("findings-body").innerHTML = items
     .map(
       (i) => `
       <tr class="hover:bg-slate-800/40 transition-colors duration-100">
         <td class="px-4 py-3 align-top whitespace-nowrap">${severityBadge(i.severity)}</td>
-        <td class="px-4 py-3 align-top font-mono text-xs text-cyan-300">${esc(i.rule_id)}<div class="text-slate-400 font-sans text-xs mt-0.5">${esc(i.title)}</div></td>
+        <td class="px-4 py-3 align-top">
+          <div class="font-mono text-xs text-cyan-300">${esc(i.rule_id)}</div>
+          <div class="text-sm text-slate-300 mt-0.5">${esc(i.title)}</div>
+          <div class="font-mono text-xs text-slate-400 mt-1 break-all">${esc(locationText(i))}</div>
+        </td>
         <td class="px-4 py-3 align-top whitespace-nowrap text-slate-300">${esc(i.algorithm)}${i.origin === "dependency" ? ' <span class="badge badge-neutral">dep</span>' : ""}</td>
-        <td class="px-4 py-3 align-top font-mono text-xs text-slate-400 break-all">${esc(locationText(i))}</td>
         <td class="px-4 py-3 align-top text-slate-300 leading-relaxed">${esc(i.recommendation)}</td>
       </tr>`,
     )
     .join("");
   $("report-footer").textContent = `${report.files_scanned} files scanned · ${report.files_skipped} skipped · ${report.summary.suppressed} suppressed`;
+  const s = report.summary;
+  const total = s.critical + s.high + s.medium + s.low + s.info;
+  const target = report.target.root ?? report.target.host;
+  $("report-meta").textContent =
+    `${target} · ${items.length === total ? `${total} findings` : `${items.length} of ${total} findings`} · ${report.files_scanned} files`;
+
+  // The disclosure must say when it is narrowing the table.
+  const boxes = Array.from(document.querySelectorAll<HTMLInputElement>("[data-cat]"));
+  const on = boxes.filter((b) => b.checked).length;
+  $("category-summary-label").textContent = on === boxes.length ? "Categories" : `Categories · ${on}/${boxes.length}`;
+  $("category-summary-label").classList.toggle("text-cyan-300", on !== boxes.length);
 }
 
 // ---------------------------------------------------------------- actions

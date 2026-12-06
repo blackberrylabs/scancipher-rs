@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="app.css" />
   </head>
   <body class="bg-slate-950 text-slate-200 antialiased min-h-screen">
-    <header class="border-b border-slate-800/80 bg-slate-900/50 px-6 py-3 flex items-center gap-6 sticky top-0 z-10 backdrop-blur">
+    <header class="border-b border-slate-800/80 bg-slate-950/95 backdrop-blur px-6 py-3 flex items-center gap-6 sticky top-0 z-10">
       <div class="flex items-center gap-3">
         <img src="icon.png" alt="" class="h-8 w-8 rounded-lg" />
         <div>
@@ -64,25 +64,28 @@
         <div id="report-placeholder" class="empty-state">Run a scan first (Target view).</div>
         <div id="report-content" class="hidden space-y-6">
           <div id="quantum-block"></div>
-          <div class="rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3.5">
-            <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <div>
-                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Severity</h3>
-                <div id="severity-filters" class="flex flex-wrap gap-2"></div>
-              </div>
-              <div class="min-w-0">
-                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Category</h3>
-                <div id="category-filters" class="flex flex-wrap gap-2 max-w-2xl"></div>
-              </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Severity</span>
+              <div id="severity-filters" class="flex flex-wrap gap-1.5"></div>
+              <details id="category-panel" class="relative ml-auto">
+                <summary class="cursor-pointer select-none list-none rounded-full border border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-slate-500 hover:text-slate-100 transition-colors">
+                  <span id="category-summary-label">Categories</span>
+                  <span class="ml-1 text-slate-500 text-[10px]" aria-hidden="true">▾</span>
+                </summary>
+                <div class="absolute right-0 top-full z-20 mt-2 w-[560px] max-w-[80vw] rounded-xl border border-slate-700 bg-slate-900 p-3 shadow-2xl shadow-black/50">
+                  <div id="category-filters" class="flex flex-wrap gap-1.5"></div>
+                </div>
+              </details>
             </div>
           </div>
+          <p id="report-meta" class="text-xs text-slate-500 px-1"></p>
           <div class="overflow-x-auto rounded-xl border border-slate-800">
             <table class="w-full text-sm">
               <colgroup>
-                <col class="w-[110px]" />
-                <col class="w-[210px]" />
-                <col class="w-[190px]" />
-                <col class="w-[240px]" />
+                <col class="w-[104px]" />
+                <col class="w-[280px]" />
+                <col class="w-[170px]" />
                 <col />
               </colgroup>
               <thead class="bg-slate-900/90 text-left text-xs uppercase tracking-wider text-slate-400">
@@ -90,7 +93,6 @@
                   <th class="px-4 py-2.5 font-semibold">Severity</th>
                   <th class="px-4 py-2.5 font-semibold">Rule</th>
                   <th class="px-4 py-2.5 font-semibold">Algorithm</th>
-                  <th class="px-4 py-2.5 font-semibold">Location</th>
                   <th class="px-4 py-2.5 font-semibold">Recommendation</th>
                 </tr>
               </thead>
@@ -119,7 +121,8 @@
         <div id="export-content" class="hidden space-y-5">
           <div>
             <h2 class="text-lg font-semibold text-white mb-1">Export the report</h2>
-            <p class="text-sm text-slate-400">Each export opens the system save dialog and writes byte-identical output to the CLI's on the same target, up to the timestamp.</p>
+            <p class="text-sm text-slate-400">Each export opens the system save dialog; the file lands where you choose.</p>
+            <p class="text-xs text-slate-500 mt-1">All three are byte-identical to the CLI's output on the same target, up to the timestamp.</p>
           </div>
           <div class="rounded-xl border border-slate-800 bg-slate-900/40 divide-y divide-slate-800">
             <div class="flex items-center justify-between gap-4 px-5 py-4">

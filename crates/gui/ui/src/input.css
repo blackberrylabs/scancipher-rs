@@ -53,7 +53,7 @@
   }
   /* Filter chips: native checkboxes restyled, counts inline. */
   .filter-chip {
-    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-700 bg-slate-800/40 text-sm text-slate-300 cursor-pointer hover:border-slate-500 transition-colors duration-150 has-[:checked]:border-cyan-500/50 has-[:checked]:bg-cyan-500/10 has-[:checked]:text-cyan-200;
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-800 bg-slate-900/40 text-sm text-slate-400 cursor-pointer hover:border-slate-600 transition-colors duration-150 has-[:checked]:border-slate-600 has-[:checked]:bg-slate-800/70 has-[:checked]:text-slate-200;
   }
   .filter-chip input[type="checkbox"] {
     @apply accent-cyan-500 w-3.5 h-3.5 cursor-pointer;
@@ -62,6 +62,6 @@
     @apply ml-0.5 px-1.5 rounded-full bg-slate-950/60 text-[11px] font-semibold tabular-nums text-slate-400;
   }
   .filter-chip:has(input:checked) .filter-count {
-    @apply text-cyan-300/80;
+    @apply text-slate-300;
   }
 }
