@@ -120,13 +120,18 @@ cargo publish --dry-run -p scancipher-rs     # then without --dry-run
 
 Each publish verifies its tarball against the registry, so the
 sequence is self-checking: `scancipher-mcp` compiles only against
-the freshly published core, and the CLI only against both. With
-the stale alphas still at `0.1.0-alpha.1`, a dry-run of `mcp` or
-`cli` at the CURRENT version fails by design (it resolves the
-registry shell); after the version bump and the core publish, the
-dry-runs are meaningful. Check `cargo package --list` for the
-embedded rule files and schemas before uploading. After all three:
-`cargo install scancipher-rs` must work from the registry.
+the freshly published core, and the CLI only against both. With the
+`0.1.0-alpha.1` shells yanked, a dry-run of `mcp` or `cli` at the
+CURRENT version fails by design, and so does `cargo package` for
+them: both resolve `scancipher-core = 0.1.0-alpha.1` from the
+registry, and that version is yanked. Measured in December 2026.
+After the version bump and the core publish the dry-runs become
+meaningful, which is why the order is mandatory rather than
+advisory. Check `cargo package --list` for the embedded rule files
+and schemas before uploading. After all three:
+`cargo install scancipher-rs` must work from the registry, and it
+needs `cmake` and a C compiler, since the TLS stack builds
+`aws-lc-rs`.
 
 ## Reproducible builds
 
