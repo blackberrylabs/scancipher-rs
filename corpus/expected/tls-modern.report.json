@@ -78,7 +78,7 @@
       "referential": "NIST",
       "rule_id": "PROTO-MODERN",
       "severity": "info",
-      "title": "TLS 1.3 accepted"
+      "title": "TLS 1.3 accepted (modern protocol)"
     },
     {
       "algorithm": "TLS_AES_128_GCM_SHA256/TLS_AES_256_GCM_SHA384/TLS_CHACHA20_POLY1305_SHA256",

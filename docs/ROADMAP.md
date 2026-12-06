@@ -9,12 +9,12 @@ Breakdown adopted on December 6, 2026, based on specification version 0.5 (incor
 | 1 | Workspace foundation | Four compilable crates, CI and supply chain in place | Complete (reviewed) |
 | 2 | Static engine v1 | `scan-repo` measured on a labeled corpus | Complete (reviewed) |
 | 3 | Secrets, suppressions, CBOM, dependencies | Masked secrets, validated CBOM export, dependency inventory | Complete (reviewed, debt pass settled) |
-| 4 | TLS audit | `scan-endpoint` with homegrown enumeration | Complete (reviewed twice, closure re-check pending) |
+| 4 | TLS audit | `scan-endpoint` with homegrown enumeration | Complete (three review rounds, closure confirmed) |
 | 5 | MCP server | Two MCP tools over stdio | Next |
 | 6 | Graphical interface | Tauri v2 application | Not started |
 | 7 | Hardening and release | Tagged v0.1.0, signed and notarized packaging | Not started |
 
-Phase 4 review trail: the first external review found three blockers and eight important findings, all settled on commit 403badb; the re-check verified the fixes adversarially, kept two of them open (per-read-syscall bounding, the Heartbleed conformant echo) and both were settled on commit c2914c5 together with the end-to-end budget enforcement; a final closure check runs on that commit.
+Phase 4 review trail: the first external review found three blockers and eight important findings, all settled on commit 403badb; the re-check verified the fixes adversarially, kept two of them open (per-read-syscall bounding, the Heartbleed conformant echo) and both were settled on commit c2914c5 together with the end-to-end budget enforcement; the final closure check reproduced every measurement itself and confirmed: phase 4 closes. Its two remaining nits (a path hint firing on address literals, the missing dribble regression test) and a title symmetry were settled on the closure commit.
 
 Phases 4 and 5 can overlap: the MCP server ships its code scanning tool without waiting for the TLS audit, and its exit criteria do not require the host target. Phase 6 depends only on phases 2 and 3. Deepening the static engine (syntax-tree confirmation, actual PEM and DER reading) is not a phase: it starts after phase 3, only if the phase 2 thresholds are not met without it, and its arbitration is written down (grammars to write, maintenance cost, measured recall gain).
 

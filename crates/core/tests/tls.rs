@@ -51,6 +51,10 @@ struct MockConfig {
     /// Stream change cipher spec records forever instead of
     /// answering: the hostile case the read deadlines must bound.
     ccs_spam: bool,
+    /// Send a record header, then one payload byte every two
+    /// seconds: the hostile case the per-syscall read bound must
+    /// catch, which streaming complete records never exercises.
+    dribble: bool,
 }
 
 impl MockConfig {
@@ -63,6 +67,7 @@ impl MockConfig {
             answer_tls12_always: false,
             sticky_suite: false,
             ccs_spam: false,
+            dribble: false,
         }
     }
 }
@@ -104,6 +109,21 @@ fn serve_mock(stream: &mut TcpStream, config: &MockConfig) {
     let Some(record) = read_record(stream, mock_deadline).ok().flatten() else {
         return;
     };
+    if config.dribble {
+        // Hostile: a record header that promises a payload, then
+        // bytes one at a time. Each individual read stays satisfied,
+        // so only the per-syscall deadline can end the wait.
+        let header = [22u8, 3, 3, 0x48, 0x00];
+        if std::io::Write::write_all(stream, &header).is_err() {
+            return;
+        }
+        loop {
+            if std::io::Write::write_all(stream, &[0x41]).is_err() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    }
     if config.ccs_spam {
         // Hostile: keep the client's reads satisfied forever. The
         // audit's read deadlines and endpoint budget must bound
@@ -492,6 +512,7 @@ fn version_intolerant_server_is_counted_once() {
         answer_tls12_always: true,
         sticky_suite: false,
         ccs_spam: false,
+        dribble: false,
     });
     let report = scan_endpoint("localhost", intolerant.port).expect("the audit completes");
     let protocols: Vec<&str> = report
@@ -519,6 +540,7 @@ fn sticky_suite_ends_the_enumeration() {
         answer_tls12_always: false,
         sticky_suite: true,
         ccs_spam: false,
+        dribble: false,
     });
     let start = std::time::Instant::now();
     let report = scan_endpoint("localhost", sticky.port).expect("the audit completes");
@@ -548,6 +570,7 @@ fn record_spam_is_bounded_by_the_budget() {
         answer_tls12_always: false,
         sticky_suite: false,
         ccs_spam: true,
+        dribble: false,
     });
     let start = std::time::Instant::now();
     let report = scan_endpoint("localhost", spam.port).expect("the audit completes");
@@ -562,6 +585,36 @@ fn record_spam_is_bounded_by_the_budget() {
     assert_eq!(rules, vec!["CERT-ANALYSIS-SKIPPED"], "spam: {rules:?}");
 }
 
+/// A peer that dribbles one byte at a time keeps every individual
+/// socket read satisfied: only the per-syscall deadline can end the
+/// wait, and streaming complete records never exercises it. The
+/// probe must come back in about one attempt timeout, not hang.
+#[test]
+fn dribbling_peer_is_bounded_per_read() {
+    let dribbler = MockServer::start(MockConfig {
+        versions: vec![V_TLS12],
+        suites: vec![0x002F],
+        compression: 0,
+        heartbleed: HeartbleedMode::None,
+        answer_tls12_always: false,
+        sticky_suite: false,
+        ccs_spam: false,
+        dribble: true,
+    });
+    let address = std::net::SocketAddr::from(([127, 0, 0, 1], dribbler.port));
+    let enumerator = scancipher_core::tls::enumerate::Enumerator::new(address, None);
+    let start = Instant::now();
+    let accepted = enumerator
+        .protocol_accepted(V_TLS12)
+        .expect("the probe returns instead of hanging");
+    let elapsed = start.elapsed();
+    assert!(!accepted, "a dribbling peer answers nothing");
+    assert!(
+        elapsed < std::time::Duration::from_secs(10),
+        "the per-syscall bound must end the dribbled read, took {elapsed:?}"
+    );
+}
+
 /// An honest RFC 6520 heartbeat echo leaks nothing and must not be
 /// reported as Heartbleed.
 #[test]
@@ -574,6 +627,7 @@ fn honest_heartbeat_is_not_a_leak() {
         answer_tls12_always: false,
         sticky_suite: false,
         ccs_spam: false,
+        dribble: false,
     });
     let report = scan_endpoint("localhost", honest.port).expect("the audit completes");
     assert!(
@@ -595,6 +649,7 @@ fn compression_is_found_on_an_ecdhe_only_server() {
         answer_tls12_always: false,
         sticky_suite: false,
         ccs_spam: false,
+        dribble: false,
     });
     let report = scan_endpoint("localhost", ecdhe.port).expect("the audit completes");
     assert!(

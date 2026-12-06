@@ -566,7 +566,14 @@ fn protocol_item(
             "PROTO-MODERN"
         }
         .to_string(),
-        title: format!("{name} accepted"),
+        // The title carries the classification, like every finding:
+        // the report reads "TLS 1.0 accepted (obsolete protocol)",
+        // not a bare acceptance the note then has to correct.
+        title: if severity == Severity::High {
+            format!("{name} accepted (obsolete protocol)")
+        } else {
+            format!("{name} accepted (modern protocol)")
+        },
         severity,
         category: "tls-protocol".to_string(),
         algorithm: name.to_string(),

@@ -143,8 +143,12 @@ fn run(cli: Cli) -> u8 {
             Ok(report) => report,
             Err(error) => {
                 // A bare name may also be a mistyped relative path:
-                // say both readings before failing.
-                if !host.contains('/') && !host.contains('\\') {
+                // say both readings before failing. An address
+                // literal resolved fine: it is not a mistyped path.
+                if !host.contains('/')
+                    && !host.contains('\\')
+                    && host.parse::<std::net::IpAddr>().is_err()
+                {
                     return refuse(&format!(
                         "{error} (if {host} was meant as a path, it does not exist)"
                     ));

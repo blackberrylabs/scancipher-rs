@@ -78,7 +78,7 @@
       "referential": "NIST",
       "rule_id": "PROTO-MODERN",
       "severity": "info",
-      "title": "TLS 1.2 accepted"
+      "title": "TLS 1.2 accepted (modern protocol)"
     },
     {
       "algorithm": "TLS 1.0",
@@ -104,7 +104,7 @@
       "referential": "NIST",
       "rule_id": "PROTO-WEAK",
       "severity": "high",
-      "title": "TLS 1.0 accepted"
+      "title": "TLS 1.0 accepted (obsolete protocol)"
     },
     {
       "algorithm": "TLS 1.1",
@@ -130,7 +130,7 @@
       "referential": "NIST",
       "rule_id": "PROTO-WEAK",
       "severity": "high",
-      "title": "TLS 1.1 accepted"
+      "title": "TLS 1.1 accepted (obsolete protocol)"
     },
     {
       "algorithm": "AES128-SHA",
