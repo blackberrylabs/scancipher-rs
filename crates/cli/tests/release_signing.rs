@@ -4,20 +4,23 @@
 //!
 //! 1. the cryptographic path: the committed public key
 //!    (`keys/scancipher.pub`) verifies the archive signature and
-//!    the manifest signature, the checksum line matches the
-//!    archive's real SHA-256, and tampering fails;
-//! 2. the completeness rule of `scripts/verify-release.sh`: a
-//!    release directory holds the manifest, its signature, and
-//!    nothing that is not a covered, signed archive. The review
-//!    that introduced this test measured that a bare "verify the
-//!    .minisig files present" accepted a directory with the
-//!    manifest signature deleted and a stray unsigned file added:
-//!    the rule is asserted here against fabricated mutations so
-//!    the gap cannot come back.
+//!    the manifest signature, and the checksum line matches the
+//!    archive's real SHA-256;
+//! 2. the shipped verifier itself: `scripts/verify-release.sh`
+//!    runs against the committed fixture (it must pass) and against
+//!    fabricated holes (each must fail it). The re-review of the
+//!    phase measured that a Rust model of the rule drifts from the
+//!    script in both directions - so the script is what the test
+//!    drives, not a model. The script-invoking tests run on unix
+//!    (bash); the cryptographic tests run everywhere.
+//!
+//! The holes are the ones the reviews measured, including the
+//! second-round one: an archive with a foreign name and a forged
+//! signature, smuggled next to the covered ones, must be refused -
+//! the verifier checks the whole directory or fails.
 
-use std::collections::HashSet;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
@@ -29,20 +32,15 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn public_key() -> minisign_verify::PublicKey {
-    minisign_verify::PublicKey::from_file(repo_root().join("keys/scancipher.pub"))
-        .expect("committed public key parses")
-}
-
 fn sha256(path: &Path) -> String {
-    let bytes = fs::read(path).expect("file readable");
+    let bytes = std::fs::read(path).expect("file readable");
     let digest = Sha256::digest(&bytes);
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The checksums manifest as (sum, file) pairs.
 fn manifest(dir: &Path) -> Vec<(String, String)> {
-    fs::read_to_string(dir.join("SHA256SUMS"))
+    std::fs::read_to_string(dir.join("SHA256SUMS"))
         .expect("manifest readable")
         .lines()
         .filter(|line| !line.trim().is_empty())
@@ -55,71 +53,18 @@ fn manifest(dir: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The completeness rule of scripts/verify-release.sh, as an
-/// assertion over a release directory: the manifest is signed,
-/// every archive on disk is listed, every listed file is present,
-/// every archive is signed, no signature is orphaned, and the
-/// directory holds nothing else. Returns the first violation.
-fn coverage_violation(dir: &Path) -> Option<String> {
-    if !dir.join("SHA256SUMS").is_file() {
-        return Some("SHA256SUMS is missing".into());
-    }
-    if !dir.join("SHA256SUMS.minisig").is_file() {
-        return Some("SHA256SUMS.minisig is missing".into());
-    }
-    let entries: Vec<String> = fs::read_dir(dir)
-        .expect("directory readable")
-        .map(|entry| {
-            entry
-                .expect("entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-    let listed: HashSet<String> = manifest(dir).into_iter().map(|(_, file)| file).collect();
-    let present: HashSet<&String> = entries.iter().collect();
-    for (sum, file) in manifest(dir) {
-        if !present.contains(&file) {
-            return Some(format!(
-                "SHA256SUMS lists {file}, which is not in the directory"
-            ));
-        }
-        if sha256(&dir.join(&file)) != sum {
-            return Some(format!("checksum mismatch for {file}"));
-        }
-        if !dir.join(format!("{file}.minisig")).is_file() {
-            return Some(format!("{file} has no signature"));
-        }
-    }
-    for name in &entries {
-        if name.ends_with(".tar.gz") && !listed.contains(name) {
-            return Some(format!("{name} is not covered by SHA256SUMS"));
-        }
-    }
-    for name in &entries {
-        let allowed = name == "SHA256SUMS"
-            || name == "SHA256SUMS.minisig"
-            || listed.contains(name)
-            || (name.ends_with(".minisig") && listed.contains(name.trim_end_matches(".minisig")));
-        if !allowed {
-            return Some(format!("unexpected file in the release directory: {name}"));
-        }
-    }
-    None
-}
-
 #[test]
 fn committed_release_directory_verifies_end_to_end() {
     let dir = fixture_dir();
-    let key = public_key();
+    let key = minisign_verify::PublicKey::from_file(repo_root().join("keys/scancipher.pub"))
+        .expect("committed public key parses");
     let archive = dir.join("scancipher-rs-fixture.tar.gz");
-    let manifest_bytes = fs::read(dir.join("SHA256SUMS")).expect("manifest readable");
+    let manifest_bytes = std::fs::read(dir.join("SHA256SUMS")).expect("manifest readable");
     let manifest_signature = minisign_verify::Signature::from_file(dir.join("SHA256SUMS.minisig"))
         .expect("manifest signature parses");
     key.verify(&manifest_bytes, &manifest_signature, false)
         .expect("the committed manifest signature verifies");
-    let archive_bytes = fs::read(&archive).expect("archive readable");
+    let archive_bytes = std::fs::read(&archive).expect("archive readable");
     let archive_signature =
         minisign_verify::Signature::from_file(dir.join("scancipher-rs-fixture.tar.gz.minisig"))
             .expect("archive signature parses");
@@ -130,17 +75,15 @@ fn committed_release_directory_verifies_end_to_end() {
         vec![(sha256(&archive), "scancipher-rs-fixture.tar.gz".to_string())],
         "the manifest matches the archive's real checksum"
     );
-    assert!(
-        coverage_violation(&dir).is_none(),
-        "the committed release directory is complete"
-    );
 }
 
 #[test]
 fn tampered_archive_fails_verification() {
     let dir = fixture_dir();
-    let key = public_key();
-    let mut bytes = fs::read(dir.join("scancipher-rs-fixture.tar.gz")).expect("archive readable");
+    let key = minisign_verify::PublicKey::from_file(repo_root().join("keys/scancipher.pub"))
+        .expect("committed public key parses");
+    let mut bytes =
+        std::fs::read(dir.join("scancipher-rs-fixture.tar.gz")).expect("archive readable");
     let signature =
         minisign_verify::Signature::from_file(dir.join("scancipher-rs-fixture.tar.gz.minisig"))
             .expect("archive signature parses");
@@ -156,74 +99,134 @@ fn tampered_archive_fails_verification() {
 /// mutation, and return the path.
 fn mutated(dir_name: &str, mutate: impl FnOnce(&Path)) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("scancipher-release-signing-{dir_name}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("scratch directory");
-    for entry in fs::read_dir(fixture_dir()).expect("fixture readable") {
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("scratch directory");
+    for entry in std::fs::read_dir(fixture_dir()).expect("fixture readable") {
         let entry = entry.expect("entry");
-        fs::copy(entry.path(), dir.join(entry.file_name())).expect("copy");
+        std::fs::copy(entry.path(), dir.join(entry.file_name())).expect("copy");
     }
     mutate(&dir);
     dir
 }
 
+#[cfg(unix)]
+fn run_verifier(dir: &Path) -> std::process::Output {
+    Command::new("bash")
+        .arg(repo_root().join("scripts/verify-release.sh"))
+        .arg(dir)
+        .output()
+        .expect("bash runs the shipped verifier")
+}
+
+#[cfg(unix)]
+fn assert_refused(dir: &Path, hole: &str) {
+    let output = run_verifier(dir);
+    assert!(
+        !output.status.success(),
+        "the shipped verifier must refuse {hole}, it printed: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// The shipped verifier accepts the committed miniature release
+/// as is: a complete directory verifies green.
+#[cfg(unix)]
 #[test]
-fn a_release_directory_with_a_hole_fails_the_coverage_rule() {
-    // The manifest signature deleted: the review measured this
-    // passed a bare "verify what is present" check.
-    let dir = mutated("no-manifest-sig", |d| {
-        fs::remove_file(d.join("SHA256SUMS.minisig")).expect("removed");
-    });
-    assert_eq!(
-        coverage_violation(&dir),
-        Some("SHA256SUMS.minisig is missing".to_string())
+fn the_shipped_verifier_accepts_the_committed_release() {
+    let output = run_verifier(&fixture_dir());
+    assert!(
+        output.status.success(),
+        "the committed release directory must verify: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Every fabricated hole fails the shipped verifier - the script,
+/// not a model of it. The holes are the mutations the two review
+/// rounds measured, including the foreign-named archive with a
+/// forged signature that the second round smuggled past a
+/// glob-pinned coverage check.
+#[cfg(unix)]
+#[test]
+fn the_shipped_verifier_refuses_every_hole() {
+    // The manifest signature deleted: nothing else may verify.
+    assert_refused(
+        &mutated("no-manifest-sig", |d| {
+            std::fs::remove_file(d.join("SHA256SUMS.minisig")).expect("removed");
+        }),
+        "a directory with the manifest signature deleted",
     );
 
-    // A stray unsigned archive added next to the signed ones.
-    let dir = mutated("stray-archive", |d| {
-        fs::copy(
-            d.join("scancipher-rs-fixture.tar.gz"),
-            d.join("scancipher-rs-0.1.0-stray.tar.gz"),
-        )
-        .expect("copied");
-    });
-    let violation = coverage_violation(&dir).expect("the stray archive must be refused");
-    assert!(violation.contains("not covered"), "{violation}");
+    // A foreign-named archive with a forged signature next to the
+    // covered one (the second-round finding).
+    assert_refused(
+        &mutated("foreign-archive", |d| {
+            std::fs::write(d.join("scancipher-1.0.0-linux-x86_64.tar.gz"), "forged")
+                .expect("written");
+            std::fs::write(
+                d.join("scancipher-1.0.0-linux-x86_64.tar.gz.minisig"),
+                "untrusted comment: forged\nRUTAAAAA\n",
+            )
+            .expect("written");
+        }),
+        "a foreign-named archive with a forged signature",
+    );
 
     // A stray file that is neither archive nor manifest.
-    let dir = mutated("stray-file", |d| {
-        fs::write(d.join("rogue.txt"), "unsigned").expect("written");
-    });
-    let violation = coverage_violation(&dir).expect("the stray file must be refused");
-    assert!(violation.contains("unexpected file"), "{violation}");
-
-    // An archive dropped with its manifest line doctored out: the
-    // coverage rule keys on the directory, so the removal is
-    // visible through the orphaned signature.
-    let dir = mutated("dropped-archive", |d| {
-        fs::remove_file(d.join("scancipher-rs-fixture.tar.gz")).expect("removed");
-        fs::write(
-            d.join("SHA256SUMS"),
-            fs::read_to_string(d.join("SHA256SUMS"))
-                .expect("manifest")
-                .lines()
-                .filter(|l| !l.contains("fixture"))
-                .collect::<Vec<_>>()
-                .join("\n")
-                + "\n",
-        )
-        .expect("rewritten");
-    });
-    let violation = coverage_violation(&dir).expect("the dropped archive must be refused");
-    assert!(
-        violation.contains("orphaned") || violation.contains("unexpected"),
-        "{violation}"
+    assert_refused(
+        &mutated("stray-file", |d| {
+            std::fs::write(d.join("rogue.txt"), "unsigned").expect("written");
+        }),
+        "a stray unsigned file",
     );
 
-    // A checksum line that no longer matches the archive bytes.
-    let dir = mutated("bad-checksum", |d| {
-        let sums = fs::read_to_string(d.join("SHA256SUMS")).expect("manifest");
-        fs::write(d.join("SHA256SUMS"), sums.replace('6', "0")).expect("rewritten");
-    });
-    let violation = coverage_violation(&dir).expect("the mismatched checksum must be refused");
-    assert!(violation.contains("checksum mismatch"), "{violation}");
+    // An archive dropped while its manifest line remains.
+    assert_refused(
+        &mutated("dropped-archive", |d| {
+            std::fs::remove_file(d.join("scancipher-rs-fixture.tar.gz")).expect("removed");
+        }),
+        "a directory missing a listed archive",
+    );
+
+    // A checksum that no longer matches the archive bytes.
+    assert_refused(
+        &mutated("bad-checksum", |d| {
+            let sums = std::fs::read_to_string(d.join("SHA256SUMS")).expect("manifest");
+            std::fs::write(d.join("SHA256SUMS"), sums.replace('6', "0")).expect("rewritten");
+        }),
+        "a mismatched checksum",
+    );
+
+    // A junk signature replacing the archive's real one.
+    assert_refused(
+        &mutated("forged-signature", |d| {
+            std::fs::write(
+                d.join("scancipher-rs-fixture.tar.gz.minisig"),
+                "untrusted comment: forged\nRUTBBBBB\n",
+            )
+            .expect("written");
+        }),
+        "a forged archive signature",
+    );
+
+    // An orphaned signature with its archive removed.
+    assert_refused(
+        &mutated("orphaned-signature", |d| {
+            std::fs::remove_file(d.join("scancipher-rs-fixture.tar.gz")).expect("removed");
+            std::fs::remove_file(d.join("SHA256SUMS.minisig")).expect("removed");
+            std::fs::write(
+                d.join("SHA256SUMS"),
+                std::fs::read_to_string(d.join("SHA256SUMS"))
+                    .expect("manifest")
+                    .lines()
+                    .filter(|l| !l.contains("fixture"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+            .expect("rewritten");
+        }),
+        "an orphaned signature",
+    );
 }

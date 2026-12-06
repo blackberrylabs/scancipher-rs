@@ -82,11 +82,7 @@ gh release download v0.1.0 --dir release-download
 scripts/verify-release.sh release-download
 ```
 
-The verification is complete or it fails: the manifest signature, the coverage (every archive listed, nothing unsigned in the directory), the checksums, then every archive signature. The CLI crate pins the same rule in CI against a committed signed fixture and fabricated holes.
-
-The CLI crate pins the same verification path in CI: the
-`release_signing` test verifies a committed, signed fixture against
-the committed public key and fails on tampered content.
+The verification is complete or it fails: the manifest signature, the coverage (every archive in the directory listed, nothing unsigned beside them), the checksums, then every archive signature. The CLI crate pins the shipped verifier itself in CI: the `release_signing` test runs the script against the committed signed fixture and against fabricated holes.
 
 ## 5. crates.io (deferred)
 

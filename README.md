@@ -122,7 +122,7 @@ Phase 2 measure, code-filled corpus (100,000 Python files of real code, 1.0 GB, 
 
 The corpus is padded with repeated code lines, not comments: the matching engine reads every byte, so these numbers measure scanning, not I/O.
 
-Phase 7 measure on the pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted), across five runs of the guard job: **100,000 files (1 GB) scanned in 5.1 to 6.4 s, ~15,700 to 19,600 files/s** - the specification target (30 s on an 8-core laptop, section 11 of the spec) holds on a runner with half the target's cores. The `speed non-regression guard` CI job re-runs this exact measure on every push, asserts the report says 100,000 files scanned (a regression that skips files reads as speed, not as failure) and fails if the scan exceeds 60 s, twice the target. The GitHub fleet is not pinned to one CPU model, which is why the floor keeps that margin; the measured rate is printed by the job on every run.
+Phase 7 measure on the pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted), across six runs of the guard job: **100,000 files (1 GB) scanned in 5.1 to 6.4 s, ~15,700 to 19,600 files/s** - the specification target (30 s on an 8-core laptop, section 11 of the spec) holds on a runner with half the target's cores. The `speed non-regression guard` CI job re-runs this exact measure on every push, asserts the report says 100,000 files scanned (a regression that skips files reads as speed, not as failure) and fails if the scan exceeds 60 s, twice the target. The GitHub fleet is not pinned to one CPU model, which is why the floor keeps that margin; the measured rate is printed by the job on every run.
 
 ## Installation
 

@@ -7,10 +7,11 @@
 # order:
 #   1. SHA256SUMS.minisig must exist and verify: the signed manifest
 #      names exactly what a complete release is.
-#   2. Every archive on disk (scancipher-rs-*.tar.gz) is listed in
-#      SHA256SUMS, and every line of SHA256SUMS names a file that is
-#      present - a release with a removed archive and a doctored
-#      manifest fails here, not silently.
+#   2. Every archive in the directory, whatever its name, is
+#      listed in SHA256SUMS, and every line of SHA256SUMS names a
+#      file that is present - a release with a removed archive and
+#      a doctored manifest fails here, not silently, and so does a
+#      foreign-named archive smuggled next to the real ones.
 #   3. The checksums match (sha256sum -c).
 #   4. Every archive carries a .minisig that verifies.
 #
@@ -53,9 +54,15 @@ fi
 
 cd "$dir"
 shopt -s nullglob
-archives=(scancipher-rs-*.tar.gz)
+# Every archive in the directory, whatever its name: the signed
+# manifest defines the release, and an archive that is not listed
+# has no business being there - a name outside the scancipher-rs-*
+# pattern is refused exactly like an uncovered scancipher-rs-*
+# one (a review measured that pinning the glob here let a forged
+# foreign-named archive verify green).
+archives=(*.tar.gz)
 if [ ${#archives[@]} -eq 0 ]; then
-    echo "no scancipher-rs-*.tar.gz archive in $dir" >&2
+    echo "no .tar.gz archive in $dir" >&2
     exit 2
 fi
 
@@ -80,6 +87,8 @@ for archive in "${archives[@]}"; do
     fi
 done
 while read -r _sum file; do
+    # A blank line (a hand-edited manifest) is not a missing file.
+    [ -z "${_sum:-}" ] && continue
     if [ ! -f "$file" ]; then
         echo "SHA256SUMS lists $file, which is not in the directory" >&2
         exit 1
