@@ -20,7 +20,18 @@ pub fn to_cbom(report: &ScanReport) -> Value {
     for item in &report.items {
         match item.origin {
             Origin::Dependency => {
-                let key = format!("dep:{}", item.algorithm);
+                // Deduplicated by name AND version: two versions of
+                // the same library are two components with two
+                // bom-refs, which downstream CVE correlation needs.
+                let version = match &item.evidence {
+                    Some(Evidence::Pattern { excerpt }) => excerpt
+                        .rsplit(' ')
+                        .next()
+                        .filter(|v| !v.is_empty())
+                        .map(str::to_string),
+                    _ => None,
+                };
+                let key = format!("dep:{}:{}", item.algorithm, version.unwrap_or_default());
                 if !seen.insert(key) {
                     continue;
                 }
@@ -202,9 +213,10 @@ fn primitive_of(item: &CryptoItem) -> &'static str {
     let algorithm = item.algorithm.to_lowercase();
     let contains_any = |needles: &[&str]| needles.iter().any(|n| algorithm.contains(n));
     match algorithm.as_str() {
-        "md5" | "sha-1" => "hash",
+        "md5" | "sha-1" | "sha-3" => "hash",
         "des" | "3des" | "blowfish" | "aes-ecb" | "cbc" => "block-cipher",
         "rc4" => "stream-cipher",
+        "chacha20-poly1305" | "aes-gcm" => "ae",
         "iv" => "other",
         "rsa" => "pke",
         "eddsa" | "ecdsa" => "signature",

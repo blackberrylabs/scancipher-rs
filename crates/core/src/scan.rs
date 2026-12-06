@@ -75,15 +75,27 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
     // includes hidden entries and a filter keeps hidden directories
     // out by name.
     walker.hidden(false);
-    walker.filter_entry(|entry: &ignore::DirEntry| {
+    let exclude_config = Arc::clone(&config);
+    let walker_root = root.to_path_buf();
+    walker.filter_entry(move |entry: &ignore::DirEntry| {
         if entry.depth() == 0 {
             return true;
         }
-        !(entry.file_type().is_some_and(|t| t.is_dir())
+        // Hidden directories stay out, hidden files stay in.
+        if entry.file_type().is_some_and(|t| t.is_dir())
             && entry
                 .file_name()
                 .to_str()
-                .is_some_and(|name| name.starts_with('.')))
+                .is_some_and(|name| name.starts_with('.'))
+        {
+            return false;
+        }
+        // Excluded paths are pruned from the descent itself.
+        entry
+            .path()
+            .strip_prefix(&walker_root)
+            .map(|relative| !exclude_config.is_excluded(&relative.display().to_string()))
+            .unwrap_or(true)
     });
     walker.build_parallel().run(|| {
         let engine = Arc::clone(&engine);
@@ -230,9 +242,14 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         }
         for line_match in engine.scan_line(language, line) {
             let rule = &line_match.rule.rule;
-            // Configuration files are scanned for secrets only: the
-            // code rules do not apply to a YAML or JSON document.
+            // Configuration files and cryptographic material files
+            // are scanned by the secret and versioned-material rules
+            // only: the code rules do not apply to a YAML document
+            // or a PEM block.
             if language == "config" && !rule.secret {
+                continue;
+            }
+            if language == "material" && !rule.secret && rule.category != "versioned-material" {
                 continue;
             }
             // Profile severity override (specification 6.7):
@@ -250,11 +267,24 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                     } else {
                         *length
                     };
-                    let fingerprint = match (&config.secret_salt, &line_match.secret_bytes) {
-                        (Some(salt), Some(bytes)) => {
-                            Some(hmac_sha256_fingerprint(salt, bytes.as_bytes()))
+                    let fingerprint = match &config.secret_salt {
+                        None => None,
+                        Some(salt) => {
+                            if kind.starts_with("pem-") {
+                                // A PEM block fingerprints its body: the
+                                // salt detects a rotated key, the most
+                                // critical asset of the tool.
+                                Some(hmac_sha256_fingerprint(
+                                    salt,
+                                    material_body(&text, index).as_bytes(),
+                                ))
+                            } else {
+                                line_match
+                                    .secret_bytes
+                                    .as_deref()
+                                    .map(|bytes| hmac_sha256_fingerprint(salt, bytes.as_bytes()))
+                            }
                         }
-                        _ => None,
                     };
                     (
                         Some(Evidence::Secret {
@@ -265,7 +295,9 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                         // size: a PKCS#8 body varies by a few bytes
                         // between keys of the same strength, and the
                         // id stays stable for the same slot. Rotation
-                        // detection for PEM is the salt's job.
+                        // detection is the salt's job: with a salt,
+                        // the fingerprint above is the HMAC of the
+                        // block body and changes with it.
                         stable_id(
                             &rule.id,
                             &relative,
@@ -348,7 +380,9 @@ fn language_of(path: &Path) -> Option<&'static str> {
         Some("yml" | "yaml" | "json" | "properties" | "ini" | "toml" | "sh" | "env" | "conf") => {
             "config"
         }
-        Some(_) => return None,
+        // An unknown extension is still a configuration file when the
+        // name says so: .env.production, Dockerfile.prod.
+        Some(_) => return config_file_name(path),
         None => return config_file_name(path),
     };
     Some(bucket)
@@ -473,9 +507,11 @@ fn stable_id(
 }
 
 /// Truncated HMAC-SHA256 of the secret bytes under the project salt:
-/// twelve hex characters (48 bits). Enough to distinguish a rotation,
-/// far too little to reconstruct a secret that already passed the
-/// entropy gate.
+/// twenty-four hex characters (96 bits), above the MAC truncation floor
+/// (NIST SP 800-107). Enough to distinguish a rotation. The salt is a
+/// project field, therefore public: a salted id is a verification
+/// oracle for the secret at that slot, bounded only by the secrecy of
+/// the secret itself - an id confirms a guess, it does not reveal.
 fn hmac_sha256_fingerprint(salt: &str, message: &[u8]) -> String {
     const BLOCK: usize = 64;
     let key = salt.as_bytes();
@@ -495,12 +531,14 @@ fn hmac_sha256_fingerprint(salt: &str, message: &[u8]) -> String {
     }
     let inner = Sha256::digest([ipad.as_slice(), message].concat());
     let outer = Sha256::digest([opad.as_slice(), inner.as_slice()].concat());
-    format!("{outer:.12x}")
+    format!("{outer:.24x}")
 }
 
 /// Size of the PEM block body: the lines between BEGIN and END,
 /// counted in characters. The evidence of versioned material
-/// describes the material, not the marker line that matched.
+/// describes the material, not the marker line that matched. A
+/// truncated block without an END marker consumes the rest of the
+/// file: acceptable, the whole tail is versioned material.
 fn material_length(text: &str, begin_line: usize) -> u32 {
     let mut body = 0u32;
     for line in text.lines().skip(begin_line + 1) {
@@ -508,6 +546,20 @@ fn material_length(text: &str, begin_line: usize) -> u32 {
             break;
         }
         body += line.trim().chars().count() as u32;
+    }
+    body
+}
+
+/// The trimmed body lines of a PEM block, concatenated: what a salted
+/// fingerprint digests. Held in memory only, dropped right after the
+/// HMAC; never serialized, never printed.
+fn material_body(text: &str, begin_line: usize) -> String {
+    let mut body = String::new();
+    for line in text.lines().skip(begin_line + 1) {
+        if line.trim_start().starts_with("-----END") {
+            break;
+        }
+        body.push_str(line.trim());
     }
     body
 }

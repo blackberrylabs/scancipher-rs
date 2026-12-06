@@ -161,3 +161,15 @@ line = 1
 file = "app/id_pub.pem"
 rule = "INFO-PEM-PUBKEY"
 line = 1
+
+# --- secret forms over configuration files (review 3.1) ---
+
+[[expect]]
+file = "app/secrets.json"
+rule = "SECRET-KEY-LITERAL"
+line = 2
+
+[[expect]]
+file = "app/.env.production"
+rule = "SECRET-KEY-LITERAL"
+line = 1

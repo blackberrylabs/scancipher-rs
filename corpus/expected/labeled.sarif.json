@@ -9,6 +9,26 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
+                  "uri": "app/.env.production"
+                },
+                "region": {
+                  "startColumn": 1,
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "A random-looking literal assigned to a key or credential variable is a hardcoded secret. Move it to a secret manager or an environment variable and rotate the value."
+          },
+          "ruleId": "SECRET-KEY-LITERAL"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
                   "uri": "app/CryptoService.java"
                 },
                 "region": {
@@ -462,6 +482,26 @@
             "text": "Dilithium is the pre-standardization name of ML-DSA. Rename to ML-DSA and align the implementation with FIPS 204."
           },
           "ruleId": "PQC-DILITHIUM"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/secrets.json"
+                },
+                "region": {
+                  "startColumn": 3,
+                  "startLine": 2
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "A random-looking literal assigned to a key or credential variable is a hardcoded secret. Move it to a secret manager or an environment variable and rotate the value."
+          },
+          "ruleId": "SECRET-KEY-LITERAL"
         },
         {
           "level": "note",

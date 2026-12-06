@@ -269,39 +269,51 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
         }
     } else if !lock.dependencies.is_empty() {
         // lockfileVersion 1: the dependency map is recursive, the
-        // same package can appear at several nesting depths: keep the
-        // first (shallowest) occurrence.
-        let mut seen = std::collections::HashSet::new();
-        collect_v1(&lock.dependencies, raw, &mut seen, &mut out);
+        // same package can appear at several nesting depths. The
+        // inventory reports the version npm resolves at the root:
+        // the shallowest occurrence wins, so the walk is
+        // depth-first but the collection keeps the smallest depth.
+        let mut by_name: std::collections::HashMap<String, (u32, Dependency)> =
+            std::collections::HashMap::new();
+        collect_v1(&lock.dependencies, raw, 0, &mut by_name);
+        let mut entries: Vec<Dependency> = by_name.into_values().map(|(_, d)| d).collect();
+        entries.sort_by(|a, b| a.line.cmp(&b.line));
+        out.extend(entries);
     }
     out
 }
 
-/// Walk the legacy v1 dependency map recursively.
+/// Walk the legacy v1 dependency map recursively, keeping the
+/// shallowest occurrence of each package: the version npm resolves at
+/// the root, not a nested override.
 fn collect_v1(
     map: &std::collections::BTreeMap<String, serde_json::Value>,
     raw: &str,
-    seen: &mut std::collections::HashSet<String>,
-    out: &mut Vec<Dependency>,
+    depth: u32,
+    by_name: &mut std::collections::HashMap<String, (u32, Dependency)>,
 ) {
     for (name, value) in map {
-        if seen.insert(name.clone()) {
-            out.push(Dependency {
-                name: name.clone(),
-                version: value
-                    .get("version")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
-                line: line_of(raw, &format!("\"{name}\"")),
-            });
+        let entry = Dependency {
+            name: name.clone(),
+            version: value
+                .get("version")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            line: line_of(raw, &format!("\"{name}\"")),
+        };
+        match by_name.get(name) {
+            Some((known_depth, _)) if *known_depth <= depth => {}
+            _ => {
+                by_name.insert(name.clone(), (depth, entry));
+            }
         }
         if let Some(nested) = value.get("dependencies")
             && let Ok(nested) = serde_json::from_value::<
                 std::collections::BTreeMap<String, serde_json::Value>,
             >(nested.clone())
         {
-            collect_v1(&nested, raw, seen, out);
+            collect_v1(&nested, raw, depth + 1, by_name);
         }
     }
 }
@@ -369,6 +381,7 @@ fn parse_pom(raw: &str) -> Vec<Dependency> {
     let mut result = Vec::new();
     let mut in_dependency = false;
     let mut in_management = false;
+    let mut in_exclusions = false;
     let mut in_properties = false;
     let mut group = String::new();
     let mut artifact = String::new();
@@ -385,6 +398,12 @@ fn parse_pom(raw: &str) -> Vec<Dependency> {
                 let name = local_name(event.name().as_ref());
                 if name == "dependencyManagement" {
                     in_management = true;
+                } else if name == "exclusions" {
+                    // The coordinates of an <exclusion> are not the
+                    // coordinates of the dependency: they must never
+                    // overwrite them, and an excluded library must
+                    // never be inventoried as present.
+                    in_exclusions = true;
                 } else if name == "properties" {
                     in_properties = true;
                 } else if name == "dependency" {
@@ -397,6 +416,7 @@ fn parse_pom(raw: &str) -> Vec<Dependency> {
                 } else if in_properties {
                     property_name = name;
                 } else if in_dependency
+                    && !in_exclusions
                     && matches!(name.as_str(), "groupId" | "artifactId" | "version")
                 {
                     tag = name;
@@ -444,6 +464,8 @@ fn parse_pom(raw: &str) -> Vec<Dependency> {
                     }
                 } else if name == "dependencyManagement" {
                     in_management = false;
+                } else if name == "exclusions" {
+                    in_exclusions = false;
                 } else if name == "properties" {
                     in_properties = false;
                 }

@@ -51,8 +51,10 @@ reason = "migrating to GCM in Q2"
 # Secret rotation detection: without a salt, two different secrets
 # of the same length share one item id (redaction by design), so a
 # rotation passes --baseline unnoticed. Set a project salt and the id
-# embeds a truncated HMAC of the bytes: a rotated secret gets a new
-# id, and --baseline flags it.
+# embeds a truncated HMAC-SHA256 of the bytes (96 bits): a rotated
+# secret gets a new id, and --baseline flags it. The salt is a
+# project field, therefore public: a salted id confirms a guess, it
+# does not reveal the secret.
 [secrets]
 salt = "a project-wide random string"
 

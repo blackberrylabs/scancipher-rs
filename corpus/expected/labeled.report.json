@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "id": "urn:uuid:5885d1cd-f2df-531e-8a5a-4e0672910474",
-  "timestamp": "2026-12-06T11:07:19.498751071Z",
+  "id": "urn:uuid:a35a1e19-4cf0-5bf1-9dbd-d1d583e90803",
+  "timestamp": "2026-12-06T11:16:53.102481403Z",
   "target": {
     "type": "code",
     "root": "corpus/labeled"
@@ -10,9 +10,38 @@
     "version": "0.1.0-alpha.1",
     "rules_version": "2026-12.1"
   },
-  "files_scanned": 20,
+  "files_scanned": 22,
   "files_skipped": 1,
   "items": [
+    {
+      "id": "SECRET-KEY-LITERAL:app/.env.production:1:8af31bc09086",
+      "rule_id": "SECRET-KEY-LITERAL",
+      "title": "High-entropy secret literal",
+      "severity": "critical",
+      "category": "hardcoded-secret",
+      "algorithm": "Symmetric key",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/.env.production",
+        "line": 1,
+        "column": 1
+      },
+      "recommendation": "A random-looking literal assigned to a key or credential variable is a hardcoded secret. Move it to a secret manager or an environment variable and rotate the value.",
+      "cwe": "CWE-798",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "secret",
+        "type": "symmetric-key",
+        "length": 31
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
     {
       "id": "MD5-JAVA:app/CryptoService.java:6:fcafde7706a9",
       "rule_id": "MD5-JAVA",
@@ -666,6 +695,35 @@
       "alternatives": []
     },
     {
+      "id": "SECRET-KEY-LITERAL:app/secrets.json:2:17b18e87de21",
+      "rule_id": "SECRET-KEY-LITERAL",
+      "title": "High-entropy secret literal",
+      "severity": "critical",
+      "category": "hardcoded-secret",
+      "algorithm": "Symmetric key",
+      "pqc": "n/a",
+      "origin": "first-party",
+      "location": {
+        "kind": "code",
+        "file": "app/secrets.json",
+        "line": 2,
+        "column": 3
+      },
+      "recommendation": "A random-looking literal assigned to a key or credential variable is a hardcoded secret. Move it to a secret manager or an environment variable and rotate the value.",
+      "cwe": "CWE-798",
+      "referential": "NIST",
+      "evidence": {
+        "kind": "secret",
+        "type": "symmetric-key",
+        "length": 31
+      },
+      "migration": null,
+      "data_lifetime": null,
+      "migration_priority": null,
+      "breakable_today": false,
+      "alternatives": []
+    },
+    {
       "id": "PQC-HYBRID-TLS:app/server.rs:2:dae6905a28bd",
       "rule_id": "PQC-HYBRID-TLS",
       "title": "Hybrid post-quantum key exchange",
@@ -875,7 +933,7 @@
     }
   ],
   "summary": {
-    "critical": 3,
+    "critical": 5,
     "high": 11,
     "medium": 7,
     "low": 1,

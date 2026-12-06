@@ -352,7 +352,7 @@ impl Engine {
                         .last()
                         .map(|m| m.as_str())
                         .unwrap_or_else(|| captures.get(0).map(|m| m.as_str()).unwrap_or_default());
-                    if literal.len() < 16 {
+                    if literal.chars().count() < 16 {
                         continue;
                     }
                     let threshold = if literal.bytes().all(|b| b.is_ascii_hexdigit()) {

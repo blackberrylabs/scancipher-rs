@@ -908,3 +908,147 @@ fn excluded_lockfile_is_not_read() {
         "an excluded lockfile is not inventoried"
     );
 }
+
+// --- review 3.1, closure blockers ---
+
+#[test]
+fn pom_exclusions_never_fabricate_or_erase_dependencies() {
+    let dir = scratch_dir("pom-exclusions");
+    // A real Bouncy Castle dependency carrying an exclusion, plus an
+    // ordinary library whose EXCLUSION names Bouncy Castle: the
+    // exclusion coordinates must neither overwrite the real
+    // dependency nor fabricate an asset.
+    std::fs::write(
+        dir.join("pom.xml"),
+        "<project><dependencies>\n<dependency>\n<groupId>org.bouncycastle</groupId>\n<artifactId>bcprov-jdk18on</artifactId>\n<version>1.78</version>\n<exclusions><exclusion>\n<groupId>org.bouncycastle</groupId>\n<artifactId>bcprov-jdk15on</artifactId>\n</exclusion></exclusions>\n</dependency>\n<dependency>\n<groupId>com.example</groupId>\n<artifactId>ordinary-lib</artifactId>\n<version>2.0</version>\n<exclusions><exclusion>\n<groupId>org.bouncycastle</groupId>\n<artifactId>bcprov-jdk18on</artifactId>\n</exclusion></exclusions>\n</dependency>\n</dependencies></project>\n",
+    )
+    .unwrap();
+    let report = scan(&dir);
+    let maven: Vec<&CryptoItem> = report
+        .items
+        .iter()
+        .filter(|i| i.rule_id == "DEP-MAVEN")
+        .collect();
+    // Exactly one Bouncy Castle entry: the real one, at its line,
+    // with its version - never the excluded bcprov-jdk15on, and the
+    // exclusion of the ordinary library invents nothing.
+    let bcprov: Vec<&&CryptoItem> = maven
+        .iter()
+        .filter(|i| matches!(&i.evidence, Some(Evidence::Pattern { excerpt }) if excerpt.contains("bcprov")))
+        .collect();
+    assert_eq!(bcprov.len(), 1, "one real bcprov, no phantom: {maven:?}");
+    assert!(
+        matches!(&bcprov[0].evidence, Some(Evidence::Pattern { excerpt }) if excerpt.contains("1.78")),
+        "the version is the real dependency's"
+    );
+    // The exclusion inside the ordinary library invents nothing:
+    // only the real Bouncy Castle entry exists, and the excluded
+    // bcprov-jdk15on never appears.
+    assert_eq!(
+        maven.len(),
+        1,
+        "no phantom asset from any exclusion: {maven:?}"
+    );
+    assert!(
+        !maven.iter().any(|i| matches!(&i.evidence, Some(Evidence::Pattern { excerpt }) if excerpt.contains("bcprov-jdk15on"))),
+        "the excluded artifact never surfaces"
+    );
+}
+
+#[test]
+fn salted_ids_detect_a_rotated_pem_key() {
+    let dir = scratch_dir("pem-salt");
+    std::fs::write(
+        dir.join(".scancipher.toml"),
+        "[secrets]\nsalt = \"rotation-salt\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("k1.pem"),
+        "-----BEGIN TEST PRIVATE KEY-----\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END TEST PRIVATE KEY-----\n",
+    )
+    .unwrap();
+    let first = scan(&dir);
+    let id_before = first
+        .items
+        .iter()
+        .find(|i| i.rule_id == "SECRET-PEM-PRIVATE")
+        .expect("the PEM key is detected")
+        .id
+        .clone();
+    // Same slot, rotated body: with a salt, the id must change.
+    std::fs::write(
+        dir.join("k1.pem"),
+        "-----BEGIN TEST PRIVATE KEY-----\nZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ\n-----END TEST PRIVATE KEY-----\n",
+    )
+    .unwrap();
+    let second = scan(&dir);
+    let id_after = second
+        .items
+        .iter()
+        .find(|i| i.rule_id == "SECRET-PEM-PRIVATE")
+        .expect("the rotated PEM key is detected")
+        .id
+        .clone();
+    assert_ne!(
+        id_before, id_after,
+        "a salted PEM id changes when the key rotates"
+    );
+    // And the bodies never surface.
+    for report in [&first, &second] {
+        let json = serde_json::to_string(report).unwrap();
+        assert!(!json.contains("AAAAAAAAAAAAAAAA"));
+        assert!(!json.contains("ZZZZZZZZZZZZ"));
+    }
+}
+
+#[test]
+fn package_lock_v1_reports_the_root_resolved_version() {
+    let dir = scratch_dir("lockv1-depth");
+    // crypto-js appears nested (2.0.0, deep) BEFORE its direct
+    // occurrence (3.1.9, shallow): the inventory must report the
+    // version npm resolves at the root.
+    std::fs::write(
+        dir.join("package-lock.json"),
+        "{\n  \"lockfileVersion\": 1,\n  \"dependencies\": {\n    \"a-shallow\": {\"version\": \"1.0.0\", \"dependencies\": {\"crypto-js\": {\"version\": \"2.0.0\"}}},\n    \"crypto-js\": {\"version\": \"3.1.9\"}\n  }\n}\n",
+    )
+    .unwrap();
+    let report = scan(&dir);
+    let found: Vec<&CryptoItem> = report
+        .items
+        .iter()
+        .filter(|i| i.origin == Origin::Dependency && i.algorithm == "crypto-js")
+        .collect();
+    assert_eq!(found.len(), 1, "one entry for crypto-js: {found:?}");
+    assert!(
+        matches!(&found[0].evidence, Some(Evidence::Pattern { excerpt }) if excerpt.contains("3.1.9")),
+        "the shallowest occurrence wins, not the preorder first: {:?}",
+        found[0].evidence
+    );
+}
+
+#[test]
+fn maven_version_properties_resolve_or_stay_absent() {
+    let dir = scratch_dir("pom-props");
+    std::fs::write(
+        dir.join("pom.xml"),
+        "<project>\n<properties>\n<bouncy.version>1.78</bouncy.version>\n<base.version>1.78.1</base.version>\n</properties>\n<dependencies>\n<dependency>\n<groupId>org.bouncycastle</groupId>\n<artifactId>bcprov-jdk18on</artifactId>\n<version>${base.version}</version>\n</dependency>\n<dependency>\n<groupId>com.example</groupId>\n<artifactId>unresolved-lib</artifactId>\n<version>1.0${missing.suffix}</version>\n</dependency>\n</dependencies>\n</project>\n",
+    )
+    .unwrap();
+    let report = scan(&dir);
+    let maven: Vec<&CryptoItem> = report
+        .items
+        .iter()
+        .filter(|i| i.rule_id == "DEP-MAVEN")
+        .collect();
+    assert_eq!(
+        maven.len(),
+        1,
+        "the unresolved version is absent, not literal: {maven:?}"
+    );
+    assert!(
+        matches!(&maven[0].evidence, Some(Evidence::Pattern { excerpt }) if excerpt.contains("1.78.1")),
+        "chained properties resolve: {:?}",
+        maven[0].evidence
+    );
+}

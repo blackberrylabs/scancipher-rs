@@ -3,6 +3,19 @@
   "bomFormat": "CycloneDX",
   "components": [
     {
+      "bom-ref": "SECRET-KEY-LITERAL:app/.env.production:1:8af31bc09086",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "state": "compromised",
+          "type": "secret-key"
+        }
+      },
+      "description": "A random-looking literal assigned to a key or credential variable is a hardcoded secret. Move it to a secret manager or an environment variable and rotate the value.",
+      "name": "Symmetric key",
+      "type": "cryptographic-asset"
+    },
+    {
       "bom-ref": "MD5-JAVA:app/CryptoService.java:6:fcafde7706a9",
       "cryptoProperties": {
         "algorithmProperties": {
@@ -224,6 +237,19 @@
       "type": "cryptographic-asset"
     },
     {
+      "bom-ref": "SECRET-KEY-LITERAL:app/secrets.json:2:17b18e87de21",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "state": "compromised",
+          "type": "secret-key"
+        }
+      },
+      "description": "A random-looking literal assigned to a key or credential variable is a hardcoded secret. Move it to a secret manager or an environment variable and rotate the value.",
+      "name": "Symmetric key",
+      "type": "cryptographic-asset"
+    },
+    {
       "bom-ref": "PQC-HYBRID-TLS:app/server.rs:2:dae6905a28bd",
       "cryptoProperties": {
         "algorithmProperties": {
@@ -291,6 +317,7 @@
   "dependencies": [
     {
       "dependsOn": [
+        "SECRET-KEY-LITERAL:app/.env.production:1:8af31bc09086",
         "MD5-JAVA:app/CryptoService.java:6:fcafde7706a9",
         "RND-JAVA:app/CryptoService.java:10:69e2c3409206",
         "CBC-NO-MAC:app/cbc_mode.py:5:fd196a7556d4",
@@ -308,6 +335,7 @@
         "RND-JS:app/node_app.js:4:63447ba341f4",
         "PQC-KYBER:app/pqc_research.go:3:da33ba4b3aed",
         "PQC-DILITHIUM:app/pqc_research.go:4:b5fc2076dfe5",
+        "SECRET-KEY-LITERAL:app/secrets.json:2:17b18e87de21",
         "PQC-HYBRID-TLS:app/server.rs:2:dae6905a28bd",
         "INFO-PEM-CERT:app/server_cert.pem:1:61d3e3efc7cc",
         "RSA-LIB:app/small_rsa.py:1:914cbc661e7e",
@@ -323,7 +351,7 @@
       "name": "labeled",
       "type": "application"
     },
-    "timestamp": "2026-12-06T11:07:19.517358454Z",
+    "timestamp": "2026-12-06T11:16:53.121823103Z",
     "tools": {
       "components": [
         {
@@ -334,7 +362,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:5885d1cd-f2df-531e-8a5a-4e0672910474",
+  "serialNumber": "urn:uuid:a35a1e19-4cf0-5bf1-9dbd-d1d583e90803",
   "specVersion": "1.6",
   "version": 1
 }
