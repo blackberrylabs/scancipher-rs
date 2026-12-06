@@ -69,7 +69,7 @@ jobs:
       - name: System dependencies (WebKitGTK)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev javascriptcoregtk-4.1
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
       - name: Build
         run: cargo build -p scancipher-gui --all-targets
       - name: Tests (commands, exports, architecture boundary)

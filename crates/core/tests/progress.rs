@@ -28,9 +28,12 @@ fn progress_reports_every_walked_file_once_in_order() {
     let seen = seen.lock().unwrap();
     // Every walked file reports exactly once, whatever the thread
     // interleaving: the values are distinct, and sorted they form
-    // the sequence 1..=n with n the number of walked files.
-    let walked = report.files_scanned + report.files_skipped;
-    assert_eq!(seen.len(), walked as usize);
+    // the complete sequence 1..=n. The walked count n covers at
+    // least the scanned files; it is deliberately NOT compared to
+    // files_scanned + files_skipped, because the report's skipped
+    // counter also counts dependency files the walk never visited.
+    let walked = seen.len() as u32;
+    assert!(walked >= report.files_scanned);
     let mut sorted = seen.clone();
     sorted.sort_unstable();
     sorted.dedup();

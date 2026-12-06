@@ -9,10 +9,12 @@ pub mod commands;
 
 /// Build the application and run the event loop. The frontend is
 /// the committed `ui/dist` bundle; the only plugin is the save
-/// dialog the export view uses.
+/// dialog the export view uses. The application state keeps the
+/// last report server side.
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(commands::AppState::default())
         .invoke_handler(tauri::generate_handler![
             commands::scan_repo,
             commands::scan_endpoint,

@@ -6,17 +6,23 @@
 //! so an export produced from the interface is identical to the
 //! CLI's on the same target (specification section 10).
 //!
+//! The last report is kept in the application state: an export
+//! always serializes the report the engine produced, never a
+//! payload the webview hands back (a compliance artifact's
+//! integrity must not rest on the frontend).
+//!
 //! The `gui` crate never touches rule data: no `core::rules`, no
-//! `Engine`. The architecture test in `tests/architecture.rs`
+//! engine types. The architecture test in `tests/architecture.rs`
 //! freezes that boundary.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
 use scancipher_core::models::ScanReport;
 use scancipher_core::tls::audit::scan_endpoint as audit_endpoint;
 use serde::{Deserialize, Serialize};
-use tauri::Emitter;
+use tauri::{Emitter, State};
 
 /// Export formats offered by the interface, matching the CLI's
 /// `--format` values.
@@ -35,23 +41,53 @@ pub struct ProgressEvent {
     pub files_done: u32,
 }
 
+/// Application state: the report of the last scan, kept server side.
+/// The export commands serialize it; the webview never supplies it.
+#[derive(Default)]
+pub struct AppState {
+    last_report: Mutex<Option<ScanReport>>,
+}
+
+impl AppState {
+    fn store(&self, report: &ScanReport) {
+        *self.last_report.lock().unwrap() = Some(report.clone());
+    }
+
+    fn report(&self) -> Result<ScanReport, String> {
+        self.last_report
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| "no report yet: run a scan first".to_string())
+    }
+}
+
 /// Scan a directory and produce the report, emitting `scan-progress`
 /// events as the walk proceeds. The engine reports every file; the
 /// event cadence is a presentation concern, coalesced here so a
-/// 100,000-file scan does not flood the webview.
+/// 100,000-file scan does not flood the webview. The walked total
+/// comes from the engine callback, not from the report counters:
+/// `files_skipped` also counts dependency files the walk never saw.
 #[tauri::command]
-pub async fn scan_repo(app: tauri::AppHandle, root: String) -> Result<ScanReport, String> {
+pub async fn scan_repo(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+) -> Result<ScanReport, String> {
     let progress_app = app.clone();
-    let last = Arc::new(std::sync::atomic::AtomicU32::new(0));
-    let progress_last = Arc::clone(&last);
+    let last_emitted = Arc::new(AtomicU32::new(0));
+    let walked = Arc::new(AtomicU32::new(0));
+    let progress_emitted = Arc::clone(&last_emitted);
+    let progress_walked = Arc::clone(&walked);
     let options = scancipher_core::scan::ScanOptions {
         jobs: 0,
         progress: Some(Arc::new(move |done: u32| {
-            // Coalesce: at most one event per 32 files. The true
+            progress_walked.store(done, Ordering::Relaxed);
+            // Coalesce: at most one event per 32 files. The exact
             // total is emitted after the scan returns.
-            let previous = progress_last.load(std::sync::atomic::Ordering::Relaxed);
+            let previous = progress_emitted.load(Ordering::Relaxed);
             if done.saturating_sub(previous) >= 32 {
-                progress_last.store(done, std::sync::atomic::Ordering::Relaxed);
+                progress_emitted.store(done, Ordering::Relaxed);
                 let _ = progress_app.emit("scan-progress", ProgressEvent { files_done: done });
             }
         })),
@@ -63,13 +99,15 @@ pub async fn scan_repo(app: tauri::AppHandle, root: String) -> Result<ScanReport
     .await
     .map_err(|e| format!("the scan task failed: {e}"))?
     .map_err(|e| e.to_string())?;
-    // The last event carries the exact total, whatever the throttle.
+    // The last event carries the exact walked total, whatever the
+    // throttle saw: read from the callback counter, not the report.
     let _ = app.emit(
         "scan-progress",
         ProgressEvent {
-            files_done: report.files_scanned + report.files_skipped,
+            files_done: walked.load(Ordering::Relaxed),
         },
     );
+    state.store(&report);
     Ok(report)
 }
 
@@ -78,11 +116,17 @@ pub async fn scan_repo(app: tauri::AppHandle, root: String) -> Result<ScanReport
 /// progress exists for it, so the interface shows an indeterminate
 /// state between the command call and its return.
 #[tauri::command]
-pub async fn scan_endpoint(host: String, port: u16) -> Result<ScanReport, String> {
-    tauri::async_runtime::spawn_blocking(move || audit_endpoint(&host, port))
+pub async fn scan_endpoint(
+    state: State<'_, AppState>,
+    host: String,
+    port: u16,
+) -> Result<ScanReport, String> {
+    let report = tauri::async_runtime::spawn_blocking(move || audit_endpoint(&host, port))
         .await
         .map_err(|e| format!("the audit task failed: {e}"))?
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    state.store(&report);
+    Ok(report)
 }
 
 /// Serialize a report in the requested format, exactly as the CLI
@@ -102,17 +146,31 @@ pub fn render_export(report: &ScanReport, format: ExportFormat) -> Result<String
     .map_err(|e| format!("the report does not serialize: {e}"))
 }
 
-/// Write a report to `path` in the requested format. The path comes
-/// from the frontend's save dialog; the report comes from a scan
-/// the interface performed. The command serializes a `ScanReport`
+/// Write a report to `path` in the requested format. Pure core of
+/// the `export_report` command, exercised directly by the tests;
+/// the command supplies the report from the application state,
+/// never from the webview.
+pub fn write_export(
+    report: &ScanReport,
+    format: ExportFormat,
+    path: &str,
+) -> Result<String, String> {
+    let text = render_export(report, format)?;
+    std::fs::write(path, text).map_err(|e| format!("failed to write {path}: {e}"))?;
+    Ok(path.to_string())
+}
+
+/// Write the last scan's report to `path` in the requested format.
+/// The report comes from the application state (what the engine
+/// produced), never from the webview; the path comes from the
+/// frontend's save dialog. The command serializes a `ScanReport`
 /// and writes the bytes, nothing else.
 #[tauri::command]
 pub fn export_report(
-    report: ScanReport,
+    state: State<'_, AppState>,
     format: ExportFormat,
     path: String,
 ) -> Result<String, String> {
-    let text = render_export(&report, format)?;
-    std::fs::write(&path, text).map_err(|e| format!("failed to write {}: {e}", path))?;
-    Ok(path)
+    let report = state.report()?;
+    write_export(&report, format, &path)
 }

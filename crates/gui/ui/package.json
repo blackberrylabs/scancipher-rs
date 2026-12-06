@@ -4,8 +4,8 @@
   "type": "module",
   "description": "Frontend of the scancipher-rs desktop application (HTML/TypeScript + Tailwind, no framework)",
   "scripts": {
-    "build": "tsc -p . && tailwindcss -i src/input.css -o dist/app.css --minify && node build.mjs",
-    "watch": "tsc -p . --watch"
+    "build": "tsc -p . && esbuild src/main.ts --bundle --format=esm --target=es2022 --minify --outfile=dist/app.js && tailwindcss -i src/input.css -o dist/app.css --minify && node build.mjs",
+    "typecheck": "tsc -p ."
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4",
+    "esbuild": "^0.25",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

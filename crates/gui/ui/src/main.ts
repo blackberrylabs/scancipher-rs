@@ -25,6 +25,14 @@ const $ = <T extends HTMLElement>(id: string): T => {
   return el as T;
 };
 
+// Escape repository-controlled strings before they enter innerHTML:
+// file names and rule metadata come from the scanned target, never
+// from this code. Attribute context included (quotes).
+const esc = (value: unknown): string =>
+  String(value).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
+  );
+
 // ---------------------------------------------------------------- views
 
 function showView(name: string): void {
@@ -197,7 +205,7 @@ function renderReport(): void {
   $("category-filters").innerHTML = categories()
     .map(
       (cat) =>
-        `<label class="flex items-center gap-1.5 text-sm text-slate-300"><input type="checkbox" data-cat="${cat}" ${categoryFilters.has(cat) ? "checked" : ""}/> ${cat}</label>`,
+        `<label class="flex items-center gap-1.5 text-sm text-slate-300"><input type="checkbox" data-cat="${esc(cat)}" ${categoryFilters.has(cat) ? "checked" : ""}/> ${esc(cat)}</label>`,
     )
     .join("");
   document.querySelectorAll("[data-sev]").forEach((el) =>
@@ -228,10 +236,10 @@ function renderFindings(): void {
       (i) => `
       <tr class="hover:bg-slate-900/60">
         <td class="px-3 py-2 whitespace-nowrap">${severityBadge(i.severity)}</td>
-        <td class="px-3 py-2 font-mono text-xs text-cyan-300">${i.rule_id}<div class="text-slate-400 font-sans text-xs">${i.title}</div></td>
-        <td class="px-3 py-2 whitespace-nowrap text-slate-300">${i.algorithm}${i.origin === "dependency" ? ' <span class="badge bg-slate-700/30 text-slate-400">dep</span>' : ""}</td>
-        <td class="px-3 py-2 font-mono text-xs text-slate-400">${locationText(i)}</td>
-        <td class="px-3 py-2 text-slate-300">${i.recommendation}</td>
+        <td class="px-3 py-2 font-mono text-xs text-cyan-300">${esc(i.rule_id)}<div class="text-slate-400 font-sans text-xs">${esc(i.title)}</div></td>
+        <td class="px-3 py-2 whitespace-nowrap text-slate-300">${esc(i.algorithm)}${i.origin === "dependency" ? ' <span class="badge bg-slate-700/30 text-slate-400">dep</span>' : ""}</td>
+        <td class="px-3 py-2 font-mono text-xs text-slate-400">${esc(locationText(i))}</td>
+        <td class="px-3 py-2 text-slate-300">${esc(i.recommendation)}</td>
       </tr>`,
     )
     .join("");
@@ -277,10 +285,10 @@ function renderActions(): void {
       <li class="rounded-xl border border-slate-800 bg-slate-900/40 p-4 flex gap-4 items-start">
         <div class="text-2xl font-bold text-slate-600 w-8 text-center">${index + 1}</div>
         <div class="flex-1">
-          <div class="flex items-center gap-2 flex-wrap">${pBadge}<span class="font-mono text-xs text-cyan-300">${g.item.rule_id}</span><span class="badge bg-slate-700/30 text-slate-300">${g.count} detection${g.count > 1 ? "s" : ""}</span></div>
-          <p class="text-sm text-white mt-1 font-medium">${g.item.title}</p>
-          <p class="text-sm text-slate-400 mt-1">Migrate to <span class="text-cyan-300 font-medium">${g.item.migration}</span></p>
-          <p class="text-xs text-slate-500 mt-1">${g.item.recommendation}</p>
+          <div class="flex items-center gap-2 flex-wrap">${pBadge}<span class="font-mono text-xs text-cyan-300">${esc(g.item.rule_id)}</span><span class="badge bg-slate-700/30 text-slate-300">${g.count} detection${g.count > 1 ? "s" : ""}</span></div>
+          <p class="text-sm text-white mt-1 font-medium">${esc(g.item.title)}</p>
+          <p class="text-sm text-slate-400 mt-1">Migrate to <span class="text-cyan-300 font-medium">${esc(g.item.migration)}</span></p>
+          <p class="text-xs text-slate-500 mt-1">${esc(g.item.recommendation)}</p>
         </div>
       </li>`;
     })
@@ -301,7 +309,9 @@ document.querySelectorAll("[data-export]").forEach((btn) => {
     });
     if (!path) return;
     try {
-      const written = await invoke<string>("export_report", { report, format, path });
+      // The report stays server side (application state): the
+      // webview only picks the destination and the format.
+      const written = await invoke<string>("export_report", { format, path });
       $("export-status").textContent = `Written: ${written}`;
     } catch (e) {
       $("export-status").textContent = String(e);

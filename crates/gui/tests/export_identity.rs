@@ -15,7 +15,7 @@ use std::path::Path;
 
 use scancipher_core::models::ScanReport;
 use scancipher_core::scan::{ScanOptions, scan_repo};
-use scancipher_gui_lib::commands::{ExportFormat, export_report, render_export};
+use scancipher_gui_lib::commands::{ExportFormat, render_export, write_export};
 
 fn corpus_path() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/labeled")
@@ -57,7 +57,7 @@ fn export_report_writes_the_same_bytes() {
         (ExportFormat::Sarif, "sarif.json"),
     ] {
         let path = std::env::temp_dir().join(format!("scancipher-gui-{name}"));
-        let written = export_report(report.clone(), format, path.display().to_string())
+        let written = write_export(&report, format, &path.display().to_string())
             .expect("the export command writes");
         assert_eq!(written, path.display().to_string());
         let on_disk = std::fs::read_to_string(&path).expect("the file was written");

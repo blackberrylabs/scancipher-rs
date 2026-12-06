@@ -7,7 +7,10 @@ import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 const html = readFileSync("index.html", "utf8");
 writeFileSync(
   "dist/index.html",
-  html.replaceAll("dist/app.js", "app.js").replaceAll("dist/app.css", "app.css"),
+  html
+    .replaceAll("dist/app.js", "app.js")
+    .replaceAll("dist/app.css", "app.css")
+    .replaceAll("dist/icon.png", "icon.png"),
 );
 copyFileSync("../icons/128x128.png", "dist/icon.png");
 console.log("dist/index.html written");

@@ -9,7 +9,8 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noEmitOnError": true
+    "noEmitOnError": true,
+    "noEmit": true
   },
   "include": ["src"]
 }
