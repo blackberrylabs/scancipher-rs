@@ -27,6 +27,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 clap = { version = "4", features = ["derive"] }
+ignore = "0.4"
+regex = "1"
+toml = "0.9"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v5"] }
+time = { version = "0.3", features = ["formatting"] }
+encoding_rs = "0.8"
 
 # A security tool writes no unsafe without a written reason.
 [workspace.lints.rust]

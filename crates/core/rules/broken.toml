@@ -1,0 +1,162 @@
+# Broken algorithms: collisions demonstrated, unsuitable for any security use.
+# Detection requires a call or construction context, not a bare word.
+
+[[rule]]
+id = "MD5-CALL"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "MD5"
+pqc = "n/a"
+pattern = '(?i)\bmd5\s*\('
+title = "Use of MD5"
+recommendation = "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures."
+replacement = "SHA-256"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule.alternatives]]
+algorithm = "SHA-3"
+condition = "long-lived data or certification context"
+cost = "slower than SHA-256, larger state"
+
+[[rule]]
+id = "MD5-JAVA"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "MD5"
+pqc = "n/a"
+languages = ["java"]
+pattern = "(?i)MessageDigest\\.getInstance\\s*\\(\\s*[\"']MD5[\"']"
+title = "MD5 selected through Java MessageDigest"
+recommendation = "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures."
+replacement = "SHA-256"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule]]
+id = "MD5-NODE"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "MD5"
+pqc = "n/a"
+languages = ["js"]
+pattern = "(?i)createHash\\s*\\(\\s*[\"']md5[\"']"
+title = "MD5 selected through Node createHash"
+recommendation = "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures."
+replacement = "SHA-256"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule]]
+id = "SHA1-CALL"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "SHA-1"
+pqc = "n/a"
+pattern = '(?i)\bsha[-_]?1\s*\(|\bsha[-_]?1\b[^\n]{0,8}\bnew\s*\('
+title = "Use of SHA-1"
+recommendation = "Replace SHA-1 with SHA-256; SHA-1 collisions are practical."
+replacement = "SHA-256"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule]]
+id = "SHA1-JAVA"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "SHA-1"
+pqc = "n/a"
+languages = ["java"]
+pattern = "(?i)MessageDigest\\.getInstance\\s*\\(\\s*[\"']SHA-1[\"']"
+title = "SHA-1 selected through Java MessageDigest"
+recommendation = "Replace SHA-1 with SHA-256; SHA-1 collisions are practical."
+replacement = "SHA-256"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule]]
+id = "SHA1-NODE"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "SHA-1"
+pqc = "n/a"
+languages = ["js"]
+pattern = "(?i)createHash\\s*\\(\\s*[\"']sha1[\"']"
+title = "SHA-1 selected through Node createHash"
+recommendation = "Replace SHA-1 with SHA-256; SHA-1 collisions are practical."
+replacement = "SHA-256"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule]]
+id = "DES-CALL"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "DES"
+pqc = "n/a"
+pattern = '(?i)\bDES\.new\s*\('
+title = "Use of DES"
+recommendation = "Replace DES with AES-256 in GCM; DES is breakable within hours."
+replacement = "AES-256-GCM"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule]]
+id = "DES-JAVA"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "DES"
+pqc = "n/a"
+languages = ["java"]
+pattern = "Cipher\\.getInstance\\s*\\(\\s*[\"']DES[\"']"
+title = "DES selected through Java Cipher"
+recommendation = "Replace DES with AES-256 in GCM; DES is breakable within hours."
+replacement = "AES-256-GCM"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule]]
+id = "RC4-CALL"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "RC4"
+pqc = "n/a"
+pattern = '(?i)\brc4\b\s*[.(]|\barc4\.new\s*\('
+title = "Use of RC4"
+recommendation = "Replace RC4 with AES-256 in GCM; RC4 is broken in practice."
+replacement = "AES-256-GCM"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule.alternatives]]
+algorithm = "ChaCha20-Poly1305"
+condition = "no AES hardware acceleration"
+cost = "software-only, slightly slower with AES-NI"
+
+[[rule]]
+id = "RC4-JS"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "RC4"
+pqc = "n/a"
+languages = ["js"]
+pattern = "(?i)createCipheriv?\\s*\\(\\s*[\"']rc4"
+title = "RC4 selected through Node crypto"
+recommendation = "Replace RC4 with AES-256 in GCM; RC4 is broken in practice."
+replacement = "AES-256-GCM"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule]]
+id = "RC4-JAVA"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "RC4"
+pqc = "n/a"
+languages = ["java"]
+pattern = "Cipher\\.getInstance\\s*\\(\\s*[\"']RC4[\"']"
+title = "RC4 selected through Java Cipher"
+recommendation = "Replace RC4 with AES-256 in GCM; RC4 is broken in practice."
+replacement = "AES-256-GCM"
+cwe = "CWE-327"
+referential = "NIST"

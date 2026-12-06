@@ -1,0 +1,123 @@
+# Classical asymmetric cryptography: not a classical defect, but every usage
+# is breakable by a quantum adversary (Shor). Info severity by default; the
+# quantum profile raises it to Medium. Each rule carries its NIST target.
+
+[[rule]]
+id = "RSA-GEN"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+pattern = "(?i)\\bRSA\\.generate\\s*\\(|\\bgenerateKeyPair\\s*\\(\\s*\\{\\s*[\"']?name[\"']?\\s*:\\s*[\"']RSA"
+title = "RSA key generation"
+recommendation = "RSA falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule.alternatives]]
+algorithm = "ML-KEM-1024"
+condition = "CNSA 2.0 compliance"
+cost = "larger ciphertexts than ML-KEM-768"
+
+[[rule]]
+id = "RSA-JAVA"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["java"]
+pattern = "KeyPairGenerator\\.getInstance\\s*\\(\\s*[\"']RSA"
+title = "RSA key generation through Java KeyPairGenerator"
+recommendation = "RSA falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "RSA-JWT"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+pattern = '\bRS(256|384|512)\b'
+title = "RSA-based JWT algorithm"
+recommendation = "RS256/384/512 are RSA signatures and fall to a quantum adversary. Move tokens to ML-DSA-based algorithms when the ecosystem allows it."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65"
+
+[[rule]]
+id = "RSA-LIB"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+pattern = '(?i)asymmetric\.rsa|import\s+rsa\b|\bjsrsasign\b'
+title = "RSA library import"
+recommendation = "RSA falls to a quantum adversary. Inventory every use behind this import and plan the migration to ML-KEM or ML-DSA."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "ECC-GENERIC"
+category = "quantum-risk"
+severity = "info"
+algorithm = "ECC"
+pqc = "vulnerable"
+pattern = '(?i)\b(ecdsa|secp256[kr]1|prime256v1|nistp256|brainpoolp?\d+|ES256)\b'
+title = "Elliptic curve cryptography"
+recommendation = "ECC falls to a quantum adversary. Plan the migration: ML-DSA for signatures, ML-KEM hybrid for key exchange."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[[rule.alternatives]]
+algorithm = "SLH-DSA"
+condition = "certification or very long-lived signatures"
+cost = "slower verification, larger signatures"
+
+[[rule]]
+id = "ECDH-GENERIC"
+category = "quantum-risk"
+severity = "info"
+algorithm = "ECDH"
+pqc = "vulnerable"
+pattern = '(?i)\becdh\b'
+title = "ECDH key agreement"
+recommendation = "ECDH falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.alternatives]]
+algorithm = "ML-KEM-1024"
+condition = "CNSA 2.0 compliance"
+cost = "larger key shares"
+
+[[rule]]
+id = "DH-GENERIC"
+category = "quantum-risk"
+severity = "info"
+algorithm = "DH"
+pqc = "vulnerable"
+pattern = "(?i)diffie[\\s_-]?hellman|\\bDHParameter|KeyAgreement\\.getInstance\\s*\\(\\s*[\"']DH"
+title = "Diffie-Hellman key agreement"
+recommendation = "DH falls to a quantum adversary. Move key agreement to the ML-KEM hybrid."
+replacement = "X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule]]
+id = "EDDSA-GENERIC"
+category = "quantum-risk"
+severity = "info"
+algorithm = "EdDSA"
+pqc = "vulnerable"
+pattern = '(?i)\bed(25519|448)\b|\beddsa\b'
+title = "EdDSA / Ed25519 signature"
+recommendation = "EdDSA is excellent against classical adversaries and still falls to a quantum one. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65"

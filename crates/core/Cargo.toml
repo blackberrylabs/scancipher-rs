@@ -16,6 +16,13 @@ network = []
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+ignore = { workspace = true }
+regex = { workspace = true }
+toml = { workspace = true }
+sha2 = { workspace = true }
+uuid = { workspace = true }
+time = { workspace = true }
+encoding_rs = { workspace = true }
 
 [lints]
 workspace = true

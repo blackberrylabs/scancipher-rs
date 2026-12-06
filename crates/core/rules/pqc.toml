@@ -1,0 +1,109 @@
+# Post-quantum cryptography: standardized NIST algorithms (positive mentions),
+# hybrid combinations, and round-3 names still present in real code.
+
+[[rule]]
+id = "PQC-HYBRID-TLS"
+category = "pqc-detected"
+severity = "info"
+algorithm = "X25519MLKEM768"
+pqc = "pqc-hybrid"
+pattern = '(?i)x25519mlkem768|secp256r1mlkem768|kyber768draft00'
+title = "Hybrid post-quantum key exchange"
+recommendation = "Good: a hybrid classical and ML-KEM key exchange. Keep it in place."
+replacement = "X25519MLKEM768"
+referential = "ANSSI"
+
+[[rule]]
+id = "PQC-KEM"
+category = "pqc-detected"
+severity = "info"
+algorithm = "ML-KEM"
+pqc = "pqc-ready"
+pattern = '(?i)\bml[-_]?kem(-\d+)?\b'
+title = "ML-KEM (FIPS 203) in use"
+recommendation = "Good: ML-KEM is the NIST standard for key encapsulation. Prefer the X25519MLKEM768 hybrid for network protocols (ANSSI position)."
+replacement = "ML-KEM"
+referential = "NIST"
+
+[[rule]]
+id = "PQC-DSA"
+category = "pqc-detected"
+severity = "info"
+algorithm = "ML-DSA"
+pqc = "pqc-ready"
+pattern = '(?i)\bml[-_]?dsa(-\d+)?\b'
+title = "ML-DSA (FIPS 204) in use"
+recommendation = "Good: ML-DSA is the NIST standard for general signatures."
+replacement = "ML-DSA"
+referential = "NIST"
+
+[[rule]]
+id = "PQC-SLH"
+category = "pqc-detected"
+severity = "info"
+algorithm = "SLH-DSA"
+pqc = "pqc-ready"
+pattern = '(?i)\bslh[-_]?dsa\b'
+title = "SLH-DSA (FIPS 205) in use"
+recommendation = "Good: SLH-DSA is the hash-based NIST signature standard, suited to certification and long-lived use."
+replacement = "SLH-DSA"
+referential = "NIST"
+
+[[rule]]
+id = "PQC-KYBER"
+category = "pqc-detected"
+severity = "info"
+algorithm = "Kyber"
+pqc = "pqc-legacy-name"
+pattern = '(?i)\bkyber\d*\b'
+title = "Kyber: round-3 name of ML-KEM"
+recommendation = "Kyber is the pre-standardization name of ML-KEM. Rename to ML-KEM and align the implementation with FIPS 203."
+replacement = "ML-KEM"
+referential = "NIST"
+
+[[rule]]
+id = "PQC-DILITHIUM"
+category = "pqc-detected"
+severity = "info"
+algorithm = "Dilithium"
+pqc = "pqc-legacy-name"
+pattern = '(?i)\bdilithium\d*\b'
+title = "Dilithium: round-3 name of ML-DSA"
+recommendation = "Dilithium is the pre-standardization name of ML-DSA. Rename to ML-DSA and align the implementation with FIPS 204."
+replacement = "ML-DSA"
+referential = "NIST"
+
+[[rule]]
+id = "PQC-SPHINCS"
+category = "pqc-detected"
+severity = "info"
+algorithm = "SPHINCS+"
+pqc = "pqc-legacy-name"
+pattern = '(?i)\bsphincs(\+)?\b'
+title = "SPHINCS+: round-3 name of SLH-DSA"
+recommendation = "SPHINCS+ is the pre-standardization name of SLH-DSA. Rename to SLH-DSA and align the implementation with FIPS 205."
+replacement = "SLH-DSA"
+referential = "NIST"
+
+[[rule]]
+id = "PQC-FALCON"
+category = "pqc-detected"
+severity = "info"
+algorithm = "Falcon"
+pqc = "pqc-legacy-name"
+pattern = '(?i)\bfalcon(512|1024|sig|signature)\b'
+title = "Falcon: pending FN-DSA standard"
+recommendation = "Falcon is selected by NIST but FIPS 206 is not published yet. Track the standard; do not claim conformance before publication."
+replacement = "FN-DSA (when published)"
+referential = "NIST"
+
+[[rule]]
+id = "PQC-LIBOQS"
+category = "pqc-detected"
+severity = "info"
+algorithm = "liboqs"
+pqc = "pqc-legacy-name"
+pattern = '(?i)\bliboqs\b|\boqs[_-]'
+title = "liboqs: research post-quantum library"
+recommendation = "liboqs is a research library, not a certified implementation. Validate it against FIPS 203/204/205 before production use."
+replacement = "FIPS 203/204/205 implementations"

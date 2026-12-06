@@ -1,0 +1,43 @@
+# Weak cipher modes. ECB is detectable at construction sites; "CBC without MAC"
+# is a cross-file property a pattern engine cannot establish, so it stays a
+# Low hint marked to-confirm, excluded from recall thresholds.
+
+[[rule]]
+id = "ECB-MODE"
+category = "weak-mode"
+severity = "high"
+algorithm = "AES-ECB"
+pqc = "n/a"
+pattern = "(?i)mode[_]?ecb|[-/]ecb\\b|[\"']ecb[\"']"
+title = "ECB mode in use"
+recommendation = "Replace ECB with an authenticated mode: ECB leaks patterns and never composes into a secure channel."
+replacement = "AES-GCM"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule]]
+id = "ECB-JAVA"
+category = "weak-mode"
+severity = "high"
+algorithm = "AES-ECB"
+pqc = "n/a"
+languages = ["java"]
+pattern = "Cipher\\.getInstance\\s*\\(\\s*[\"'][A-Za-z0-9]+/ECB/"
+title = "ECB mode selected through Java Cipher"
+recommendation = "Replace ECB with an authenticated mode: ECB leaks patterns and never composes into a secure channel."
+replacement = "AES-GCM"
+cwe = "CWE-327"
+referential = "NIST"
+
+[[rule]]
+id = "CBC-NO-MAC"
+category = "weak-mode"
+severity = "low"
+algorithm = "CBC"
+pqc = "n/a"
+pattern = "(?i)mode[_]?cbc|[-/]cbc\\b|[\"']cbc[\"']"
+title = "CBC mode without MAC (to confirm)"
+recommendation = "CBC without authentication is vulnerable to padding oracles. Confirm the encrypted data reaches an HMAC or an AEAD; if not, switch to AES-GCM."
+replacement = "AES-GCM"
+cwe = "CWE-327"
+referential = "NIST"

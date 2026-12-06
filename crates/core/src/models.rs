@@ -34,6 +34,7 @@ pub enum PqcState {
     /// Classical asymmetric: breakable by a quantum adversary.
     Vulnerable,
     /// Symmetric or hash: no quantum exposure of its own.
+    #[serde(rename = "n/a")]
     Na,
 }
 
@@ -78,7 +79,7 @@ pub enum QuantumExposure {
 }
 
 /// Location of a detection.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Location {
     Code {

@@ -1,0 +1,87 @@
+# Non-cryptographic randomness used where a CSPRNG is expected.
+# One rule per language: the generators do not share names across languages.
+# Rust's rand::thread_rng is a CSPRNG and is deliberately not flagged.
+
+[[rule]]
+id = "RND-PY"
+category = "insecure-randomness"
+severity = "medium"
+algorithm = "random"
+pqc = "n/a"
+languages = ["py"]
+pattern = '(?i)\brandom\.(random|randint|randrange|choice|shuffle|getrandbits|uniform)\s*\('
+title = "Non-cryptographic randomness from Python's random module"
+recommendation = "Use the secrets module: secrets.token_bytes, secrets.token_hex, secrets.randbelow."
+replacement = "secrets"
+cwe = "CWE-338"
+referential = "NIST"
+
+[[rule]]
+id = "RND-JS"
+category = "insecure-randomness"
+severity = "medium"
+algorithm = "Math.random"
+pqc = "n/a"
+languages = ["js"]
+pattern = '(?i)\bMath\.random\s*\('
+title = "Non-cryptographic randomness from Math.random"
+recommendation = "Use crypto.getRandomValues in the browser, crypto.randomBytes or crypto.randomInt in Node."
+replacement = "crypto.getRandomValues"
+cwe = "CWE-338"
+referential = "NIST"
+
+[[rule]]
+id = "RND-JAVA"
+category = "insecure-randomness"
+severity = "medium"
+algorithm = "java.util.Random"
+pqc = "n/a"
+languages = ["java"]
+pattern = '(?i)\bnew\s+Random\s*\(\s*\)|\bRandom\.nextInt\s*\('
+title = "Non-cryptographic randomness from java.util.Random"
+recommendation = "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom()."
+replacement = "SecureRandom"
+cwe = "CWE-338"
+referential = "NIST"
+
+[[rule]]
+id = "RND-GO"
+category = "insecure-randomness"
+severity = "medium"
+algorithm = "math/rand"
+pqc = "n/a"
+languages = ["go"]
+pattern = '(?i)\brand\.(Intn|Int31n|Int63n|Int|Float32|Float64)\s*\('
+title = "Non-cryptographic randomness from math/rand"
+recommendation = "Use crypto/rand: crypto/rand.Read or math/big.Int with crypto/rand sources."
+replacement = "crypto/rand"
+cwe = "CWE-338"
+referential = "NIST"
+
+[[rule]]
+id = "RND-CS"
+category = "insecure-randomness"
+severity = "medium"
+algorithm = "System.Random"
+pqc = "n/a"
+languages = ["cs"]
+pattern = '(?i)\bnew\s+Random\s*\(\s*\)|\bRandom\.(Next|NextDouble)\s*\('
+title = "Non-cryptographic randomness from System.Random"
+recommendation = "Use System.Security.Cryptography.RandomNumberGenerator."
+replacement = "RandomNumberGenerator"
+cwe = "CWE-338"
+referential = "NIST"
+
+[[rule]]
+id = "RND-C"
+category = "insecure-randomness"
+severity = "medium"
+algorithm = "rand"
+pqc = "n/a"
+languages = ["c"]
+pattern = '(?i)\brand\s*\(\s*\)|\bsrand\s*\(\s*time'
+title = "Non-cryptographic randomness from C rand()"
+recommendation = "Use a CSPRNG: getrandom on Linux, arc4random_buf on BSD and macOS, BCryptGenRandom on Windows."
+replacement = "getrandom"
+cwe = "CWE-338"
+referential = "NIST"

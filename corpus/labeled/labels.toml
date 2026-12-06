@@ -1,0 +1,86 @@
+# Expected findings of the labeled corpus. Each [[expect]] entry is a
+# (file, rule, line) triple the scan must find; each [[expect.none]]
+# file must produce no finding at all.
+
+[[expect]]
+file = "app/legacy.py"
+rule = "MD5-CALL"
+line = 6
+
+[[expect]]
+file = "app/legacy.py"
+rule = "RND-PY"
+line = 10
+
+[[expect]]
+file = "app/node_app.js"
+rule = "MD5-NODE"
+line = 2
+
+[[expect]]
+file = "app/node_app.js"
+rule = "RC4-JS"
+line = 3
+
+[[expect]]
+file = "app/node_app.js"
+rule = "RND-JS"
+line = 4
+
+[[expect]]
+file = "app/CryptoService.java"
+rule = "MD5-JAVA"
+line = 6
+
+[[expect]]
+file = "app/CryptoService.java"
+rule = "RND-JAVA"
+line = 10
+
+[[expect]]
+file = "app/keys.go"
+rule = "RND-GO"
+line = 9
+
+[[expect]]
+file = "app/keys.go"
+rule = "SHA1-CALL"
+line = 13
+
+[[expect]]
+file = "app/server.rs"
+rule = "PQC-HYBRID-TLS"
+line = 2
+
+[[expect]]
+file = "app/pqc_research.go"
+rule = "PQC-KYBER"
+line = 3
+
+[[expect]]
+file = "app/pqc_research.go"
+rule = "PQC-DILITHIUM"
+line = 4
+
+[[expect]]
+file = "app/small_rsa.py"
+rule = "RSA-GEN"
+line = 3
+
+[[expect]]
+file = "app/small_rsa.py"
+rule = "SHORTKEY-ASYM"
+line = 3
+
+[[expect]]
+file = "app/eddsa.py"
+rule = "EDDSA-GENERIC"
+line = 1
+
+[[expect]]
+file = "app/cbc_mode.py"
+rule = "CBC-NO-MAC"
+line = 5
+
+[[expect.none]]
+file = "app/comments.py"

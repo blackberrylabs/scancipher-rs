@@ -1,10 +1,13 @@
 //! scancipher-core: the scancipher-rs engine.
 //!
-//! Phase 1: report data models (specification, section 8.1). The rules
-//! engine and file walking arrive in phase 2, the TLS audit in phase 4
-//! behind the `network` feature.
+//! The engine is a library without a user interface: the CLI, the MCP
+//! server and the graphical application only call it and format its
+//! results. The TLS audit lives behind the `network` feature (phase 4).
 
 pub mod models;
+pub mod quantum;
+pub mod rules;
+pub mod scan;
 
 /// Schema version of the report, bumped on every incompatible change.
 pub const SCHEMA_VERSION: u32 = 1;

@@ -1,0 +1,50 @@
+# Undersized asymmetric keys. Classical High severity, and they also set the
+# quantum block's at-risk flag: migrate immediately, regardless of data lifetime.
+# Actual PEM/DER key reading arrives with the conditional second engine iteration.
+
+[[rule]]
+id = "SHORTKEY-ASYM"
+category = "short-key"
+severity = "high"
+algorithm = "RSA"
+pqc = "vulnerable"
+pattern = '(?i)\b(rsa|dsa|dh|ecdh|ecdsa)\b[^\n]{0,40}\b(512|768|1024|1536)\b'
+title = "Undersized asymmetric key"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
+replacement = "RSA >= 3072"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule.alternatives]]
+algorithm = "ML-DSA-87"
+condition = "CNSA 2.0 compliance"
+cost = "larger signatures"
+
+[[rule]]
+id = "SHORTKEY-ASYM-REV"
+category = "short-key"
+severity = "high"
+algorithm = "RSA"
+pqc = "vulnerable"
+pattern = '(?i)\b(512|768|1024|1536)\b[^\n]{0,40}\b(rsa|dsa|dh|ecdh|ecdsa)\b'
+title = "Undersized asymmetric key"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
+replacement = "RSA >= 3072"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "SHORTKEY-GENRSA"
+category = "short-key"
+severity = "high"
+algorithm = "RSA"
+pqc = "vulnerable"
+pattern = '(?i)\bgenrsa\b[^\n]{0,12}\b(512|768|1024)\b'
+title = "Undersized RSA key generated through openssl genrsa"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
+replacement = "RSA >= 3072"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
