@@ -47,7 +47,9 @@ else
 fi
 
 cd "$dir"
-shopt -s nullglob
+# dotglob, the same definition of the release contents the verifier
+# uses: dotted archives are signed, not ignored.
+shopt -s nullglob dotglob
 # Every .tar.gz in the directory, the same definition of an
 # archive the verifier uses: the two scripts cannot disagree on
 # what a release contains (a review caught the verifier taking
@@ -57,21 +59,29 @@ if [ ${#archives[@]} -eq 0 ]; then
     echo "no .tar.gz archive in $dir" >&2
     exit 2
 fi
-# A backslash or a newline in a name makes sha256sum emit its
-# escaped manifest format, which the verifier's literal reader
-# would then refuse - the signer refuses such names up front
-# instead of producing a manifest its own verifier rejects.
+# A name the manifest format cannot carry verbatim is refused up
+# front instead of producing a manifest the verifier rejects (or a
+# tool crash): a backslash, a newline or a carriage return makes
+# sha256sum emit its escaped format; a leading or trailing
+# whitespace character is eaten by the verifier's field reader;
+# a leading dash is read as an option by the checksum tools (the
+# -- separator covers that one).
 for archive in "${archives[@]}"; do
     case "$archive" in
         *'\'* | *'
+'* | *'
 '*)
-            echo "refusing to sign $archive: a backslash or a newline in the name breaks the manifest format" >&2
+            echo "refusing to sign $archive: a backslash, a newline or a carriage return in the name breaks the manifest format" >&2
             exit 2
             ;;
     esac
+    if [[ $archive == [[:space:]]* || $archive == *[[:space:]] ]]; then
+        echo "refusing to sign $archive: a leading or trailing whitespace character in the name breaks the manifest format" >&2
+        exit 2
+    fi
 done
 
-sum_files "${archives[@]}" | sort -k2 > SHA256SUMS
+sum_files -- "${archives[@]}" | sort -k2 > SHA256SUMS
 for archive in "${archives[@]}"; do
     minisign -S -m "$archive" -s "$key" -x "$archive.minisig" \
         -t "scancipher-rs archive $archive"
@@ -80,4 +90,4 @@ minisign -S -m SHA256SUMS -s "$key" -x SHA256SUMS.minisig \
     -t "scancipher-rs release checksums"
 
 echo "signed in $dir:"
-ls -1 SHA256SUMS *.minisig
+ls -1 SHA256SUMS -- *.minisig

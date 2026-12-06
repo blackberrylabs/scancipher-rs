@@ -53,7 +53,14 @@ else
 fi
 
 cd "$dir"
-shopt -s nullglob
+# dotglob: a dotted name must not slip between the globs - a
+# review hid an unsigned archive as .scancipher-rs-1.0.0.tar.gz and
+# the verifier printed green, because * and *.tar.gz never match
+# dot files. Every entry in the directory is checked, whatever its
+# name, dotted included (a stray .DS_Store in a download directory
+# is refused too: that is what "nothing else" costs, stated in the
+# runbook).
+shopt -s nullglob dotglob
 # Every archive in the directory, whatever its name: the signed
 # manifest defines the release, and an archive that is not listed
 # has no business being there - a name outside the scancipher-rs-*

@@ -266,6 +266,23 @@ fn the_shipped_verifier_refuses_every_hole() {
         "a backslash-escape-named archive that reads as a listed one",
     );
 
+    // A dotted name (round 5): without dotglob, neither the archive
+    // enumeration nor the whitelist saw dot files, and an unsigned
+    // archive hidden as .scancipher-rs-1.0.0.tar.gz verified green.
+    assert_refused_by(
+        &mutated("hidden-archive", |d| {
+            std::fs::copy(d.join(ARCHIVES[0]), d.join(".scancipher-rs-hidden.tar.gz"))
+                .expect("copied");
+            std::fs::copy(
+                d.join(format!("{}.minisig", ARCHIVES[0])),
+                d.join(".scancipher-rs-hidden.tar.gz.minisig"),
+            )
+            .expect("copied");
+        }),
+        "a dotted-name archive hidden next to the listed ones",
+        "is not covered by SHA256SUMS",
+    );
+
     // A stray file that is neither archive nor manifest: the
     // whitelist arm.
     assert_refused(

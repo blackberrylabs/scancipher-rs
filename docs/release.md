@@ -82,7 +82,7 @@ gh release download v0.1.0 --dir release-download
 scripts/verify-release.sh release-download
 ```
 
-The verification is complete or it fails: the manifest signature, the coverage (every archive in the directory listed, nothing unsigned beside them), the checksums, then every archive signature. The CLI crate pins the shipped verifier itself in CI: the `release_signing` test runs the script against the committed signed fixture and against fabricated holes.
+The verification is complete or it fails: the manifest signature, the coverage (every entry in the directory, dotted names included, is a listed, signed archive or the manifest itself), the checksums, then every archive signature. A stray dot file in the download directory - a .DS_Store, for instance - is refused: the release directory must hold the release and nothing else, and that is the cost of the guarantee. The CLI crate pins the shipped verifier itself in CI: the `release_signing` test runs the script against the committed signed fixture and against fabricated holes.
 
 ## 5. crates.io (deferred)
 
