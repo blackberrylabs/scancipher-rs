@@ -115,9 +115,9 @@ const webview = getCurrentWebview();
 void webview.onDragDropEvent((event) => {
   if (scanning) return;
   if (event.payload.type === "enter" || event.payload.type === "over") {
-    $("dropzone").classList.add("border-cyan-500", "bg-cyan-500/5");
+    $("dropzone").classList.add("border-cyan-400", "bg-cyan-500/10");
   } else {
-    $("dropzone").classList.remove("border-cyan-500", "bg-cyan-500/5");
+    $("dropzone").classList.remove("border-cyan-400", "bg-cyan-500/10");
   }
   if (event.payload.type === "drop") {
     const path = event.payload.paths.at(0);
@@ -158,7 +158,10 @@ function renderReport(): void {
   $("report-content").classList.remove("hidden");
 
   // Quantum block on top: exposure first, the reader must never
-  // confuse it with the severity counters.
+  // Quantum hero on top: exposure first, the reader must never
+  // confuse it with the severity counters. One accent per verdict,
+  // one dominant figure, the secondary metrics demoted to a quiet
+  // caption row.
   const q = report.quantum;
   const exposureText: Record<string, string> = {
     none: "No classical asymmetric cryptography detected",
@@ -166,46 +169,67 @@ function renderReport(): void {
     "long-lived": "Classical asymmetric cryptography protecting long-lived data",
     "at-risk": "Asymmetric cryptography breakable today: migrate immediately",
   };
+  const accent =
+    q.exposure === "at-risk"
+      ? { bar: "border-l-red-500/70", wash: "bg-gradient-to-r from-red-950/30 via-slate-900/60 to-slate-900/60", pill: "badge-critical", figure: "text-red-400" }
+      : q.exposure === "none"
+        ? { bar: "border-l-sky-500/60", wash: "bg-slate-900/60", pill: "badge-info", figure: "text-sky-300" }
+        : { bar: "border-l-amber-500/60", wash: "bg-slate-900/60", pill: "badge-medium", figure: "text-white" };
   const priorities = q.migration_priorities;
   $("quantum-block").innerHTML = `
-    <div class="flex items-center gap-3 flex-wrap">
-      <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Quantum exposure</span>
-      <span class="badge ${q.exposure === "at-risk" ? "badge-critical" : q.exposure === "none" ? "badge-info" : "badge-medium"}">${q.exposure}</span>
-      ${q.at_risk ? '<span class="badge badge-critical">at risk</span>' : ""}
-    </div>
-    <p class="text-sm text-slate-400 mt-1">${exposureText[q.exposure]}</p>
-    <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 mt-4 text-sm">
-      <div><div class="text-slate-500 text-xs uppercase tracking-wider">Classical usages</div><div class="text-white font-semibold">${q.classical_usages}</div></div>
-      <div><div class="text-slate-500 text-xs uppercase tracking-wider">Long-lived</div><div class="text-white font-semibold">${q.long_lived_usages}</div></div>
-      <div><div class="text-slate-500 text-xs uppercase tracking-wider">PQC-ready usages</div><div class="text-white font-semibold">${q.pqc_ready_usages}</div></div>
-      <div><div class="text-slate-500 text-xs uppercase tracking-wider">High priority</div><div class="text-white font-semibold">${priorities.high}</div></div>
-      <div><div class="text-slate-500 text-xs uppercase tracking-wider">Medium / Low</div><div class="text-white font-semibold">${priorities.medium} / ${priorities.low}</div></div>
+    <div class="rounded-xl border border-slate-700/80 border-l-4 ${accent.bar} ${accent.wash} p-6">
+      <div class="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-3 flex-wrap">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Quantum exposure</span>
+            <span class="badge ${accent.pill}">${q.exposure}</span>
+          </div>
+          <p class="text-2xl font-semibold text-white mt-2.5">${exposureText[q.exposure]}</p>
+        </div>
+        <div class="shrink-0 text-right">
+          <div class="text-5xl font-semibold tabular-nums leading-none ${accent.figure}">${q.classical_usages}</div>
+          <div class="text-xs text-slate-400 mt-2">classical asymmetric usages to migrate</div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2 mt-5 pt-4 border-t border-slate-800 text-sm">
+        <div><span class="font-semibold text-slate-200 tabular-nums">${q.long_lived_usages}</span> <span class="text-slate-500">long-lived ${q.long_lived_usages === 1 ? "usage" : "usages"}</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${q.pqc_ready_usages}</span> <span class="text-slate-500">PQC-ready ${q.pqc_ready_usages === 1 ? "usage" : "usages"}</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.high}</span> <span class="text-slate-500">high-priority ${priorities.high === 1 ? "migration" : "migrations"}</span></div>
+        <div><span class="font-semibold text-slate-200 tabular-nums">${priorities.medium} / ${priorities.low}</span> <span class="text-slate-500">medium / low</span></div>
+      </div>
     </div>`;
 
+  // One toolbar: the per-severity and per-category counts live inside
+  // the filter chips, so the old summary strip disappears.
   const s = report.summary;
-  const chip = (label: string, value: number, cls: string) =>
-    `<span class="badge ${cls}">${label}: ${value}</span>`;
-  $("summary-chips").innerHTML =
-    chip("critical", s.critical, "badge-critical") +
-    chip("high", s.high, "badge-high") +
-    chip("medium", s.medium, "badge-medium") +
-    chip("low", s.low, "badge-low") +
-    chip("info", s.info, "badge-info") +
-    `<span class="badge bg-slate-700/30 text-slate-300">suppressed: ${s.suppressed}</span>` +
-    `<span class="badge bg-slate-700/30 text-slate-300">files scanned: ${report.files_scanned}</span>` +
-    `<span class="badge bg-slate-700/30 text-slate-300">files skipped: ${report.files_skipped}</span>`;
+  const sevCount: Record<Severity, number> = {
+    critical: s.critical,
+    high: s.high,
+    medium: s.medium,
+    low: s.low,
+    info: s.info,
+  };
+  const sevCountColor: Record<Severity, string> = {
+    critical: "text-red-400",
+    high: "text-orange-400",
+    medium: "text-amber-300",
+    low: "text-slate-400",
+    info: "text-sky-300",
+  };
+  const catCount = new Map<string, number>();
+  for (const item of report.items) catCount.set(item.category, (catCount.get(item.category) ?? 0) + 1);
 
   // Filters: severity checkboxes and category checkboxes.
   $("severity-filters").innerHTML = severityOrder
     .map(
       (sev) =>
-        `<label class="flex items-center gap-1.5 text-sm text-slate-300"><input type="checkbox" data-sev="${sev}" ${severityFilters.has(sev) ? "checked" : ""}/> ${sev}</label>`,
+        `<label class="filter-chip"><input type="checkbox" data-sev="${sev}" ${severityFilters.has(sev) ? "checked" : ""}/><span>${sev}</span><span class="filter-count ${sevCountColor[sev]}">${sevCount[sev]}</span></label>`,
     )
     .join("");
   $("category-filters").innerHTML = categories()
     .map(
       (cat) =>
-        `<label class="flex items-center gap-1.5 text-sm text-slate-300"><input type="checkbox" data-cat="${esc(cat)}" ${categoryFilters.has(cat) ? "checked" : ""}/> ${esc(cat)}</label>`,
+        `<label class="filter-chip"><input type="checkbox" data-cat="${esc(cat)}" ${categoryFilters.has(cat) ? "checked" : ""}/><span>${esc(cat)}</span><span class="filter-count">${catCount.get(cat) ?? 0}</span></label>`,
     )
     .join("");
   document.querySelectorAll("[data-sev]").forEach((el) =>
@@ -234,15 +258,16 @@ function renderFindings(): void {
   $("findings-body").innerHTML = items
     .map(
       (i) => `
-      <tr class="hover:bg-slate-900/60">
-        <td class="px-3 py-2 whitespace-nowrap">${severityBadge(i.severity)}</td>
-        <td class="px-3 py-2 font-mono text-xs text-cyan-300">${esc(i.rule_id)}<div class="text-slate-400 font-sans text-xs">${esc(i.title)}</div></td>
-        <td class="px-3 py-2 whitespace-nowrap text-slate-300">${esc(i.algorithm)}${i.origin === "dependency" ? ' <span class="badge bg-slate-700/30 text-slate-400">dep</span>' : ""}</td>
-        <td class="px-3 py-2 font-mono text-xs text-slate-400">${esc(locationText(i))}</td>
-        <td class="px-3 py-2 text-slate-300">${esc(i.recommendation)}</td>
+      <tr class="hover:bg-slate-800/40 transition-colors duration-100">
+        <td class="px-4 py-3 align-top whitespace-nowrap">${severityBadge(i.severity)}</td>
+        <td class="px-4 py-3 align-top font-mono text-xs text-cyan-300">${esc(i.rule_id)}<div class="text-slate-400 font-sans text-xs mt-0.5">${esc(i.title)}</div></td>
+        <td class="px-4 py-3 align-top whitespace-nowrap text-slate-300">${esc(i.algorithm)}${i.origin === "dependency" ? ' <span class="badge badge-neutral">dep</span>' : ""}</td>
+        <td class="px-4 py-3 align-top font-mono text-xs text-slate-400 break-all">${esc(locationText(i))}</td>
+        <td class="px-4 py-3 align-top text-slate-300 leading-relaxed">${esc(i.recommendation)}</td>
       </tr>`,
     )
     .join("");
+  $("report-footer").textContent = `${report.files_scanned} files scanned · ${report.files_skipped} skipped · ${report.summary.suppressed} suppressed`;
 }
 
 // ---------------------------------------------------------------- actions
@@ -282,13 +307,13 @@ function renderActions(): void {
       const p = g.item.migration_priority ?? "low";
       const pBadge = `<span class="badge ${p === "high" ? "badge-critical" : p === "medium" ? "badge-medium" : "badge-low"}">${p} priority</span>`;
       return `
-      <li class="rounded-xl border border-slate-800 bg-slate-900/40 p-4 flex gap-4 items-start">
-        <div class="text-2xl font-bold text-slate-600 w-8 text-center">${index + 1}</div>
-        <div class="flex-1">
-          <div class="flex items-center gap-2 flex-wrap">${pBadge}<span class="font-mono text-xs text-cyan-300">${esc(g.item.rule_id)}</span><span class="badge bg-slate-700/30 text-slate-300">${g.count} detection${g.count > 1 ? "s" : ""}</span></div>
-          <p class="text-sm text-white mt-1 font-medium">${esc(g.item.title)}</p>
-          <p class="text-sm text-slate-400 mt-1">Migrate to <span class="text-cyan-300 font-medium">${esc(g.item.migration)}</span></p>
-          <p class="text-xs text-slate-500 mt-1">${esc(g.item.recommendation)}</p>
+      <li class="rounded-xl border border-slate-800 bg-slate-900/40 hover:border-slate-600 transition-colors duration-150 p-5 flex gap-4 items-start">
+        <div class="shrink-0 h-8 w-8 rounded-lg bg-slate-800/60 flex items-center justify-center text-sm font-semibold text-slate-400">${index + 1}</div>
+        <div class="flex-1 min-w-0">
+          <p class="text-base font-medium text-white">${esc(g.item.title)}</p>
+          <div class="flex items-center gap-2 flex-wrap mt-1.5">${pBadge}<span class="badge badge-neutral font-mono normal-case tracking-normal">${esc(g.item.rule_id)}</span><span class="badge badge-neutral">${g.count} detection${g.count > 1 ? "s" : ""}</span></div>
+          <p class="text-sm text-slate-300 mt-2.5">Migrate to <span class="font-mono text-cyan-300 font-medium">${esc(g.item.migration)}</span></p>
+          <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">${esc(g.item.recommendation)}</p>
         </div>
       </li>`;
     })

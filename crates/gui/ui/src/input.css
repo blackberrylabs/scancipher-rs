@@ -2,38 +2,66 @@
 @source "../index.html";
 @source "./main.ts";
 
+@layer base {
+  /* Keyboard focus is always visible: cyan outline on every control. */
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid rgb(34 211 238 / 0.7);
+    outline-offset: 2px;
+  }
+}
+
 @layer components {
   .nav-btn {
-    @apply px-4 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition-colors;
+    @apply px-4 py-1.5 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 transition-colors duration-150;
   }
   .nav-btn[data-active="true"] {
-    @apply bg-cyan-500/15 text-cyan-300;
+    @apply bg-cyan-500/15 text-cyan-200 ring-1 ring-cyan-500/30;
   }
   .btn-primary {
-    @apply px-4 py-2 rounded-lg text-sm font-medium bg-cyan-600 hover:bg-cyan-500 text-white transition-colors disabled:opacity-40 disabled:pointer-events-none;
+    @apply px-4 py-2 rounded-lg text-sm font-semibold bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors duration-150 disabled:opacity-40 disabled:pointer-events-none;
   }
   .btn-secondary {
-    @apply px-4 py-2 rounded-lg text-sm font-medium border border-slate-700 hover:border-slate-500 text-slate-200 transition-colors disabled:opacity-40 disabled:pointer-events-none;
+    @apply px-4 py-2 rounded-lg text-sm font-medium border border-slate-700 text-slate-200 hover:bg-slate-800/70 hover:border-slate-500 transition-colors duration-150 disabled:opacity-40 disabled:pointer-events-none;
   }
   .empty-state {
     @apply rounded-xl border border-dashed border-slate-700 bg-slate-900/40 px-6 py-14 text-center text-slate-500 text-sm;
   }
+  /* One pill shape for every severity, everywhere it appears. */
   .badge {
-    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide;
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide border;
   }
   .badge-critical {
-    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide bg-red-500/15 text-red-400;
+    @apply border-red-500/30 bg-red-500/15 text-red-400;
   }
   .badge-high {
-    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide bg-orange-500/15 text-orange-400;
+    @apply border-orange-500/30 bg-orange-500/15 text-orange-400;
   }
   .badge-medium {
-    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide bg-amber-500/15 text-amber-300;
+    @apply border-amber-500/30 bg-amber-500/15 text-amber-300;
   }
   .badge-low {
-    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide bg-slate-500/15 text-slate-300;
+    @apply border-slate-400/30 bg-slate-400/15 text-slate-300;
   }
   .badge-info {
-    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide bg-sky-500/15 text-sky-300;
+    @apply border-sky-500/30 bg-sky-500/15 text-sky-300;
+  }
+  .badge-neutral {
+    @apply border-slate-600/40 bg-slate-700/30 text-slate-300;
+  }
+  /* Filter chips: native checkboxes restyled, counts inline. */
+  .filter-chip {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-700 bg-slate-800/40 text-sm text-slate-300 cursor-pointer hover:border-slate-500 transition-colors duration-150 has-[:checked]:border-cyan-500/50 has-[:checked]:bg-cyan-500/10 has-[:checked]:text-cyan-200;
+  }
+  .filter-chip input[type="checkbox"] {
+    @apply accent-cyan-500 w-3.5 h-3.5 cursor-pointer;
+  }
+  .filter-count {
+    @apply ml-0.5 px-1.5 rounded-full bg-slate-950/60 text-[11px] font-semibold tabular-nums text-slate-400;
+  }
+  .filter-chip:has(input:checked) .filter-count {
+    @apply text-cyan-300/80;
   }
 }
