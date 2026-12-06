@@ -698,3 +698,213 @@ fn oversized_dependency_file_is_skipped_and_counted() {
 fn crate_size_threshold() -> usize {
     scancipher_core::scan::MAX_FILE_BYTES as usize + 1024 * 1024
 }
+
+// --- debt I7: a salt makes a rotated secret visible to --baseline ---
+
+#[test]
+fn salted_ids_distinguish_a_rotated_secret() {
+    let dir = scratch_dir("salt");
+    std::fs::write(
+        dir.join("creds.py"),
+        "api_key = \"Xk9mVk3qPz7bN2wRs8tYc1uJh4Gd6Ae\"\n",
+    )
+    .unwrap();
+    // Without a salt: same place, same length, same id - a rotation
+    // is invisible. This is the documented default.
+    let first = scan(&dir);
+    let id_before = secret_id(&first);
+    std::fs::write(
+        dir.join("creds.py"),
+        "api_key = \"Qp1zXs7cVb3nMk9jHg5fD2sLr8tYw4E\"\n",
+    )
+    .unwrap();
+    let second = scan(&dir);
+    assert_eq!(
+        id_before,
+        secret_id(&second),
+        "without a salt, ids are not injective (documented limit)"
+    );
+
+    // With a project salt: the rotated secret gets a new id.
+    std::fs::write(
+        dir.join(".scancipher.toml"),
+        "[secrets]\nsalt = \"project-salt-for-tests\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("creds.py"),
+        "api_key = \"Xk9mVk3qPz7bN2wRs8tYc1uJh4Gd6Ae\"\n",
+    )
+    .unwrap();
+    let salted_first = scan(&dir);
+    let salted_id_before = secret_id(&salted_first);
+    std::fs::write(
+        dir.join("creds.py"),
+        "api_key = \"Qp1zXs7cVb3nMk9jHg5fD2sLr8tYw4E\"\n",
+    )
+    .unwrap();
+    let salted_second = scan(&dir);
+    let salted_id_after = secret_id(&salted_second);
+    assert_ne!(
+        salted_id_before, salted_id_after,
+        "a salted id changes when the secret rotates"
+    );
+    // The fingerprint is an HMAC, never the bytes: both reports stay
+    // free of the secret.
+    for report in [&salted_first, &salted_second] {
+        let json = serde_json::to_string(report).unwrap();
+        assert!(!json.contains("Xk9mVk3qPz7bN2wRs8tYc1uJh4Gd6Ae"));
+        assert!(!json.contains("Qp1zXs7cVb3nMk9jHg5fD2sLr8tYw4E"));
+    }
+}
+
+fn secret_id(report: &ScanReport) -> String {
+    report
+        .items
+        .iter()
+        .find(|i| i.rule_id == "SECRET-KEY-LITERAL")
+        .expect("the secret is detected")
+        .id
+        .clone()
+}
+
+// --- debt I8, I9, I10, M4, M5: the dependency parsers ---
+
+#[test]
+fn dependency_parsers_read_lockfiles_correctly() {
+    let dir = scratch_dir("lockfiles");
+
+    // package-lock.json v1: the legacy recursive dependencies map.
+    std::fs::write(
+        dir.join("package-lock.json"),
+        "{\n  \"lockfileVersion\": 1,\n  \"dependencies\": {\n    \"crypto-js\": {\"version\": \"4.1.1\"},\n    \"left-pad\": {\"version\": \"2.0.0\", \"dependencies\": {\"tweetnacl\": {\"version\": \"1.0.3\"}}}\n  }\n}\n",
+    )
+    .unwrap();
+    // A scoped package is not its bare name: @acme/crypto-js must
+    // NOT be inventoried as crypto-js.
+    std::fs::write(
+        dir.join("package-lock.json"),
+        "{\n  \"packages\": {\n    \"node_modules/@acme/crypto-js\": {\"version\": \"4.2.0\"},\n    \"node_modules/jose\": {\"version\": \"5.2.0\"}\n  }\n}\n",
+    )
+    .unwrap();
+    // go.sum: the /go.mod duplicate lines are skipped, one entry per
+    // actual version, at its real line.
+    std::fs::write(
+        dir.join("go.sum"),
+        "example.com/noise v1.0.0 h1:aaaa\nexample.com/noise v1.0.0/go.mod h1:bbbb\ngolang.org/x/crypto v0.31.0 h1:cccc\ngolang.org/x/crypto v0.31.0/go.mod h1:dddd\n",
+    )
+    .unwrap();
+    // pom.xml: ${property} versions are resolved, and entries under
+    // dependencyManagement are declared, not present: excluded.
+    std::fs::write(
+        dir.join("pom.xml"),
+        "<project>\n<properties>\n<bouncy.version>1.78</bouncy.version>\n</properties>\n<dependencyManagement><dependencies><dependency>\n<groupId>org.bouncycastle</groupId>\n<artifactId>bcpkix-jdk18on</artifactId>\n<version>${bouncy.version}</version>\n</dependency></dependencies></dependencyManagement>\n<dependencies><dependency>\n<groupId>org.bouncycastle</groupId>\n<artifactId>bcprov-jdk18on</artifactId>\n<version>${bouncy.version}</version>\n</dependency></dependencies>\n</project>\n",
+    )
+    .unwrap();
+
+    let report = scan(&dir);
+    let deps: Vec<&CryptoItem> = report
+        .items
+        .iter()
+        .filter(|i| i.origin == Origin::Dependency)
+        .collect();
+
+    // npm: the scoped package is out, jose is in.
+    assert!(
+        deps.iter().any(|i| i.algorithm == "jose"),
+        "jose is inventoried"
+    );
+    assert!(
+        !deps.iter().any(|i| i.rule_id == "DEP-NPM"
+            && matches!(&i.evidence, Some(Evidence::Pattern { excerpt }) if excerpt.contains("@acme"))),
+        "the scoped package is not its bare name"
+    );
+    // npm v1 was replaced by the v3 fixture in this dir: at least the
+    // v1 shape is covered by its own dedicated check below.
+    // go.sum: one entry for x/crypto v0.31.0, at its real line.
+    let go = deps
+        .iter()
+        .find(|i| i.rule_id == "DEP-GO")
+        .expect("the go.sum module is inventoried");
+    match &go.location {
+        Location::Code { file, line, .. } => {
+            assert_eq!(file, "go.sum");
+            assert_eq!(*line, 3, "the go.sum line is the real entry line");
+        }
+        _ => panic!("go location"),
+    }
+    assert_eq!(
+        deps.iter().filter(|i| i.rule_id == "DEP-GO").count(),
+        1,
+        "the /go.mod duplicate line is skipped"
+    );
+    // pom: bcprov present with the resolved property, bcpkix excluded
+    // (dependencyManagement).
+    let pom: Vec<&CryptoItem> = deps
+        .iter()
+        .filter(|i| i.rule_id == "DEP-MAVEN")
+        .copied()
+        .collect();
+    assert_eq!(
+        pom.len(),
+        1,
+        "only the actual dependency, not the managed one"
+    );
+    match &pom[0].evidence {
+        Some(Evidence::Pattern { excerpt }) => {
+            assert!(
+                excerpt.contains("1.78"),
+                "the bouncy.version property is resolved: {excerpt}"
+            )
+        }
+        _ => panic!("evidence"),
+    }
+}
+
+#[test]
+fn package_lock_v1_is_inventoried() {
+    let dir = scratch_dir("lockv1");
+    std::fs::write(
+        dir.join("package-lock.json"),
+        "{\n  \"lockfileVersion\": 1,\n  \"dependencies\": {\n    \"crypto-js\": {\"version\": \"4.1.1\"},\n    \"left-pad\": {\"version\": \"2.0.0\", \"dependencies\": {\"tweetnacl\": {\"version\": \"1.0.3\"}}}\n  }\n}\n",
+    )
+    .unwrap();
+    let report = scan(&dir);
+    let names: Vec<&str> = report
+        .items
+        .iter()
+        .filter(|i| i.origin == Origin::Dependency)
+        .map(|i| i.algorithm.as_str())
+        .collect();
+    assert!(names.contains(&"crypto-js"), "crypto-js: {names:?}");
+    assert!(
+        names.contains(&"tweetnacl"),
+        "the nested dependency is walked: {names:?}"
+    );
+    assert!(!names.contains(&"left-pad"));
+}
+
+#[test]
+fn excluded_lockfile_is_not_read() {
+    let dir = scratch_dir("excluded-lock");
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        "[[package]]\nname = \"rustls\"\nversion = \"0.23.22\"\n",
+    )
+    .unwrap();
+    let before = scan(&dir);
+    assert!(
+        before.items.iter().any(|i| i.rule_id == "DEP-CARGO"),
+        "the lockfile is read by default"
+    );
+    std::fs::write(
+        dir.join(".scancipher.toml"),
+        "[exclude]\npaths = [\"Cargo.lock\"]\n",
+    )
+    .unwrap();
+    let after = scan(&dir);
+    assert!(
+        !after.items.iter().any(|i| i.rule_id == "DEP-CARGO"),
+        "an excluded lockfile is not inventoried"
+    );
+}

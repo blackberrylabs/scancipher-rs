@@ -205,3 +205,72 @@ fn copy_corpus(from: &Path, to: &Path) {
         }
     }
 }
+
+/// No secret bytes on any human or machine surface, end to end: the
+/// corpus carries a fake private key; none of its body may appear,
+/// through any window of 6 characters, in text, quiet, JSON, CBOM,
+/// SARIF, the --output file, the --baseline file or --explain.
+#[test]
+fn fake_key_body_never_reaches_any_cli_surface() {
+    let corpus = corpus().to_string();
+    let key_path = format!("{corpus}/app/fake_key.pem");
+    let pem = std::fs::read_to_string(&key_path).expect("the fake key fixture exists");
+    let body: Vec<String> = pem
+        .lines()
+        .filter(|l| !l.starts_with("-----"))
+        .map(|l| l.trim().to_string())
+        .collect();
+    assert!(body.iter().all(|l| l.len() >= 16));
+
+    let work = scratch_dir("leak");
+    let output = work.join("report.json");
+    let baseline = work.join("baseline.json");
+    let surfaces: Vec<String> = vec![
+        run(&["scan-repo", corpus.as_str()]).1,
+        run(&["--quiet", "scan-repo", corpus.as_str()]).1,
+        run(&["--format", "json", "scan-repo", corpus.as_str()]).1,
+        run(&["--format", "cbom", "scan-repo", corpus.as_str()]).1,
+        run(&["--format", "sarif", "scan-repo", corpus.as_str()]).1,
+        run(&["--explain", "SECRET-PEM-PRIVATE"]).1,
+        {
+            let _ = run(&[
+                "--format",
+                "json",
+                "--output",
+                output.to_str().unwrap(),
+                "scan-repo",
+                corpus.as_str(),
+            ]);
+            std::fs::read_to_string(&output).unwrap_or_default()
+        },
+        {
+            let _ = run(&[
+                "--format",
+                "json",
+                "--output",
+                baseline.to_str().unwrap(),
+                "scan-repo",
+                corpus.as_str(),
+            ]);
+            let _ = run(&[
+                "--baseline",
+                baseline.to_str().unwrap(),
+                "scan-repo",
+                corpus.as_str(),
+            ]);
+            std::fs::read_to_string(&baseline).unwrap_or_default()
+        },
+    ];
+
+    for line in &body {
+        for window in line.as_bytes().windows(6) {
+            let window = String::from_utf8_lossy(window);
+            for (index, surface) in surfaces.iter().enumerate() {
+                assert!(
+                    !surface.contains(window.as_ref()),
+                    "secret bytes surfaced on surface {index}: {window}"
+                );
+            }
+        }
+    }
+}

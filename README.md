@@ -48,6 +48,14 @@ rule = "CBC-NO-MAC"
 until = "2027-06-30"
 reason = "migrating to GCM in Q2"
 
+# Secret rotation detection: without a salt, two different secrets
+# of the same length share one item id (redaction by design), so a
+# rotation passes --baseline unnoticed. Set a project salt and the id
+# embeds a truncated HMAC of the bytes: a rotated secret gets a new
+# id, and --baseline flags it.
+[secrets]
+salt = "a project-wide random string"
+
 # Data lifetime annotations, by path prefix (specification 6.4):
 # what the classical asymmetric cryptography of a path protects
 # decides its migration priority - long is high, unknown is medium,

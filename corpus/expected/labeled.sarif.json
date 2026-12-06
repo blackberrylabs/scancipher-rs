@@ -1,5 +1,5 @@
 {
-  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
   "runs": [
     {
       "results": [
@@ -610,12 +610,16 @@
           "name": "scancipher-rs",
           "rules": [
             {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
               "fullDescription": {
                 "text": "Replace 3DES with AES-256 in GCM; the 64-bit block size exposes it to birthday attacks."
               },
               "id": "3DES-PY",
               "name": "3DES_PY",
               "properties": {
+                "security-severity": "5.0",
                 "tags": [
                   "deprecated-algorithm",
                   "3DES"
@@ -626,12 +630,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
               "fullDescription": {
                 "text": "Replace Blowfish with AES-256 in GCM; its 64-bit block size and unstandardized mode use make it a poor choice."
               },
               "id": "BLOWFISH-GENERIC",
               "name": "BLOWFISH_GENERIC",
               "properties": {
+                "security-severity": "5.0",
                 "tags": [
                   "deprecated-algorithm",
                   "Blowfish"
@@ -642,12 +650,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
               "fullDescription": {
                 "text": "CBC without authentication is vulnerable to padding oracles. Confirm the encrypted data reaches an HMAC or an AEAD; if not, switch to AES-GCM."
               },
               "id": "CBC-NO-MAC",
               "name": "CBC_NO_MAC",
               "properties": {
+                "security-severity": "2.5",
                 "tags": [
                   "weak-mode",
                   "CBC"
@@ -658,12 +670,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "Replace ECB with an authenticated mode: ECB leaks patterns and never composes into a secure channel."
               },
               "id": "ECB-MODE",
               "name": "ECB_MODE",
               "properties": {
+                "security-severity": "7.5",
                 "tags": [
                   "weak-mode",
                   "AES-ECB"
@@ -674,12 +690,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "note"
+              },
               "fullDescription": {
                 "text": "EdDSA is excellent against classical adversaries and still falls to a quantum one. Plan the move to ML-DSA."
               },
               "id": "EDDSA-GENERIC",
               "name": "EDDSA_GENERIC",
               "properties": {
+                "security-severity": "0.0",
                 "tags": [
                   "quantum-risk",
                   "EdDSA"
@@ -690,12 +710,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "note"
+              },
               "fullDescription": {
                 "text": "A committed certificate is public material, not a secret, but it belongs to deployment configuration rather than source. Feed it to the CBOM inventory and track its expiry."
               },
               "id": "INFO-PEM-CERT",
               "name": "INFO_PEM_CERT",
               "properties": {
+                "security-severity": "0.0",
                 "tags": [
                   "versioned-material",
                   "Certificate"
@@ -706,12 +730,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "note"
+              },
               "fullDescription": {
                 "text": "A committed public key is public material, not a secret. It feeds the CBOM inventory; pin its fingerprint instead of trusting the file blindly."
               },
               "id": "INFO-PEM-PUBKEY",
               "name": "INFO_PEM_PUBKEY",
               "properties": {
+                "security-severity": "0.0",
                 "tags": [
                   "versioned-material",
                   "Public key"
@@ -722,12 +750,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures."
               },
               "id": "MD5-CALL",
               "name": "MD5_CALL",
               "properties": {
+                "security-severity": "7.5",
                 "tags": [
                   "broken-algorithm",
                   "MD5"
@@ -738,12 +770,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures."
               },
               "id": "MD5-JAVA",
               "name": "MD5_JAVA",
               "properties": {
+                "security-severity": "7.5",
                 "tags": [
                   "broken-algorithm",
                   "MD5"
@@ -754,12 +790,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures."
               },
               "id": "MD5-NEW",
               "name": "MD5_NEW",
               "properties": {
+                "security-severity": "7.5",
                 "tags": [
                   "broken-algorithm",
                   "MD5"
@@ -770,12 +810,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures."
               },
               "id": "MD5-NODE",
               "name": "MD5_NODE",
               "properties": {
+                "security-severity": "7.5",
                 "tags": [
                   "broken-algorithm",
                   "MD5"
@@ -786,12 +830,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "note"
+              },
               "fullDescription": {
                 "text": "Dilithium is the pre-standardization name of ML-DSA. Rename to ML-DSA and align the implementation with FIPS 204."
               },
               "id": "PQC-DILITHIUM",
               "name": "PQC_DILITHIUM",
               "properties": {
+                "security-severity": "0.0",
                 "tags": [
                   "pqc-detected",
                   "Dilithium"
@@ -802,12 +850,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "note"
+              },
               "fullDescription": {
                 "text": "Good: a hybrid classical and ML-KEM key exchange. Keep it in place."
               },
               "id": "PQC-HYBRID-TLS",
               "name": "PQC_HYBRID_TLS",
               "properties": {
+                "security-severity": "0.0",
                 "tags": [
                   "pqc-detected",
                   "X25519MLKEM768"
@@ -818,12 +870,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "note"
+              },
               "fullDescription": {
                 "text": "Kyber is the pre-standardization name of ML-KEM. Rename to ML-KEM and align the implementation with FIPS 203."
               },
               "id": "PQC-KYBER",
               "name": "PQC_KYBER",
               "properties": {
+                "security-severity": "0.0",
                 "tags": [
                   "pqc-detected",
                   "Kyber"
@@ -834,12 +890,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "Replace RC4 with AES-256 in GCM; RC4 is broken in practice."
               },
               "id": "RC4-JS",
               "name": "RC4_JS",
               "properties": {
+                "security-severity": "7.5",
                 "tags": [
                   "broken-algorithm",
                   "RC4"
@@ -850,12 +910,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
               "fullDescription": {
                 "text": "Use crypto/rand: crypto/rand.Read or math/big.Int with crypto/rand sources."
               },
               "id": "RND-GO",
               "name": "RND_GO",
               "properties": {
+                "security-severity": "5.0",
                 "tags": [
                   "insecure-randomness",
                   "math/rand"
@@ -866,12 +930,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
               "fullDescription": {
                 "text": "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom()."
               },
               "id": "RND-JAVA",
               "name": "RND_JAVA",
               "properties": {
+                "security-severity": "5.0",
                 "tags": [
                   "insecure-randomness",
                   "java.util.Random"
@@ -882,12 +950,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
               "fullDescription": {
                 "text": "Use crypto.getRandomValues in the browser, crypto.randomBytes or crypto.randomInt in Node."
               },
               "id": "RND-JS",
               "name": "RND_JS",
               "properties": {
+                "security-severity": "5.0",
                 "tags": [
                   "insecure-randomness",
                   "Math.random"
@@ -898,12 +970,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
               "fullDescription": {
                 "text": "Use the secrets module: secrets.token_bytes, secrets.token_hex, secrets.randbelow."
               },
               "id": "RND-PY",
               "name": "RND_PY",
               "properties": {
+                "security-severity": "5.0",
                 "tags": [
                   "insecure-randomness",
                   "random"
@@ -914,12 +990,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "note"
+              },
               "fullDescription": {
                 "text": "RSA falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
               },
               "id": "RSA-GEN",
               "name": "RSA_GEN",
               "properties": {
+                "security-severity": "0.0",
                 "tags": [
                   "quantum-risk",
                   "RSA"
@@ -930,12 +1010,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "note"
+              },
               "fullDescription": {
                 "text": "RSA falls to a quantum adversary. Inventory every use behind this import and plan the migration to ML-KEM or ML-DSA."
               },
               "id": "RSA-LIB",
               "name": "RSA_LIB",
               "properties": {
+                "security-severity": "0.0",
                 "tags": [
                   "quantum-risk",
                   "RSA"
@@ -946,12 +1030,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "A random-looking literal assigned to a key or credential variable is a hardcoded secret. Move it to a secret manager or an environment variable and rotate the value."
               },
               "id": "SECRET-KEY-LITERAL",
               "name": "SECRET_KEY_LITERAL",
               "properties": {
+                "security-severity": "9.0",
                 "tags": [
                   "hardcoded-secret",
                   "Symmetric key"
@@ -962,12 +1050,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "A private key belongs to a secret manager or a locked key directory, never to the repository. Rotate the key: anything versioned once is compromised. git filter-repo can erase the history."
               },
               "id": "SECRET-PEM-PRIVATE",
               "name": "SECRET_PEM_PRIVATE",
               "properties": {
+                "security-severity": "9.0",
                 "tags": [
                   "hardcoded-secret",
                   "Private key"
@@ -978,12 +1070,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "Replace SHA-1 with SHA-256; SHA-1 collisions are practical."
               },
               "id": "SHA1-CALL",
               "name": "SHA1_CALL",
               "properties": {
+                "security-severity": "7.5",
                 "tags": [
                   "broken-algorithm",
                   "SHA-1"
@@ -994,12 +1090,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "Replace SHA-1 with SHA-256; SHA-1 collisions are practical."
               },
               "id": "SHA1-NEW",
               "name": "SHA1_NEW",
               "properties": {
+                "security-severity": "7.5",
                 "tags": [
                   "broken-algorithm",
                   "SHA-1"
@@ -1010,12 +1110,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
               },
               "id": "SHORTKEY-ASYM",
               "name": "SHORTKEY_ASYM",
               "properties": {
+                "security-severity": "7.5",
                 "tags": [
                   "short-key",
                   "RSA"
@@ -1026,12 +1130,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "The curve offers less than 112 bits of security and is breakable today; move to P-256 or X25519, and plan the post-quantum migration."
               },
               "id": "WEAK-CURVE",
               "name": "WEAK_CURVE",
               "properties": {
+                "security-severity": "7.5",
                 "tags": [
                   "short-key",
                   "ECC"
@@ -1042,12 +1150,16 @@
               }
             },
             {
+              "defaultConfiguration": {
+                "level": "error"
+              },
               "fullDescription": {
                 "text": "A fixed IV or nonce breaks the security contract of the cipher; with GCM, nonce reuse is catastrophic. Generate a fresh IV per message."
               },
               "id": "WEAK-IV-LITERAL",
               "name": "WEAK_IV_LITERAL",
               "properties": {
+                "security-severity": "9.0",
                 "tags": [
                   "weak-iv",
                   "IV"

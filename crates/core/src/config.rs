@@ -26,6 +26,12 @@ pub struct ScanConfig {
     pub suppressions: Vec<Suppression>,
     /// Data lifetime annotations: path prefix to lifetime.
     pub lifetimes: Vec<(String, DataLifetime)>,
+    /// Optional project salt: when present, secret item ids embed a
+    /// truncated HMAC of the secret bytes, so a rotated secret gets a
+    /// new id and --baseline flags the rotation. Without a salt, ids
+    /// hash only (kind, length): two different secrets at the same
+    /// place share an id, a documented limit (specification 8.1).
+    pub secret_salt: Option<String>,
 }
 
 /// One dated suppression.
@@ -83,6 +89,7 @@ impl ScanConfig {
             exclude: parsed.exclude.map(|e| e.paths).unwrap_or_default(),
             suppressions,
             lifetimes,
+            secret_salt: parsed.secrets.and_then(|s| s.salt),
         })
     }
 
@@ -148,6 +155,13 @@ struct RawConfig {
     exclude: Option<RawExclude>,
     suppress: Option<Vec<RawSuppress>>,
     lifetime: Option<HashMap<String, DataLifetime>>,
+    secrets: Option<RawSecrets>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSecrets {
+    salt: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

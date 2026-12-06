@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "id": "urn:uuid:ae340442-c879-55cc-b195-012092fb8b11",
-  "timestamp": "2026-12-06T10:57:26.565051079Z",
+  "id": "urn:uuid:5885d1cd-f2df-531e-8a5a-4e0672910474",
+  "timestamp": "2026-12-06T11:07:19.498751071Z",
   "target": {
     "type": "code",
     "root": "corpus/labeled"
@@ -238,7 +238,7 @@
       "alternatives": []
     },
     {
-      "id": "SECRET-PEM-PRIVATE:app/fake_key.pem:1:830b90925d43",
+      "id": "SECRET-PEM-PRIVATE:app/fake_key.pem:1:787ac0346904",
       "rule_id": "SECRET-PEM-PRIVATE",
       "title": "Private key material in the code base",
       "severity": "critical",
@@ -258,7 +258,7 @@
       "evidence": {
         "kind": "secret",
         "type": "pem-private-key",
-        "length": 37
+        "length": 72
       },
       "migration": null,
       "data_lifetime": null,
@@ -267,7 +267,7 @@
       "alternatives": []
     },
     {
-      "id": "SECRET-KEY-LITERAL:app/hardcoded.py:3:9e9be3cd520d",
+      "id": "SECRET-KEY-LITERAL:app/hardcoded.py:3:9f91ae34e9d0",
       "rule_id": "SECRET-KEY-LITERAL",
       "title": "High-entropy secret literal",
       "severity": "critical",

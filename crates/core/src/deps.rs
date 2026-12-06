@@ -7,6 +7,7 @@
 use serde::Deserialize;
 use std::path::Path;
 
+use crate::config::ScanConfig;
 use crate::models::{CryptoItem, Evidence, Location, Origin, PqcState, Severity};
 
 /// The embedded known-library table.
@@ -30,6 +31,15 @@ struct KnownLibFile {
     lib: Vec<KnownLib>,
 }
 
+/// One dependency entry read from a lockfile: exact name, version
+/// when pinned, and the real line it was read from.
+#[derive(Debug, Clone)]
+struct Dependency {
+    name: String,
+    version: String,
+    line: u32,
+}
+
 /// Load the embedded known-library table.
 pub fn load_known_libs() -> Result<Vec<KnownLib>, String> {
     let parsed: KnownLibFile = toml::from_str(DEPENDENCIES_RAW)
@@ -50,16 +60,21 @@ const DEP_FILES: &[&str] = &[
 /// package list per manager; only known cryptographic libraries are
 /// reported. Transitive coverage varies by package manager and the
 /// report says so instead of suggesting otherwise. Returns the items
-/// and the count of dependency files skipped (absent, unreadable or
-/// over the size cap): a skipped inventory file is a hole the report
-/// must show, not hide.
-pub fn scan_dependencies(root: &Path) -> (Vec<CryptoItem>, u32) {
+/// and the count of dependency files skipped (absent, excluded,
+/// unreadable or over the size cap): a skipped inventory file is a
+/// hole the report must show, not hide.
+pub fn scan_dependencies(root: &Path, config: &ScanConfig) -> (Vec<CryptoItem>, u32) {
     let Ok(known) = load_known_libs() else {
         return (Vec::new(), 0);
     };
     let mut items = Vec::new();
     let mut skipped = 0u32;
     for file in DEP_FILES {
+        // Exclusions govern the dependency inventory too: an excluded
+        // lockfile is not read.
+        if config.is_excluded(file) {
+            continue;
+        }
         let path = root.join(file);
         if !path.is_file() {
             continue;
@@ -78,7 +93,7 @@ pub fn scan_dependencies(root: &Path) -> (Vec<CryptoItem>, u32) {
             skipped += 1;
             continue;
         };
-        let entries: Vec<(String, String)> = match *file {
+        let entries: Vec<Dependency> = match *file {
             "Cargo.lock" => parse_cargo_lock(&raw),
             "package-lock.json" => parse_package_lock(&raw),
             "go.sum" => parse_go_sum(&raw),
@@ -86,21 +101,18 @@ pub fn scan_dependencies(root: &Path) -> (Vec<CryptoItem>, u32) {
             "pom.xml" => parse_pom(&raw),
             _ => Vec::new(),
         };
-        for (name, version) in entries {
+        for entry in entries {
+            let manager = manager_of(file);
             let Some(lib) = known
                 .iter()
-                .find(|l| l.manager == manager_of(file) && l.matches(&name))
+                .find(|l| l.manager == manager && l.matches(&entry.name, manager))
             else {
                 continue;
             };
-            let line = raw
-                .lines()
-                .position(|l| l.contains(&name))
-                .map(|i| i as u32 + 1)
-                .unwrap_or(1);
-            items.push(dependency_item(file, line, lib, &version));
+            items.push(dependency_item(file, entry.line, lib, &entry.version));
         }
     }
+    items.sort_by(|a, b| a.id.cmp(&b.id));
     (items, skipped)
 }
 
@@ -116,14 +128,20 @@ fn manager_of(file: &str) -> &'static str {
 }
 
 impl KnownLib {
-    /// A dependency matches a known library by exact package name,
-    /// module path, or groupId:artifactId.
-    fn matches(&self, name: &str) -> bool {
-        self.r#match == name
-            || name
-                .rsplit('/')
-                .next()
-                .is_some_and(|last| last == self.r#match)
+    /// A dependency matches a known library. npm compares the full
+    /// name: a scoped package (`@acme/crypto-js`) is not `crypto-js`.
+    /// Other managers fall back to the last path segment, which for
+    /// them never carries a scope.
+    fn matches(&self, name: &str, manager: &str) -> bool {
+        if self.r#match == name {
+            return true;
+        }
+        if manager == "npm" {
+            return false;
+        }
+        name.rsplit('/')
+            .next()
+            .is_some_and(|last| last == self.r#match)
     }
 }
 
@@ -180,8 +198,17 @@ fn stable_suffix(version: &str) -> String {
         .collect()
 }
 
-/// `Cargo.lock`: [[package]] entries.
-fn parse_cargo_lock(raw: &str) -> Vec<(String, String)> {
+/// Line of the first raw line containing `needle`, 1-based.
+fn line_of(raw: &str, needle: &str) -> u32 {
+    raw.lines()
+        .position(|l| l.contains(needle))
+        .map(|i| i as u32 + 1)
+        .unwrap_or(1)
+}
+
+/// `Cargo.lock`: [[package]] entries; the line is the `name = "..."`
+/// entry of the package.
+fn parse_cargo_lock(raw: &str) -> Vec<Dependency> {
     #[derive(Deserialize)]
     struct Lock {
         package: Vec<Package>,
@@ -192,127 +219,254 @@ fn parse_cargo_lock(raw: &str) -> Vec<(String, String)> {
         version: String,
     }
     toml::from_str::<Lock>(raw)
-        .map(|l| l.package.into_iter().map(|p| (p.name, p.version)).collect())
+        .map(|l| {
+            l.package
+                .into_iter()
+                .map(|p| Dependency {
+                    line: line_of(raw, &format!("name = \"{}\"", p.name)),
+                    name: p.name,
+                    version: p.version,
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
-/// `package-lock.json`: the packages table, lockfileVersion 2 and 3.
-fn parse_package_lock(raw: &str) -> Vec<(String, String)> {
+/// `package-lock.json`: the packages table (lockfileVersion 2 and 3)
+/// and the legacy recursive dependencies map (version 1).
+fn parse_package_lock(raw: &str) -> Vec<Dependency> {
     #[derive(serde::Deserialize)]
     struct Lock {
         #[serde(default)]
         packages: std::collections::BTreeMap<String, serde_json::Value>,
+        #[serde(default)]
+        dependencies: std::collections::BTreeMap<String, serde_json::Value>,
     }
     let Ok(lock) = serde_json::from_str::<Lock>(raw) else {
         return Vec::new();
     };
-    lock.packages
-        .into_iter()
-        .filter_map(|(path, value)| {
+    let mut out = Vec::new();
+    if !lock.packages.is_empty() {
+        for (path, value) in &lock.packages {
             // Keys are "node_modules/<name>", nested dependencies
             // repeat the marker; the empty key is the root package.
             if !path.contains("node_modules/") {
-                return None;
+                continue;
             }
-            let name = path.rsplit("node_modules/").next()?.to_string();
+            let name = path.rsplit("node_modules/").next().unwrap_or_default();
             if name.is_empty() {
-                return None;
+                continue;
             }
-            let version = value
-                .get("version")
-                .and_then(|v| v.as_str())
-                .unwrap_or_default()
-                .to_string();
-            Some((name, version))
-        })
-        .collect()
+            out.push(Dependency {
+                name: name.to_string(),
+                version: value
+                    .get("version")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                line: line_of(raw, &format!("\"{path}\"")),
+            });
+        }
+    } else if !lock.dependencies.is_empty() {
+        // lockfileVersion 1: the dependency map is recursive, the
+        // same package can appear at several nesting depths: keep the
+        // first (shallowest) occurrence.
+        let mut seen = std::collections::HashSet::new();
+        collect_v1(&lock.dependencies, raw, &mut seen, &mut out);
+    }
+    out
 }
 
-/// `go.sum`: one module per line, "path version hash hash".
-fn parse_go_sum(raw: &str) -> Vec<(String, String)> {
-    raw.lines()
-        .filter_map(|line| {
-            let mut parts = line.split_whitespace();
-            let path = parts.next()?;
-            let version = parts.next()?;
-            Some((path.to_string(), version.to_string()))
-        })
-        .collect()
+/// Walk the legacy v1 dependency map recursively.
+fn collect_v1(
+    map: &std::collections::BTreeMap<String, serde_json::Value>,
+    raw: &str,
+    seen: &mut std::collections::HashSet<String>,
+    out: &mut Vec<Dependency>,
+) {
+    for (name, value) in map {
+        if seen.insert(name.clone()) {
+            out.push(Dependency {
+                name: name.clone(),
+                version: value
+                    .get("version")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                line: line_of(raw, &format!("\"{name}\"")),
+            });
+        }
+        if let Some(nested) = value.get("dependencies")
+            && let Ok(nested) = serde_json::from_value::<
+                std::collections::BTreeMap<String, serde_json::Value>,
+            >(nested.clone())
+        {
+            collect_v1(&nested, raw, seen, out);
+        }
+    }
+}
+
+/// `go.sum`: one module per line, "path version hash hash". The /go.mod
+/// duplicate lines are skipped and (path, version) pairs deduplicated:
+/// one entry per actual module version.
+fn parse_go_sum(raw: &str) -> Vec<Dependency> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for (index, line) in raw.lines().enumerate() {
+        let mut parts = line.split_whitespace();
+        let (Some(path), Some(version)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        if version.ends_with("/go.mod") {
+            continue;
+        }
+        if seen.insert(format!("{path} {version}")) {
+            out.push(Dependency {
+                name: path.to_string(),
+                version: version.to_string(),
+                line: index as u32 + 1,
+            });
+        }
+    }
+    out
 }
 
 /// `requirements.txt`: one package per line, name followed by a
 /// version operator.
-fn parse_requirements(raw: &str) -> Vec<(String, String)> {
+fn parse_requirements(raw: &str) -> Vec<Dependency> {
     raw.lines()
-        .filter_map(|line| {
+        .enumerate()
+        .filter_map(|(index, line)| {
             let line = line.trim();
-            if line.is_empty() || line.starts_with('#') || line.starts_with('-') {
+            if line.is_empty()
+                || line.starts_with('#')
+                || line.starts_with('-')
+                || line.starts_with("git+")
+            {
                 return None;
             }
             let (name, version) = line
                 .split_once(['=', '<', '>', '~', '!'])
                 .unwrap_or((line, ""));
-            Some((
-                name.trim().to_lowercase(),
-                version.trim().trim_matches('=').trim().to_string(),
-            ))
+            Some(Dependency {
+                name: name.trim().to_lowercase(),
+                version: version.trim().trim_matches('=').trim().to_string(),
+                line: index as u32 + 1,
+            })
         })
         .collect()
 }
 
-/// `pom.xml`: <dependency> entries, groupId:artifactId coordinates.
-/// Namespace prefixes are stripped from tag names.
-fn parse_pom(raw: &str) -> Vec<(String, String)> {
+/// `pom.xml`: <dependency> entries with groupId:artifactId
+/// coordinates. Entries under <dependencyManagement> are declared,
+/// not necessarily present: they are excluded and the exclusion is
+/// documented. ${property} versions are resolved against the
+/// <properties> of the file when possible; unresolved ones are
+/// treated as absent. Namespace prefixes are stripped from tag names.
+fn parse_pom(raw: &str) -> Vec<Dependency> {
     use quick_xml::events::Event;
     let mut reader = quick_xml::Reader::from_str(raw);
     let mut result = Vec::new();
     let mut in_dependency = false;
+    let mut in_management = false;
+    let mut in_properties = false;
     let mut group = String::new();
     let mut artifact = String::new();
     let mut version = String::new();
     let mut tag = String::new();
+    let mut artifact_line = 1u32;
+    let mut invalid = false;
+    let mut properties: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    let mut property_name = String::new();
     loop {
         match reader.read_event() {
             Ok(Event::Start(event)) => {
                 let name = local_name(event.name().as_ref());
-                match name.as_str() {
-                    "dependency" => {
-                        in_dependency = true;
-                        group.clear();
-                        artifact.clear();
-                        version.clear();
-                        tag.clear();
-                    }
-                    "groupId" | "artifactId" | "version" if in_dependency => {
-                        tag = name;
-                    }
-                    _ => tag.clear(),
+                if name == "dependencyManagement" {
+                    in_management = true;
+                } else if name == "properties" {
+                    in_properties = true;
+                } else if name == "dependency" {
+                    in_dependency = true;
+                    invalid = false;
+                    group.clear();
+                    artifact.clear();
+                    version.clear();
+                    tag.clear();
+                } else if in_properties {
+                    property_name = name;
+                } else if in_dependency
+                    && matches!(name.as_str(), "groupId" | "artifactId" | "version")
+                {
+                    tag = name;
                 }
             }
-            Ok(Event::Text(text)) if in_dependency && !tag.is_empty() => {
+            Ok(Event::Text(text)) => {
                 let value = String::from_utf8_lossy(&text).trim().to_string();
-                match tag.as_str() {
-                    "groupId" => group = value,
-                    "artifactId" => artifact = value,
-                    "version" => version = value,
-                    _ => {}
+                if in_properties && !property_name.is_empty() {
+                    properties.insert(property_name.clone(), value);
+                    property_name.clear();
+                } else if in_dependency && !tag.is_empty() {
+                    match tag.as_str() {
+                        "groupId" => group = value,
+                        "artifactId" => {
+                            artifact = value;
+                            artifact_line =
+                                line_of(raw, &format!("<artifactId>{artifact}</artifactId>"));
+                        }
+                        "version" => version = value,
+                        _ => {}
+                    }
                 }
+            }
+            Ok(Event::GeneralRef(_)) if in_dependency => {
+                // An entity in a coordinate: the entry cannot be read
+                // reliably, skip it rather than guess.
+                invalid = true;
             }
             Ok(Event::End(event)) => {
                 let name = local_name(event.name().as_ref());
                 if name == "dependency" && in_dependency {
-                    if !group.is_empty() && !artifact.is_empty() {
-                        result.push((format!("{group}:{artifact}"), version.clone()));
-                    }
                     in_dependency = false;
+                    let resolved = resolve_property(&version, &properties);
+                    if !invalid
+                        && !in_management
+                        && !group.is_empty()
+                        && !artifact.is_empty()
+                        && let Some(version) = resolved
+                    {
+                        result.push(Dependency {
+                            name: format!("{group}:{artifact}"),
+                            version,
+                            line: artifact_line,
+                        });
+                    }
+                } else if name == "dependencyManagement" {
+                    in_management = false;
+                } else if name == "properties" {
+                    in_properties = false;
                 }
                 tag.clear();
+                property_name.clear();
             }
             Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
     }
     result
+}
+
+/// Resolve a `${name}` version against the properties; None when the
+/// reference stays unresolved.
+fn resolve_property(
+    version: &str,
+    properties: &std::collections::HashMap<String, String>,
+) -> Option<String> {
+    if let Some(name) = version.strip_prefix("${").and_then(|v| v.strip_suffix('}')) {
+        return properties.get(name).cloned();
+    }
+    Some(version.to_string())
 }
 
 /// Local tag name without its namespace prefix.

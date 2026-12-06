@@ -225,14 +225,40 @@ fn explain(rule_id: &str) -> u8 {
     let Some(rule) = rules.iter().find(|r| r.id == rule_id) else {
         return usage_error(&format!("unknown rule: {rule_id}"));
     };
+    // The effective severity follows the profile of the project the
+    // command runs in, when a .scancipher.toml sits in the current
+    // directory.
+    let config = scancipher_core::config::ScanConfig::load(Path::new(".")).unwrap_or_default();
     println!("{}: {}", rule.id, rule.title);
-    println!(
-        "  category: {}, severity: {}, algorithm: {}, pqc: {}",
-        rule.category,
-        severity_str(rule.severity),
-        rule.algorithm,
-        pqc_str(rule.pqc),
-    );
+    if config.profile.includes(&rule.profiles) {
+        match config.profile.severity_override(rule) {
+            Some(raised) => println!(
+                "  category: {}, severity: {} (raised from {} by the {} profile), algorithm: {}, pqc: {}",
+                rule.category,
+                severity_str(raised),
+                severity_str(rule.severity),
+                config.profile.as_str(),
+                rule.algorithm,
+                pqc_str(rule.pqc),
+            ),
+            None => println!(
+                "  category: {}, severity: {}, algorithm: {}, pqc: {}",
+                rule.category,
+                severity_str(rule.severity),
+                rule.algorithm,
+                pqc_str(rule.pqc),
+            ),
+        }
+    } else {
+        println!(
+            "  category: {}, severity: {} (inactive under the {} profile), algorithm: {}, pqc: {}",
+            rule.category,
+            severity_str(rule.severity),
+            config.profile.as_str(),
+            rule.algorithm,
+            pqc_str(rule.pqc),
+        );
+    }
     println!("  pattern: {}", rule.pattern);
     println!("  finding: {}", rule.recommendation);
     println!("  replace with: {}", rule.replacement);

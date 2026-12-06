@@ -237,13 +237,19 @@ pub struct CompiledRule {
 /// One match on a line: the rule, the 1-based column, and either the
 /// excerpt or, for secret rules, the redacted (kind, length) pair.
 /// The excerpt of a secret rule never leaves the matching loop.
-#[derive(Debug)]
+/// `secret_bytes` is the one deliberate exception: the captured
+/// literal, held in memory for the caller to fingerprint (salted id),
+/// then dropped. It is never serialized, never printed: the struct
+/// carries no Debug impl on purpose, so no panic message can leak it.
 pub struct LineMatch<'a> {
     pub rule: &'a CompiledRule,
     pub column: usize,
     pub excerpt: String,
     /// Redacted evidence for secret rules.
     pub secret: Option<(String, u32)>,
+    /// Transient captured literal of an entropy-gated secret rule,
+    /// dropped by the caller after fingerprinting.
+    pub secret_bytes: Option<String>,
 }
 
 /// The matching engine: one regex per rule, bucketed by language and
@@ -378,6 +384,7 @@ impl Engine {
                         column,
                         excerpt: String::new(),
                         secret,
+                        secret_bytes: Some(literal.to_string()),
                     });
                 } else if let Some(m) = compiled.regex.find(line) {
                     let column = line[..m.start()].chars().count() + 1;
@@ -399,6 +406,7 @@ impl Engine {
                         column,
                         excerpt,
                         secret,
+                        secret_bytes: None,
                     });
                 }
             }

@@ -120,7 +120,7 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
     // Dependency inventory: the libraries of the project, marked
     // `dependency` and distinct from first-party code.
     let mut items = items.into_inner().unwrap();
-    let (dependency_items, dependency_files_skipped) = deps::scan_dependencies(root);
+    let (dependency_items, dependency_files_skipped) = deps::scan_dependencies(root, &config);
     items.extend(dependency_items);
     // Stable order: relative path, line, rule id.
     items.sort_by(|a, b| (&a.location, a.rule_id.as_str()).cmp(&(&b.location, b.rule_id.as_str())));
@@ -239,26 +239,50 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             // overrides only ever elevate.
             let severity = profile.severity_override(rule).unwrap_or(rule.severity);
             // Secret rules: the matched text never leaves this loop.
-            // Evidence is redacted to (kind, length) and the stable
-            // id hash excludes the secret bytes.
+            // Evidence is redacted to (kind, length) - for PEM
+            // material, the length of the block body, not of the
+            // marker - and the stable id hash excludes the secret
+            // bytes unless a salt turns them into a truncated HMAC.
             let (evidence, id) = match &line_match.secret {
-                Some((kind, length)) => (
-                    Some(Evidence::Secret {
-                        kind: kind.clone(),
-                        length: *length,
-                    }),
-                    stable_id(
-                        &rule.id,
-                        &relative,
-                        line_number,
-                        Some((kind.as_str(), *length)),
-                    ),
-                ),
+                Some((kind, length)) => {
+                    let length = if kind.starts_with("pem-") {
+                        material_length(&text, index)
+                    } else {
+                        *length
+                    };
+                    let fingerprint = match (&config.secret_salt, &line_match.secret_bytes) {
+                        (Some(salt), Some(bytes)) => {
+                            Some(hmac_sha256_fingerprint(salt, bytes.as_bytes()))
+                        }
+                        _ => None,
+                    };
+                    (
+                        Some(Evidence::Secret {
+                            kind: kind.clone(),
+                            length,
+                        }),
+                        // The id of a PEM block does not depend on its
+                        // size: a PKCS#8 body varies by a few bytes
+                        // between keys of the same strength, and the
+                        // id stays stable for the same slot. Rotation
+                        // detection for PEM is the salt's job.
+                        stable_id(
+                            &rule.id,
+                            &relative,
+                            line_number,
+                            Some((
+                                kind.as_str(),
+                                if kind.starts_with("pem-") { 0 } else { length },
+                            )),
+                            fingerprint.as_deref(),
+                        ),
+                    )
+                }
                 None => (
                     Some(Evidence::Pattern {
                         excerpt: line_match.excerpt.clone(),
                     }),
-                    stable_id(&rule.id, &relative, line_number, None),
+                    stable_id(&rule.id, &relative, line_number, None, None),
                 ),
             };
             let item = CryptoItem {
@@ -416,8 +440,18 @@ fn is_comment(language: &str, line: &str) -> bool {
 
 /// Stable item id: rule, relative path, line number, short hash of the
 /// normalized context. Secret items hash only (kind, length): the
-/// secret bytes and the line text never enter the digest.
-fn stable_id(rule_id: &str, file: &str, line_number: u32, secret: Option<(&str, u32)>) -> String {
+/// secret bytes and the line text never enter the digest. When the
+/// project configures a salt, a truncated HMAC of the bytes joins the
+/// digest instead: a rotated secret gets a new id, --baseline flags
+/// the rotation, and the HMAC is too short to invert (specification
+/// 8.1).
+fn stable_id(
+    rule_id: &str,
+    file: &str,
+    line_number: u32,
+    secret: Option<(&str, u32)>,
+    fingerprint: Option<&str>,
+) -> String {
     let mut hasher = Sha256::new();
     hasher.update(rule_id.as_bytes());
     hasher.update(b"|");
@@ -429,9 +463,53 @@ fn stable_id(rule_id: &str, file: &str, line_number: u32, secret: Option<(&str, 
         hasher.update(kind.as_bytes());
         hasher.update(b"|");
         hasher.update(length.to_string().as_bytes());
+        hasher.update(b"|");
+        if let Some(fingerprint) = fingerprint {
+            hasher.update(fingerprint.as_bytes());
+        }
     }
     let digest = hasher.finalize();
     format!("{rule_id}:{file}:{line_number}:{digest:.12x}")
+}
+
+/// Truncated HMAC-SHA256 of the secret bytes under the project salt:
+/// twelve hex characters (48 bits). Enough to distinguish a rotation,
+/// far too little to reconstruct a secret that already passed the
+/// entropy gate.
+fn hmac_sha256_fingerprint(salt: &str, message: &[u8]) -> String {
+    const BLOCK: usize = 64;
+    let key = salt.as_bytes();
+    let mut ipad = [0x36u8; BLOCK];
+    let mut opad = [0x5cu8; BLOCK];
+    if key.len() <= BLOCK {
+        for (i, byte) in key.iter().enumerate() {
+            ipad[i] ^= *byte;
+            opad[i] ^= *byte;
+        }
+    } else {
+        let hashed = Sha256::digest(key);
+        for i in 0..32 {
+            ipad[i] ^= hashed[i];
+            opad[i] ^= hashed[i];
+        }
+    }
+    let inner = Sha256::digest([ipad.as_slice(), message].concat());
+    let outer = Sha256::digest([opad.as_slice(), inner.as_slice()].concat());
+    format!("{outer:.12x}")
+}
+
+/// Size of the PEM block body: the lines between BEGIN and END,
+/// counted in characters. The evidence of versioned material
+/// describes the material, not the marker line that matched.
+fn material_length(text: &str, begin_line: usize) -> u32 {
+    let mut body = 0u32;
+    for line in text.lines().skip(begin_line + 1) {
+        if line.trim_start().starts_with("-----END") {
+            break;
+        }
+        body += line.trim().chars().count() as u32;
+    }
+    body
 }
 
 /// Report id: UUID version 5 over root, rules version and item ids,
@@ -527,12 +605,14 @@ mod tests {
             "app/a.py",
             3,
             Some(("symmetric-key", 43)),
+            None,
         );
         let b = stable_id(
             "SECRET-KEY-LITERAL",
             "app/a.py",
             3,
             Some(("symmetric-key", 43)),
+            None,
         );
         assert_eq!(a, b);
         // A different length produces a different id.
@@ -541,10 +621,20 @@ mod tests {
             "app/a.py",
             3,
             Some(("symmetric-key", 44)),
+            None,
         );
         assert_ne!(a, c);
+        // A salted fingerprint changes the id without exposing bytes.
+        let e = stable_id(
+            "SECRET-KEY-LITERAL",
+            "app/a.py",
+            3,
+            Some(("symmetric-key", 43)),
+            Some("a1b2c3d4e5f6"),
+        );
+        assert_ne!(a, e);
         // Non-secret ids stay content-hashed.
-        let d = stable_id("MD5-CALL", "app/a.py", 3, None);
+        let d = stable_id("MD5-CALL", "app/a.py", 3, None, None);
         assert!(d.contains(':'));
     }
 }

@@ -77,6 +77,25 @@ pub fn to_cbom(report: &ScanReport) -> Value {
         .strip_prefix("urn:uuid:")
         .map(|uuid| format!("urn:uuid:{uuid}"))
         .unwrap_or_else(|| report.id.clone());
+    // The scanned target becomes the root component: the graph says
+    // "this code base depends on these cryptographic assets". The
+    // name is the last path component (or the host), never an
+    // absolute path: exports stay machine-independent.
+    let (target_name, target_kind) = match &report.target {
+        crate::models::Target::Code { root } => (
+            root.trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .unwrap_or("target")
+                .to_string(),
+            "application",
+        ),
+        crate::models::Target::Network { host, .. } => (host.clone(), "device"),
+    };
+    let depends_on: Vec<&str> = components
+        .iter()
+        .filter_map(|c| c["bom-ref"].as_str())
+        .collect();
     json!({
         "$schema": "https://cyclonedx.org/schema/bom-1.6.schema.json",
         "bomFormat": "CycloneDX",
@@ -91,9 +110,18 @@ pub fn to_cbom(report: &ScanReport) -> Value {
                     "name": "scancipher-rs",
                     "version": report.scanner.version
                 }]
+            },
+            "component": {
+                "bom-ref": "scancipher-target",
+                "type": target_kind,
+                "name": target_name
             }
         },
-        "components": components
+        "components": components,
+        "dependencies": [{
+            "ref": "scancipher-target",
+            "dependsOn": depends_on
+        }]
     })
 }
 
@@ -220,7 +248,11 @@ pub fn to_sarif(report: &ScanReport) -> Value {
                 "name": id.replace('-', "_"),
                 "shortDescription": { "text": item.title },
                 "fullDescription": { "text": item.recommendation },
-                "properties": { "tags": [item.category, item.algorithm] },
+                "defaultConfiguration": { "level": sarif_level(item.severity) },
+                "properties": {
+                    "tags": [item.category, item.algorithm],
+                    "security-severity": security_severity(item.severity),
+                },
             })
         })
         .collect();
@@ -234,7 +266,7 @@ pub fn to_sarif(report: &ScanReport) -> Value {
                 "message": { "text": item.recommendation },
                 "locations": [{
                     "physicalLocation": {
-                        "artifactLocation": { "uri": file },
+                        "artifactLocation": { "uri": encode_uri(file) },
                         "region": { "startLine": line, "startColumn": column }
                     }
                 }]
@@ -245,7 +277,7 @@ pub fn to_sarif(report: &ScanReport) -> Value {
                 "message": { "text": item.recommendation },
                 "locations": [{
                     "physicalLocation": {
-                        "artifactLocation": { "uri": format!("{host}:{port}") },
+                        "artifactLocation": { "uri": encode_uri(&format!("{host}:{port}")) },
                         "region": { "startLine": 1, "startColumn": 1 }
                     }
                 }]
@@ -253,7 +285,7 @@ pub fn to_sarif(report: &ScanReport) -> Value {
         })
         .collect();
     json!({
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
             "tool": {
@@ -276,4 +308,31 @@ fn sarif_level(severity: Severity) -> &'static str {
         Severity::Medium | Severity::Low => "warning",
         Severity::Info => "note",
     }
+}
+
+/// Severity to the SARIF security-severity score, a CVSS-like number
+/// consumers sort on.
+fn security_severity(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Critical => "9.0",
+        Severity::High => "7.5",
+        Severity::Medium => "5.0",
+        Severity::Low => "2.5",
+        Severity::Info => "0.0",
+    }
+}
+
+/// Percent-encode a relative path for a SARIF artifact URI: spaces
+/// and the characters a URI reference forbids.
+fn encode_uri(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }
