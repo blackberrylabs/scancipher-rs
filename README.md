@@ -1,165 +1,198 @@
 # scancipher-rs
 
-Cryptographic inventory and post-quantum compliance scanner, written in Rust. It audits a code base and a TLS endpoint, outputs results as JSON, CycloneDX 1.6 CBOM or SARIF, and runs entirely locally: no telemetry, no remote API, no report upload.
+You point scancipher-rs at a code base, or at a TLS endpoint, and it tells you which cryptography is in use, which of it a quantum computer would break, and what to replace each piece with. The scan runs on the machine it is installed on: no telemetry, no remote API, no report uploaded anywhere.
 
-Every detected use of classical asymmetric cryptography (RSA, ECC, DH) carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and its migration priority, derived from the lifetime of the data it protects.
-
-Status: phases 1 to 7 delivered and closed on external review. Next: phase 8 (interface finishing), then the owner's audit and the v0.1.0 release. Four surfaces, one engine:
-
-- **Code scan** - `scancipher-rs .`: 52 embedded rules over 9 families (broken and deprecated algorithms, undersized keys, weak curves, weak modes and IVs, insecure randomness, classical asymmetric cryptography, PQC detection, hardcoded secrets, versioned material), dependency inventory from `Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt` and `pom.xml`, project configuration through `.scancipher.toml`, text, JSON, CycloneDX 1.6 CBOM and SARIF output, `--explain`, `--baseline`, exit codes for CI.
-- **TLS audit** - `scancipher-rs scan-endpoint example.com`: protocol and cipher-suite enumeration the testssl way, certificate chain analysis (expiry, SHA-1 signatures, key sizes, trust, hostname), Heartbleed and compression probes, a positive mention when the server negotiates the X25519MLKEM768 post-quantum hybrid, every step bounded by a 20-second budget that hostile servers cannot stretch.
-- **MCP server** - `scancipher-rs mcp`: the same engine for coding assistants - capped, redacted findings (no code excerpt travels, secret values never leave the machine), CBOM written under the scanned root, paths confined to the project.
-- **Desktop application** - `cargo run -p scancipher-gui`: drag and drop a folder or enter a host, quantum block on top, active severity and category filters, the five most urgent migrations, exports byte-identical to the CLI's.
+The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in under two seconds while holding less than 20 MB of memory (measured numbers and method below).
 
 ![Report view of the desktop application](docs/screenshots/report.png)
 
-*Report view after a drop of the labeled corpus: quantum block on top (AT-RISK, five classical detections), severity and category filters, one row per finding.*
+*The report view after dropping the sample corpus. The quantum block states the exposure of the target, the filter bar counts the findings per severity, and the table lists one row per finding with its rule, its algorithm and its file and line.*
 
-![Actions view of the desktop application](docs/screenshots/actions.png)
+Status: phases 1 to 8 built, phases 1 to 7 closed on external review, phase 8 under review. Next: the owner's audit of the software, then the `v0.1.0` release.
 
-*Actions view: the five most urgent migrations, each with its priority badge, detection count, migration target and recommendation.*
+## What it answers
 
-The screenshots come from the phase 6 behavioral verification (a real drag and drop driving the application under Xvfb).
+Two different questions, kept apart on purpose.
 
-Steering documents:
+**Severity** is classical risk: MD5, a 1024-bit RSA key, a static IV. **Quantum exposure** is the other scale. A quantum computer breaks RSA, ECC and Diffie-Hellman whatever their key size, so size alone does not rank the risk; what ranks it is the lifetime of the data the key protects. The report therefore scores the exposure of the whole target as `none`, `legacy-only`, `long-lived` or `at-risk`, and gives every classical detection a migration priority derived from that lifetime.
 
-- [docs/SPEC.md](docs/SPEC.md): the specification (v0.8), grounded in the cryptographic news of December 2026.
-- [docs/ROADMAP.md](docs/ROADMAP.md): the nine-phase construction plan, with measurable exit criteria.
-- [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md): third-party notices and license policy.
+Nothing in the report leaves without a replacement target: ML-KEM for key exchange, ML-DSA or SLH-DSA for signatures, with the hybrid forms where the standard practice requires one.
+
+## What it finds
+
+52 rules in nine families:
+
+- broken algorithms (MD5, SHA-1, DES) and deprecated ones (RC4, ECB);
+- undersized keys and weak elliptic curves;
+- weak modes and weak IVs;
+- insecure randomness, such as `Math.random` or `java.util.Random` standing in for a CSPRNG;
+- every use of classical asymmetric cryptography, with its post-quantum target;
+- post-quantum code already in place, reported as such;
+- hardcoded secrets (reported by type and length, never by value);
+- versioned material and other lifetime signals.
+
+On top of the rules, a dependency inventory reads `Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt` and `pom.xml` and marks the cryptographic libraries found there as `dependency`, so the inventory of a project covers the code nobody wrote in the project.
+
+## Four ways to use it
+
+| Surface | What it gives you | Command |
+|---|---|---|
+| Code scan | Every finding, the quantum block, the migration targets, JSON, CBOM or SARIF output | `scancipher-rs .` |
+| TLS audit | Protocol and cipher enumeration, certificate chain analysis, Heartbleed and compression probes, post-quantum hybrid detection, all bounded to 20 seconds | `scancipher-rs scan-endpoint example.com` |
+| MCP server | The same scan, callable by a coding assistant while it writes code | `scancipher-rs mcp` |
+| Desktop application | The scan with a face: drag and drop, filters, the five most urgent migrations, exports | `cargo run -p scancipher-gui` |
+
+## Install
+
+From a release archive (once a `v*` tag is published): download the archive from the GitHub release, then verify it against the committed public key before running anything.
+
+```bash
+scripts/verify-release.sh <download-dir>
+```
+
+That checks the signed manifest first, then every archive it lists, then the per-archive signatures, and refuses the directory if anything is unlisted or unsigned. Prerequisites: `minisign`, and `sha256sum` or `shasum` (macOS ships `shasum`; `brew install minisign` provides the rest). The public key is `keys/scancipher.pub`; the private key stays with the owner and never enters the repository or the CI. `docs/release.md` is the runbook.
+
+Two things to know before downloading. The archives contain the command line tool only, the desktop application builds from source. The macOS archive is un-notarized, since there is no Apple Developer ID at this stage: Gatekeeper refuses it on first run until you clear the quarantine attribute (`xattr -d com.apple.quarantine <binary>`) or allow it in System Settings.
+
+`cargo install scancipher-rs` will be the third channel when `0.1.0` is published. The crates.io entries that exist today are early `0.1.0-alpha.1` shells, not this code.
+
+From source:
+
+```bash
+cargo build --release -p scancipher-rs     # the command line tool
+cargo build --release -p scancipher-gui    # the desktop application
+scripts/vendor.sh                          # optional: offline, reproducible build
+```
 
 ## Usage
 
 ```bash
-scancipher-rs .                          # scan the current directory
-scancipher-rs scan-repo /path/to/repo   # explicit code base scan
-scancipher-rs scan-endpoint example.com # TLS audit (443 by default, --port)
+scancipher-rs .                            # scan the current directory
+scancipher-rs scan-repo /path/to/repo      # explicit code base scan
+scancipher-rs scan-endpoint example.com    # TLS audit, port 443 unless --port says otherwise
 scancipher-rs --format json --output report.json .
-scancipher-rs --explain MD5-CALL        # one rule: pattern, remedy, alternatives
-scancipher-rs --baseline report.json .  # fail only on new findings (CI)
+scancipher-rs --format cbom --output cbom.json .
+scancipher-rs --explain MD5-JAVA           # one rule: pattern, remedy, alternatives
+scancipher-rs --baseline report.json .     # fail only on findings absent from the reference
 ```
 
-The TLS audit probes protocols and cipher suites the testssl way, reads the certificate chain (expiry, SHA-1 signatures, key sizes, trust, hostname), runs the Heartbleed and compression probes, and reports a positive mention when the server negotiates the X25519MLKEM768 post-quantum hybrid. All network findings use `host:port` locations. The audit of a code base never touches the network; the audit of an endpoint only talks to that endpoint.
+Exit codes are built for CI: 0 when nothing reaches `--fail-severity` (default `high`), 1 when something does, 2 for a usage error, 3 for a runtime error. The `--baseline` comparison is by finding identifier, so a repository can adopt the tool without fixing its backlog first, and a suppression in `.scancipher.toml` carries an expiry date: when it lapses the finding comes back.
 
-Exit codes: 0 clean, 1 the `--fail-severity` threshold is reached (default `high`), 2 usage error, 3 runtime error. Every classical asymmetric detection carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and the report scores quantum exposure (`none`, `legacy-only`, `long-lived`, `at-risk`).
+## The MCP server
 
-## MCP server for coding assistants
-
-`scancipher-rs mcp` starts an MCP server over stdio (official Rust SDK, `rmcp`), so a coding assistant can audit cryptography while it writes code. Two tools: `crypto_scan` (counters, quantum block, capped findings, format `summary` or `full`) and `crypto_export_cbom` (writes a CycloneDX 1.6 CBOM under the scanned root and returns its path, never inline). Paths are canonicalized and refused outside the project (extendable through `SCANCIPHER_MCP_ALLOW`); evidence is redacted: no code excerpt travels over MCP and secret values never leave the machine. Configuration examples for Claude Code, Cursor and local Qwen: [docs/mcp.md](docs/mcp.md).
+This is the same scan, plugged into a coding assistant. Any MCP client can start it, so an assistant can ask "what cryptography does this project use" and act on the answer while it writes the code:
 
 ```bash
-scancipher-rs mcp                          # the server an assistant spawns
 claude mcp add scancipher -- scancipher-rs mcp
 ```
 
-The five crate names (`scancipher`, `scancipher-rs`, `scancipher-core`, `scancipher-mcp`, `scancipher-gui`) are published on crates.io and owned by the `blackberrylabs:crates` team.
+The server exposes two tools. `crypto_scan` returns the counters, the quantum block and the findings (capped, format `summary` or `full`). `crypto_export_cbom` writes a CycloneDX 1.6 CBOM under the scanned root and returns its path, never the document inline.
 
-## Project configuration (.scancipher.toml)
+Paths are canonicalized and refused outside the project root unless `SCANCIPHER_MCP_ALLOW` names another one. Evidence is redacted before it crosses the protocol: no code excerpt travels, and a secret value never leaves the machine. Configuration examples for Claude Code, Cursor and a local Qwen are in [docs/mcp.md](docs/mcp.md).
 
-One optional file at the scan root drives the four knobs of an audit. A missing file means the `default` profile and no suppression.
+## The desktop application
+
+`cargo run -p scancipher-gui` opens a Tauri v2 window. Drop a folder on the target view, or type a host and a port. The report view puts the quantum block on top and the findings below it, filters work by severity and by category, the actions view lists the five most urgent migrations, and the export view writes JSON, CycloneDX 1.6 CBOM or SARIF through the system save dialog.
+
+The report itself stays on the Rust side: the window chooses the destination and the format, and the export serializes what the engine produced, so a compliance artifact cannot be forged from the webview.
+
+![Actions view of the desktop application](docs/screenshots/actions.png)
+
+*The actions view: the five most urgent migrations, each with its priority, the number of detections to migrate, the target algorithm and the reason.*
+
+![Export view of the desktop application](docs/screenshots/export.png)
+
+*The export view. Every format writes the same bytes the command line tool would write on the same target, up to the timestamp.*
+
+Building it on Linux needs the webview Tauri uses: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libsoup-3.0-dev`, `libjavascriptcoregtk-4.1-dev` on Ubuntu or Debian. Windows uses WebView2, bootstrapped by the installer; macOS uses the system WKWebView.
+
+The compiled frontend bundle (`crates/gui/ui/dist`) is committed, so the CI builds the application with no npm and no extra network access, and a coherence test fails the build when a reference does not resolve inside the bundle. To change the interface: edit `crates/gui/ui/src`, run `npm install && npm run build` in `crates/gui/ui`, and commit the rebuilt `dist` with the sources.
+
+## Project configuration
+
+One optional file at the scan root, `.scancipher.toml`, drives the four knobs of an audit. Without it the `default` profile applies and nothing is suppressed.
 
 ```toml
-# Compliance profile: default (NIST), rgs (French RGS annex B1:
-# 3072-bit RSA/DH required, flagged through a dedicated rule),
-# strict (to-confirm hints raised to medium), quantum (classical
-# asymmetric cryptography raised to medium).
+# Compliance profile: default (NIST), rgs (French RGS annex B1: 3072-bit
+# RSA and DH required, flagged through a dedicated rule), strict
+# (to-confirm hints raised to medium), quantum (classical asymmetric
+# cryptography raised to medium).
 profile = "default"
 
 # Paths excluded from the walk, relative to the root, prefix match.
 [exclude]
 paths = ["vendor/", "testdata/generated/"]
 
-# Dated suppressions: silenced findings stay counted in the summary,
-# never detailed. An expired suppression lets the finding reappear,
-# which makes the report depend on the current date: the one
-# documented exception to determinism.
+# Dated suppressions: a silenced finding stays in the counters and
+# disappears from the detail. When the date passes, the finding returns.
 [[suppress]]
 rule = "CBC-NO-MAC"
 until = "2027-06-30"
 reason = "migrating to GCM in Q2"
 
-# Secret rotation detection: without a salt, two different secrets
-# of the same length share one item id (redaction by design), so a
-# rotation passes --baseline unnoticed. Set a project salt and the id
-# embeds a truncated HMAC-SHA256 of the bytes (96 bits): a rotated
-# secret gets a new id, and --baseline flags it. The salt is a
-# project field, therefore public: a salted id confirms a guess, it
-# does not reveal the secret.
+# Secret rotation detection. Without a salt, two different secrets of the
+# same length share one identifier, so a rotation passes --baseline
+# unnoticed. With a project salt the identifier carries a truncated
+# HMAC-SHA256 of the bytes, and a rotated secret gets a new identifier.
+# The salt is public by nature: it confirms a guess, it does not reveal
+# the secret.
 [secrets]
 salt = "a project-wide random string"
 
-# Data lifetime annotations, by path prefix (specification 6.4):
-# what the classical asymmetric cryptography of a path protects
-# decides its migration priority - long is high, unknown is medium,
-# short is low.
+# Data lifetime by path prefix, which decides the migration priority of
+# the classical asymmetric cryptography found there: long is high,
+# unknown is medium, short is low.
 [lifetime]
 "src/keys/" = "long"
 "src/session/" = "short"
 ```
 
-## Dependency inventory and CBOM
+## Reports and exports
 
-Known cryptographic libraries (`rustls`, `ring`, `openssl`, `aws-lc-rs`, Bouncy Castle, `cryptography`, `crypto-js`, `golang.org/x/crypto`, liboqs bindings, and others) are inventoried from the dependency files of the usual package managers and marked `dependency`, distinct from first-party code. The inventory describes what is present; it is not CVE matching.
+Text, JSON, CycloneDX 1.6 CBOM and SARIF 2.1.0. The CBOM lists one component per distinct algorithm, deduplicated by primitive, parameter set and OID, with certificates and related material as their own asset types; the schemas are pinned under `crates/core/data/` and validated in CI against the golden reports. SARIF artifact URIs are relative paths, so an export stays machine-independent and leaks nothing of the local layout.
 
-`--format cbom` produces a CycloneDX 1.6 CBOM (algorithms, certificates, related cryptographic material with `cryptoProperties`), `--format sarif` a SARIF 2.1.0 log for CI platforms. The schemas are pinned under `crates/core/data/` and validated in CI against the golden reports of the corpus. Secret values never enter any output: a hardcoded private key is reported as (type, length) in every format, and the item identifier hash excludes the secret bytes.
+Secret values enter no output in any format: a hardcoded private key is reported by type and length, and the identifier hash excludes the secret bytes.
 
-## Desktop application
+One documented exception to determinism: an expired suppression makes the report depend on the current date. Everything else in a report is a function of the target.
 
-`cargo run -p scancipher-gui` opens the desktop application (Tauri v2). Drag and drop a folder on the target view, or enter a host and a port; the report view shows the quantum block on top with severity and category filters, the actions view lists the five most urgent migrations (priority, then scope), and the export view writes JSON, CycloneDX 1.6 CBOM or SARIF through the save dialog - the same bytes the CLI would write on the same target, up to the timestamp. The last report lives in the application state: the webview picks the destination and the format, never the report itself.
+## Size, speed, memory
 
-Linux build requirements (WebKitGTK, the webview Tauri uses): `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libsoup-3.0-dev`, `libjavascriptcoregtk-4.1-dev` (on Ubuntu/Debian). Windows needs WebView2, bootstrapped by the installer at packaging time; macOS uses the system WKWebView.
+Measured, not claimed. Release build, 100,000 files of about 1.0 GB of Python source (`scripts/make_perf_corpus.py`), 32-core desktop with NVMe storage:
 
-The compiled frontend bundle (`crates/gui/ui/dist`) is committed: the CI builds the application against it with no npm and no extra network egress, and a bundle-coherence test fails the build if a reference does not resolve or a bare module specifier survives. To change the frontend: edit `crates/gui/ui/src`, then `npm install && npm run build` inside `crates/gui/ui` and commit the rebuilt `dist` with the sources.
+| Measure | Value |
+|---|---|
+| Wall time, 3 runs | 1.64 s, 1.68 s, 1.73 s |
+| Throughput | about 60,000 files/s, about 600 MB/s |
+| Peak memory, default threads | 16.6 to 17.3 MB |
+| Peak memory, `--jobs 1` | 12.1 MB, 8.6 s |
+| Cold start (`--version`) | 1.2 ms median over 20 runs |
+| Release binary | 10.6 MB |
+| `unsafe` blocks in the source | none |
 
-## Performance
+The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput.
 
-Phase 2 measure, code-filled corpus (100,000 Python files of real code, 1.0 GB, release build, 32-core NVMe desktop, `scripts/make_perf_corpus.py`):
-
-| Threads | Time | Throughput |
-|---|---|---|
-| default (walker decides) | 1.7 s | ~60,000 files/s, ~600 MB/s |
-| `--jobs 1` | 9.0 s | ~11,000 files/s |
-| `--jobs 8` | 1.4 s | ~74,000 files/s |
-
-The corpus is padded with repeated code lines, not comments: the matching engine reads every byte, so these numbers measure scanning, not I/O.
-
-Phase 7 measure on the pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted), across six runs of the guard job: **100,000 files (1 GB) scanned in 5.1 to 6.4 s, ~15,700 to 19,600 files/s** - the specification target (30 s on an 8-core laptop, section 11 of the spec) holds on a runner with half the target's cores. The `speed non-regression guard` CI job re-runs this exact measure on every push, asserts the report says 100,000 files scanned (a regression that skips files reads as speed, not as failure) and fails if the scan exceeds 60 s, twice the target. The GitHub fleet is not pinned to one CPU model, which is why the floor keeps that margin; the measured rate is printed by the job on every run.
-
-## Installation
-
-From a release (when a `v*` tag is published): download the archives from the GitHub release, then verify them against the committed public key before use:
-
-```bash
-scripts/verify-release.sh <download-dir>   # signed manifest, checksums, minisign signatures
-```
-
-Prerequisites: `minisign` and `sha256sum` or `shasum` (macOS ships `shasum`; `brew install minisign` provides the rest). The public key is `keys/scancipher.pub` in this repository; the signatures are produced by the owner with the private key, which never enters the repository or the CI (`docs/release.md` is the runbook). A release directory verifies completely - every archive listed in the signed manifest, checksummed and signed, nothing else - or the verification fails.
-
-Two facts to know before downloading: the archives contain the CLI only (the desktop application builds from source, see above), and the macOS archive is un-notarized (no Apple Developer ID at this stage): Gatekeeper prompts on first run - remove the quarantine attribute with `xattr -d com.apple.quarantine <binary>` or allow it in System Settings.
-
-`cargo install scancipher-rs` from crates.io is the planned third channel and lands with the `0.1.0` publication - the crates.io entries currently published are early `0.1.0-alpha.1` placeholder shells, not this code.
-
-Until then, from source:
-
-```bash
-cargo build --release -p scancipher-rs     # the CLI (core and mcp come with it)
-cargo build --release -p scancipher-gui    # the desktop application (system webview, see above)
-scripts/vendor.sh                          # optional: offline, reproducible build
-```
+The same measure runs on every push on a pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted): across six runs, 100,000 files scanned in 5.1 to 6.4 s, which is 15,700 to 19,600 files/s. The specification target is 30 s on an 8-core laptop, so the target holds on a runner with half those cores. The guard job asserts that the report says 100,000 files scanned before it looks at the clock, because a regression that skips files would otherwise read as speed.
 
 ## Development
 
 ```bash
-cargo build --workspace --exclude scancipher-gui   # headless crates (no webkit2gtk needed)
+cargo build --workspace --exclude scancipher-gui   # headless crates, no webview needed
 cargo test --workspace --exclude scancipher-gui
-cargo build -p scancipher-gui                      # desktop app (system dependencies above)
+cargo build -p scancipher-gui                      # desktop application
 cargo test -p scancipher-gui
 cargo clippy --workspace --all-targets --exclude scancipher-gui -- -D warnings
 cargo clippy -p scancipher-gui --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-The CI mirrors this split: the headless job builds, tests and lints the workspace without the gui crate, and a dedicated gui job installs the WebKitGTK system dependencies and does the same for the application.
+The CI follows the same split: one job builds, tests and lints the workspace without the desktop crate, another installs the WebKitGTK packages and does the same for it, a third runs the speed guard, a fourth runs the test matrix on Linux, macOS and Windows, and a fifth checks the supply chain (`cargo audit`, `cargo deny`). The fuzz crate (`fuzz/`) sits outside the workspace and needs nightly.
 
-The fuzz crate (`fuzz/`) is detached from the workspace and requires nightly: `cargo +nightly fuzz run` from phases 3 and 4 onward.
+## Documents
+
+- [docs/SPEC.md](docs/SPEC.md): the specification, version 0.9.
+- [docs/ROADMAP.md](docs/ROADMAP.md): the nine phases, with the exit criteria and the review trail of each closed phase.
+- [docs/mcp.md](docs/mcp.md): MCP client configuration.
+- [docs/release.md](docs/release.md): the release runbook.
+- [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md): third-party notices and license policy.
 
 License: MIT, see [LICENSE](LICENSE).
