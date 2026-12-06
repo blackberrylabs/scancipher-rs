@@ -141,7 +141,16 @@ fn run(cli: Cli) -> u8 {
     let report = if let Some((host, port)) = endpoint {
         match scancipher_core::tls::audit::scan_endpoint(&host, port) {
             Ok(report) => report,
-            Err(error) => return refuse(&error.to_string()),
+            Err(error) => {
+                // A bare name may also be a mistyped relative path:
+                // say both readings before failing.
+                if !host.contains('/') && !host.contains('\\') {
+                    return refuse(&format!(
+                        "{error} (if {host} was meant as a path, it does not exist)"
+                    ));
+                }
+                return refuse(&error.to_string());
+            }
         }
     } else {
         let root = match resolve_target(&cli) {

@@ -26,7 +26,7 @@
       "referential": null,
       "rule_id": "CERT-ANALYSIS-SKIPPED",
       "severity": "info",
-      "title": "Certificate active"
+      "title": "Certificate analysis skipped"
     },
     {
       "algorithm": "OpenSSL heartbeat",
@@ -52,7 +52,7 @@
       "referential": null,
       "rule_id": "HEARTBLEED",
       "severity": "critical",
-      "title": "OpenSSL heartbeat active"
+      "title": "Heartbleed"
     },
     {
       "algorithm": "TLS 1.2",

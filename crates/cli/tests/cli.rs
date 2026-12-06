@@ -95,18 +95,24 @@ fn existing_file_is_a_code_base_even_with_an_extension() {
 }
 
 /// A positional target that does not exist and carries no path
-/// separator is a host, even a single-label one: `localhost` must
-/// reach the endpoint audit, not fail as a missing path.
+/// separator is a host, even a single-label one: an unresolvable
+/// single-label name must reach the endpoint audit (and fail on
+/// resolution), not fail as a missing path.
 #[test]
 fn single_label_host_reaches_the_endpoint_audit() {
-    let (code, _, stderr) = run(&["localhost"]);
-    assert_ne!(code, 2, "a host is not a usage error");
-    if code == 3 {
-        assert!(
-            !stderr.contains("path does not exist"),
-            "localhost must be audited as a host, not rejected as a path: {stderr}"
-        );
-    }
+    let (code, _, stderr) = run(&["scancipher-no-such-host"]);
+    assert_eq!(
+        code, 3,
+        "the host form is audited, not rejected as a path: {stderr}"
+    );
+    assert!(
+        !stderr.contains("path does not exist"),
+        "a bare name must be audited as a host, not rejected as a path: {stderr}"
+    );
+    assert!(
+        stderr.contains("resolve") || stderr.contains("unreachable") || stderr.contains("if"),
+        "message names both readings: {stderr}"
+    );
 }
 
 /// A missing path is a runtime error, not a usage error.

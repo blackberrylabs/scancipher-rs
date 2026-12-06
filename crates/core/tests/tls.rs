@@ -5,6 +5,7 @@
 
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -97,7 +98,10 @@ fn handshake_frame(message_type: u8, body: &[u8]) -> Vec<u8> {
 
 /// Answer one connection the scripted way.
 fn serve_mock(stream: &mut TcpStream, config: &MockConfig) {
-    let Some(record) = read_record(stream).ok().flatten() else {
+    // The mock reads with a generous deadline of its own: it serves
+    // one request per connection, not a bounded audit.
+    let mock_deadline = Instant::now() + Duration::from_secs(30);
+    let Some(record) = read_record(stream, mock_deadline).ok().flatten() else {
         return;
     };
     if config.ccs_spam {
@@ -171,7 +175,7 @@ fn serve_mock(stream: &mut TcpStream, config: &MockConfig) {
         &handshake_frame(11, &[0, 0, 0]),
     );
     let _ = write_record(stream, CT_HANDSHAKE, V_TLS12, &handshake_frame(14, &[]));
-    if let Some(record) = read_record(stream).ok().flatten()
+    if let Some(record) = read_record(stream, mock_deadline).ok().flatten()
         && record.content_type == CT_HEARTBEAT
     {
         match config.heartbleed {
@@ -183,10 +187,12 @@ fn serve_mock(stream: &mut TcpStream, config: &MockConfig) {
                 let _ = write_record(stream, CT_HEARTBEAT, V_TLS12, &response);
             }
             HeartbleedMode::Honest => {
-                // Echo exactly what was sent: an honest server leaks
-                // nothing, and the probe must say so.
-                let mut response = record.payload.clone();
-                response[0] = 2;
+                // An RFC 6520 conformant echo: response type, the
+                // one-byte payload actually sent, then the sixteen
+                // bytes of mandatory padding. The echoed
+                // payload_length says "one byte": no leak.
+                let mut response = vec![2u8, 0x00, 0x01, 0x42];
+                response.extend_from_slice(&[0u8; 16]);
                 let _ = write_record(stream, CT_HEARTBEAT, V_TLS12, &response);
             }
             HeartbleedMode::None => {}
@@ -442,11 +448,11 @@ fn five_scans_of_the_same_server_agree() {
     }
 }
 
-/// A server that refuses everything (the listener accepts and
-/// closes) produces a report that says so rather than an error:
-/// no protocol answer, and the certificate analysis skipped.
+/// A server that accepts and closes every connection produces a
+/// report that says so rather than an error: no protocol answer,
+/// and the certificate analysis skipped.
 #[test]
-fn silent_server_produces_an_empty_report() {
+fn accept_and_close_server_reports_skipped_analysis() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("loopback listener binds");
     let port = listener.local_addr().expect("local address").port();
     std::thread::spawn(move || {

@@ -38,11 +38,16 @@ pub struct Enumerator {
     pub deadline: Instant,
 }
 
-/// Error of an enumeration.
+/// Error of an enumeration. A connection failure is distinct from a
+/// mid-probe I/O failure: the caller reads a refused first
+/// connection as an unreachable endpoint, and everything after as
+/// "no answer".
 #[derive(Debug, thiserror::Error)]
 pub enum EnumerateError {
     #[error("deadline exceeded")]
     DeadlineExceeded,
+    #[error("connection failed: {0}")]
+    Connect(#[source] std::io::Error),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -65,7 +70,8 @@ impl Enumerator {
 
     fn connect(&self) -> Result<TcpStream, EnumerateError> {
         self.check_deadline()?;
-        let stream = TcpStream::connect_timeout(&self.address, ATTEMPT_TIMEOUT)?;
+        let stream = TcpStream::connect_timeout(&self.address, ATTEMPT_TIMEOUT)
+            .map_err(EnumerateError::Connect)?;
         stream.set_read_timeout(Some(ATTEMPT_TIMEOUT))?;
         stream.set_write_timeout(Some(ATTEMPT_TIMEOUT))?;
         Ok(stream)
@@ -74,6 +80,11 @@ impl Enumerator {
     /// Send one ClientHello and read the first meaningful answer: a
     /// handshake message or an alert. The connection is dropped after
     /// reading: the enumeration never completes a handshake.
+    ///
+    /// Every read syscall is bounded by the per-attempt deadline,
+    /// itself capped at the endpoint budget: a server that streams
+    /// records or dribbles one byte at a time must not hold the
+    /// probe past its bounds.
     fn probe(
         &self,
         spec: &ClientHelloSpec,
@@ -87,17 +98,12 @@ impl Enumerator {
             record_version,
             &handshake_message(&hello),
         )?;
-        let read_deadline = Instant::now() + ATTEMPT_TIMEOUT;
+        // The attempt deadline, capped at the endpoint budget.
+        let read_deadline = (Instant::now() + ATTEMPT_TIMEOUT).min(self.deadline);
         loop {
-            // The read loop carries its own deadline: a server that
-            // keeps streaming records (change cipher spec spam) must
-            // not hold the probe past the per-attempt timeout.
-            if Instant::now() >= read_deadline {
-                return Ok(ProbeOutcome::Closed);
-            }
-            // A clean close, an I/O failure or an oversized record:
-            // the probe is over, the audit is not.
-            let record = match read_record(&mut stream) {
+            // A clean close, an error, an expired deadline or an
+            // oversized record: the probe is over, the audit is not.
+            let record = match read_record(&mut stream, read_deadline) {
                 Ok(Some(record)) => record,
                 Ok(None) | Err(_) => return Ok(ProbeOutcome::Closed),
             };

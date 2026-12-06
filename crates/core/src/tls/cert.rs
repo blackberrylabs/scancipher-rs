@@ -9,15 +9,50 @@
 //! order puts the X25519MLKEM768 hybrid first: a server that offers
 //! it negotiates it, which is what the post-quantum finding keys on.
 
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::Instant;
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureScheme};
 
 use crate::tls::enumerate::ATTEMPT_TIMEOUT;
+
+/// A stream wrapper that bounds every read syscall to a deadline.
+/// `rustls` drives its own reads inside `complete_io`, so a peer
+/// that dribbles one byte at a time could otherwise stretch a
+/// single handshake message past any outer check: the wrapper sets
+/// the socket timeout to the remaining budget before each read and
+/// fails once the deadline is reached.
+struct DeadlineStream<'a> {
+    stream: &'a mut TcpStream,
+    deadline: Instant,
+}
+
+impl Read for DeadlineStream<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let remaining = self.deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "audit deadline exceeded",
+            ));
+        }
+        self.stream.set_read_timeout(Some(remaining))?;
+        self.stream.read(buf)
+    }
+}
+
+impl Write for DeadlineStream<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.stream.write(buf)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
+    }
+}
 
 /// A verifier that accepts everything: the scanner must report
 /// invalid certificates, not stop at them.
@@ -84,30 +119,46 @@ pub struct Negotiation {
     pub strictly_trusted: bool,
 }
 
-/// Negotiate once with the given configuration. Sync, bounded by the
-/// socket timeout; the caller drops the connection right after.
+/// Negotiate once with the given configuration. Sync, bounded by
+/// the deadline at every read syscall; the caller drops the
+/// connection right after.
 fn negotiate_with(
     address: SocketAddr,
     server_name: &ServerName<'static>,
     config: Arc<ClientConfig>,
+    budget: Instant,
 ) -> Result<ClientConnection, std::io::Error> {
     let mut conn = ClientConnection::new(config, server_name.clone())
         .map_err(|e| std::io::Error::other(e.to_string()))?;
     let mut stream = TcpStream::connect_timeout(&address, ATTEMPT_TIMEOUT)?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+    stream.set_write_timeout(Some(ATTEMPT_TIMEOUT))?;
+    // A single negotiation gets at most one attempt timeout of its
+    // own, never more than the remaining endpoint budget.
+    let deadline = (Instant::now() + ATTEMPT_TIMEOUT).min(budget);
+    let mut io = DeadlineStream {
+        stream: &mut stream,
+        deadline,
+    };
     while conn.is_handshaking() {
-        conn.complete_io(&mut stream)
+        if Instant::now() >= deadline {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "audit deadline exceeded",
+            ));
+        }
+        conn.complete_io(&mut io)
             .map_err(|e| std::io::Error::new(e.kind(), e.to_string()))?;
     }
     Ok(conn)
 }
 
 /// The permissive reference negotiation: collects the chain and the
-/// negotiated parameters without judging the certificate.
+/// negotiated parameters without judging the certificate. The
+/// budget caps the whole exchange.
 pub fn negotiate(
     address: SocketAddr,
     server_name: ServerName<'static>,
+    budget: Instant,
 ) -> Result<Negotiation, std::io::Error> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = ClientConfig::builder_with_provider(provider)
@@ -116,11 +167,11 @@ pub fn negotiate(
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(PermissiveVerifier))
         .with_no_client_auth();
-    let conn = negotiate_with(address, &server_name, Arc::new(config))?;
+    let conn = negotiate_with(address, &server_name, Arc::new(config), budget)?;
 
     // Strict negotiation against the public roots: a chain the
     // browser would trust, or not.
-    let strictly_trusted = strict_negotiation(address, &server_name);
+    let strictly_trusted = strict_negotiation(address, &server_name, budget);
 
     Ok(Negotiation {
         chain: conn
@@ -139,7 +190,11 @@ pub fn negotiate(
 
 /// Negotiate with the real verifier against the webpki root store.
 /// True when the chain validates publicly.
-fn strict_negotiation(address: SocketAddr, server_name: &ServerName<'static>) -> bool {
+fn strict_negotiation(
+    address: SocketAddr,
+    server_name: &ServerName<'static>,
+    budget: Instant,
+) -> bool {
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     let Ok(builder) = ClientConfig::builder_with_provider(Arc::new(
@@ -149,7 +204,7 @@ fn strict_negotiation(address: SocketAddr, server_name: &ServerName<'static>) ->
         return false;
     };
     let config = builder.with_root_certificates(roots).with_no_client_auth();
-    negotiate_with(address, server_name, Arc::new(config)).is_ok()
+    negotiate_with(address, server_name, Arc::new(config), budget).is_ok()
 }
 
 /// One analyzed certificate of the chain.
@@ -195,7 +250,15 @@ pub fn analyze_one(der: &[u8], now: time::OffsetDateTime) -> Result<CertFacts, S
     let not_before = cert.tbs_certificate.validity.not_before.to_datetime();
     let now_epoch = now.unix_timestamp();
     let days_to_expiry = (not_after.unix_timestamp() - now_epoch).div_euclid(86_400);
-    let days_until_valid = (not_before.unix_timestamp() - now_epoch).div_euclid(86_400);
+    // Any future validity date counts, however close: a certificate
+    // that becomes valid in an hour must be reported today, so the
+    // day count rounds up on the positive side.
+    let valid_in = not_before.unix_timestamp() - now_epoch;
+    let days_until_valid = if valid_in > 0 {
+        (valid_in + 86_399) / 86_400
+    } else {
+        valid_in.div_euclid(86_400)
+    };
 
     let signature_oid = cert.signature_algorithm.algorithm.to_string();
     let sha1_signed = matches!(
@@ -362,6 +425,21 @@ mod tests {
         // Ten days minus the microseconds the test took.
         assert!(facts.days_until_valid >= 9 && facts.days_until_valid <= 10);
         assert!(facts.days_to_expiry > 0);
+    }
+
+    #[test]
+    fn not_yet_valid_within_a_day_is_counted() {
+        // A certificate that becomes valid in one hour must be
+        // reported today: the day count rounds up on the future
+        // side, never to zero.
+        let now = time::OffsetDateTime::now_utc();
+        let der = certificate(
+            "soon.example",
+            now + time::Duration::hours(1),
+            now + time::Duration::days(400),
+        );
+        let facts = analyze_one(&der, now).expect("parses");
+        assert_eq!(facts.days_until_valid, 1);
     }
 
     #[test]

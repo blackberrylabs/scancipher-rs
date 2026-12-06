@@ -53,11 +53,26 @@ pub fn write_record(
     stream.flush()
 }
 
-/// Read exactly `len` bytes; None on a closed connection.
-fn read_exact(stream: &mut TcpStream, len: usize) -> std::io::Result<Option<Vec<u8>>> {
+/// Read exactly `len` bytes; None on a closed connection. Every
+/// read syscall is bounded by the deadline: a peer that dribbles
+/// one byte at a time keeps each individual read satisfied, so the
+/// clock, not the socket timeout, must end the wait.
+fn read_exact(
+    stream: &mut TcpStream,
+    len: usize,
+    deadline: std::time::Instant,
+) -> std::io::Result<Option<Vec<u8>>> {
     let mut buffer = vec![0u8; len];
     let mut read = 0;
     while read < len {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "audit deadline exceeded",
+            ));
+        }
+        stream.set_read_timeout(Some(remaining))?;
         match stream.read(&mut buffer[read..]) {
             Ok(0) => return Ok(None),
             Ok(n) => read += n,
@@ -69,11 +84,14 @@ fn read_exact(stream: &mut TcpStream, len: usize) -> std::io::Result<Option<Vec<
 }
 
 /// Read one record from a stream. None on a clean close; an error
-/// carries the underlying IO failure; a record with an oversized or
-/// absurd length field is a protocol violation, reported as an error
-/// rather than a buffer allocation.
-pub fn read_record(stream: &mut TcpStream) -> std::io::Result<Option<Record>> {
-    let Some(header) = read_exact(stream, 5)? else {
+/// carries the underlying IO failure or an expired deadline; a
+/// record with an oversized or absurd length field is a protocol
+/// violation, reported as an error rather than a buffer allocation.
+pub fn read_record(
+    stream: &mut TcpStream,
+    deadline: std::time::Instant,
+) -> std::io::Result<Option<Record>> {
+    let Some(header) = read_exact(stream, 5, deadline)? else {
         return Ok(None);
     };
     let content_type = header[0];
@@ -85,7 +103,7 @@ pub fn read_record(stream: &mut TcpStream) -> std::io::Result<Option<Record>> {
             "record length over the protocol maximum",
         ));
     }
-    let Some(payload) = read_exact(stream, length)? else {
+    let Some(payload) = read_exact(stream, length, deadline)? else {
         return Ok(None);
     };
     Ok(Some(Record {

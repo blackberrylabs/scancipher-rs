@@ -5,6 +5,7 @@
 //! nature a long-lived secret.
 
 use std::net::ToSocketAddrs;
+use std::time::Instant;
 
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
@@ -54,24 +55,22 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
         .ok_or_else(|| EndpointError::Unreachable(host.to_string()))?;
     let enumerator = Enumerator::new(address, Some(host.to_string()));
 
-    // Reachability: one plain connection first. A refused or
-    // unroutable endpoint is a runtime error, not an empty report;
-    // everything that follows is a probe, and a probe that fails
-    // mid-way degrades to "no answer", never to a failed audit.
-    std::net::TcpStream::connect_timeout(&address, crate::tls::enumerate::ATTEMPT_TIMEOUT)
-        .map_err(|e| EndpointError::Unreachable(e.to_string()))?;
-
     let mut items = Vec::new();
 
     // --- protocols and suites, weakest to strongest ---
     for version in [V_SSLV3, V_TLS10, V_TLS11, V_TLS12, V_TLS13] {
         // The budget is a truncation, not a failure: the report
         // keeps what was learned before the deadline. A mid-probe
-        // I/O failure reads as "not accepted".
+        // I/O failure reads as "no answer". A connection failure on
+        // the very first probe means the endpoint is unreachable -
+        // that alone is a runtime error, not an empty report.
         let accepted = match enumerator.protocol_accepted(version) {
             Ok(accepted) => accepted,
             Err(EnumerateError::DeadlineExceeded) => break,
-            Err(EnumerateError::Io(_)) => false,
+            Err(EnumerateError::Connect(e)) if version == V_SSLV3 => {
+                return Err(EndpointError::Unreachable(e.to_string()));
+            }
+            Err(EnumerateError::Connect(_)) | Err(EnumerateError::Io(_)) => false,
         };
         if !accepted {
             continue;
@@ -79,7 +78,7 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
         let suites_accepted = match enumerator.enumerate_suites(version) {
             Ok(suites) => suites,
             Err(EnumerateError::DeadlineExceeded) => break,
-            Err(EnumerateError::Io(_)) => Vec::new(),
+            Err(EnumerateError::Connect(_)) | Err(EnumerateError::Io(_)) => Vec::new(),
         };
         if version == V_SSLV3 || version == V_TLS10 || version == V_TLS11 {
             items.push(protocol_item(
@@ -147,26 +146,33 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
     }
 
     // --- compression probe: a dedicated offer, since the suite
-    // loops do not expose the ServerHello bytes ---
-    let compression_probe = probe_compression(&enumerator);
-    if compression_probe == Some(true) {
-        items.push(probe_item(
-            host,
-            port,
-            "TLS-COMPRESSION",
-            Severity::High,
-            "TLS compression",
-            "TLS compression is active (CRIME, RFC 6896).",
-        ));
+    // loops do not expose the ServerHello bytes. The endpoint budget
+    // caps this probe like every other step ---
+    if Instant::now() < enumerator.deadline {
+        let compression_probe = probe_compression(&enumerator);
+        if compression_probe == Some(true) {
+            items.push(probe_item(
+                host,
+                port,
+                "TLS-COMPRESSION",
+                "TLS compression active",
+                Severity::High,
+                "TLS compression",
+                "TLS compression is active (CRIME, RFC 6896).",
+            ));
+        }
     }
 
     // --- Heartbleed probe, against the best version the server
-    // speaks at or below TLS 1.2 ---
-    if let Some(true) = heartbleed_probe(&enumerator) {
+    // speaks at or below TLS 1.2, within the remaining budget ---
+    if Instant::now() < enumerator.deadline
+        && let Some(true) = heartbleed_probe(&enumerator)
+    {
         items.push(probe_item(
             host,
             port,
             "HEARTBLEED",
+            "Heartbleed",
             Severity::Critical,
             "OpenSSL heartbeat",
             "the server echoes memory it was not sent (CVE-2014-0160).",
@@ -181,11 +187,17 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
     let server_name = rustls::pki_types::ServerName::try_from(host.to_string())
         .map_err(|e| EndpointError::Unreachable(e.to_string()))?;
     let now = OffsetDateTime::now_utc();
-    let negotiation = cert::negotiate(address, server_name).ok().and_then(|n| {
-        cert::analyze_chain(&n.chain, now)
+    let negotiation = if Instant::now() < enumerator.deadline {
+        cert::negotiate(address, server_name, enumerator.deadline)
             .ok()
-            .map(|facts| (n, facts))
-    });
+            .and_then(|n| {
+                cert::analyze_chain(&n.chain, now)
+                    .ok()
+                    .map(|facts| (n, facts))
+            })
+    } else {
+        None
+    };
     match negotiation.as_ref() {
         Some((negotiation, facts)) => {
             if let Some(leaf) = facts.first() {
@@ -198,6 +210,7 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
             host,
             port,
             "CERT-ANALYSIS-SKIPPED",
+            "Certificate analysis skipped",
             Severity::Info,
             "Certificate",
             "The reference negotiation did not complete: the certificate chain could not be collected, so the certificate checks (expiry, signatures, key sizes, trust, hostname) were skipped. The protocol and suite findings stand on their own.",
@@ -317,9 +330,6 @@ fn probe_compression(enumerator: &Enumerator) -> Option<bool> {
     )
     .ok()?;
     stream
-        .set_read_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
-        .ok()?;
-    stream
         .set_write_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
         .ok()?;
     write_record(
@@ -329,12 +339,9 @@ fn probe_compression(enumerator: &Enumerator) -> Option<bool> {
         &handshake_message(&spec.build()),
     )
     .ok()?;
-    let read_deadline = std::time::Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT;
-    while std::time::Instant::now() < read_deadline {
-        let record = match read_record(&mut stream) {
-            Ok(Some(record)) => record,
-            Ok(None) | Err(_) => return None,
-        };
+    let read_deadline =
+        (Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT).min(enumerator.deadline);
+    while let Some(record) = read_record(&mut stream, read_deadline).ok()? {
         if record.content_type == CT_HANDSHAKE {
             for (message_type, body) in handshake_messages(&record.payload) {
                 if message_type == 2 {
@@ -353,10 +360,12 @@ fn probe_compression(enumerator: &Enumerator) -> Option<bool> {
 }
 
 /// Heartbleed probe: after a TLS 1.2 ServerHelloDone, send a
-/// heartbeat request whose declared length exceeds its payload. The
-/// request is 4 bytes on the wire; an honest RFC 6520 echo answers
-/// with the same payload plus padding, a leak answers with more
-/// than it was ever sent (CVE-2014-0160).
+/// heartbeat request whose declared length (0x4000) exceeds its
+/// one-byte payload. The answer is a leak only when it echoes more
+/// payload than the request carried: RFC 6520 requires at least
+/// sixteen bytes of padding in an honest echo, so the echoed
+/// payload_length field, not the record size, tells a
+/// vulnerability from a conformant server (CVE-2014-0160).
 fn heartbleed_probe(enumerator: &Enumerator) -> Option<bool> {
     let suites: Vec<u16> = suites::SUITES_12.iter().map(|s| s.code).collect();
     let spec = ClientHelloSpec::new(V_TLS12, suites, enumerator.server_name.clone());
@@ -365,9 +374,6 @@ fn heartbleed_probe(enumerator: &Enumerator) -> Option<bool> {
         crate::tls::enumerate::ATTEMPT_TIMEOUT,
     )
     .ok()?;
-    stream
-        .set_read_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
-        .ok()?;
     stream
         .set_write_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
         .ok()?;
@@ -378,14 +384,11 @@ fn heartbleed_probe(enumerator: &Enumerator) -> Option<bool> {
         &handshake_message(&spec.build()),
     )
     .ok()?;
-    let read_deadline = std::time::Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT;
     // Read until ServerHelloDone (type 14) or a close.
+    let read_deadline =
+        (Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT).min(enumerator.deadline);
     let mut done = false;
-    while std::time::Instant::now() < read_deadline {
-        let record = match read_record(&mut stream) {
-            Ok(Some(record)) => record,
-            Ok(None) | Err(_) => return Some(false),
-        };
+    while let Some(record) = read_record(&mut stream, read_deadline).ok()? {
         match record.content_type {
             CT_HANDSHAKE => {
                 for (message_type, _) in handshake_messages(&record.payload) {
@@ -410,17 +413,24 @@ fn heartbleed_probe(enumerator: &Enumerator) -> Option<bool> {
     request.extend_from_slice(&0x4000u16.to_be_bytes());
     request.push(0x42);
     write_record(&mut stream, CT_HEARTBEAT, V_TLS12, &request).ok()?;
-    let request_len = request.len();
-    while std::time::Instant::now() < read_deadline {
-        let record = match read_record(&mut stream) {
-            Ok(Some(record)) => record,
-            Ok(None) | Err(_) => return Some(false),
-        };
+    // The answer phase carries its own deadline, like the handshake
+    // phase: a slow-to-ServerHelloDone server must not eat the
+    // heartbeat answer's budget.
+    let answer_deadline =
+        (Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT).min(enumerator.deadline);
+    while let Some(record) = read_record(&mut stream, answer_deadline).ok()? {
         match record.content_type {
-            // A heartbeat answer longer than the request leaks
-            // memory the server was never sent; an honest echo of
-            // the 4-byte request does not.
-            CT_HEARTBEAT => return Some(record.payload.len() > request_len),
+            CT_HEARTBEAT => {
+                // Heartbeat message: type byte, u16 payload length.
+                // The request carried one byte of payload; an echo
+                // of more than that is memory the server was never
+                // sent.
+                if record.payload.len() < 3 {
+                    return Some(false);
+                }
+                let echoed = u16::from_be_bytes([record.payload[1], record.payload[2]]);
+                return Some(echoed > 1);
+            }
             CT_ALERT => return Some(false),
             _ => continue,
         }
@@ -642,10 +652,12 @@ fn suite_item(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn probe_item(
     host: &str,
     port: u16,
     rule: &str,
+    title: &str,
     severity: Severity,
     algorithm: &str,
     note: &str,
@@ -653,7 +665,7 @@ fn probe_item(
     CryptoItem {
         id: format!("{rule}:{host}:{port}"),
         rule_id: rule.to_string(),
-        title: format!("{algorithm} active"),
+        title: title.to_string(),
         severity,
         category: "tls-probe".to_string(),
         algorithm: algorithm.to_string(),
