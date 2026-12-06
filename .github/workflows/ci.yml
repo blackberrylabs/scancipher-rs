@@ -22,15 +22,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build (all targets)
         run: cargo build --workspace --all-targets
-      - name: Build and test without the network feature
-        # `--no-default-features` on the workspace is not enough: the
-        # cli requests the network feature explicitly, so the whole
-        # graph still builds with it. The network-off configuration
-        # must be built and tested on its own, so the host-refusal
-        # branch of the MCP server is compiled and exercised (review
-        # I2 of phase 5).
+      - name: Test without the network feature
+        # The core default IS the network feature, and the cli
+        # requests it explicitly, so `--no-default-features` on the
+        # workspace builds nothing without it. The network-off
+        # configuration is tested per crate: the mcp crate depends on
+        # core with default features off, so its no-default-features
+        # build is genuinely network-free (cargo tree shows no rustls,
+        # no x509-parser, no webpki-roots) and runs the host-refusal
+        # branch of the MCP server; the core TLS test suites are
+        # feature-gated, so the network-off core still runs its
+        # static-engine tests (review I2 and re-check M-4).
         run: |
-          cargo check -p scancipher-core --no-default-features
+          cargo test -p scancipher-core --no-default-features
           cargo test -p scancipher-mcp --no-default-features
       - name: Tests
         run: cargo test --workspace

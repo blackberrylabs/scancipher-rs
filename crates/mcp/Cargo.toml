@@ -8,7 +8,14 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-scancipher-core = { workspace = true }
+# A direct dependency, not the workspace one: core's default IS
+# the network feature, and the MCP server must build against a
+# genuinely network-off core when its own network feature is off.
+# The workspace declaration cannot carry default-features = false
+# without changing every other dependent, so this crate pins its
+# own. Version requirement mirrors the workspace one, as cargo
+# rewrites path dependencies into it at publish time.
+scancipher-core = { path = "../core", version = "0.1.0-alpha.1", default-features = false }
 thiserror = { workspace = true }
 rmcp = { workspace = true }
 tokio = { workspace = true }

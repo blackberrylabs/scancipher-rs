@@ -240,9 +240,10 @@ fn to_tool_result<T: Serialize>(response: &T) -> Result<CallToolResult, McpError
 
 /// A tool failure as an `isError` result: the channel assistants
 /// display inline instead of dropping the turn. Every failure of
-/// this server - policy refusal, unreachable host, scan error -
-/// uses it (review M1); malformed requests stay JSON-RPC errors,
-/// and those are rmcp's.
+/// a named tool uses it - policy refusal, unreachable host, scan
+/// error, malformed parameters included (review M1). Only unknown
+/// tools stay JSON-RPC errors: that one is protocol-level, and it
+/// is rmcp's.
 fn tool_error(message: String) -> CallToolResult {
     // CallToolResult is non-exhaustive: built from its default, the
     // fields set by name. Plain text content, not a JSON wrapper, so

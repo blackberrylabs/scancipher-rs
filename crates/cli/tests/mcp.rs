@@ -455,7 +455,7 @@ fn targets_outside_the_project_are_refused() {
 /// disable all confinement (phase 5 review, blocker B1).
 #[test]
 fn empty_allow_lists_refuse_to_start() {
-    for value in ["", ":", "::"] {
+    for value in ["", ":", "::", "  ", " : "] {
         let dir = project("allow-refused");
         write_fixtures(&dir);
         let mut command = Command::new(BIN);
@@ -512,7 +512,7 @@ fn allow_list_with_trailing_separator_extends_the_project() {
     );
     let transcript = client.transcript().join("\n");
     assert!(
-        transcript.contains("ignoring 1 empty entry"),
+        transcript.contains("ignoring 1 empty or whitespace-only entry"),
         "the ignored empty entry is announced: {transcript}"
     );
 }

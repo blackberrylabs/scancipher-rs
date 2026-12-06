@@ -58,17 +58,27 @@ pub struct PathPolicy {
     allowed_roots: Vec<PathBuf>,
 }
 
+/// An entry that names no root: empty or whitespace only. Each of
+/// them would be silently inoperative (an empty one would even
+/// match every path), so they are all dropped.
+fn is_no_root(root: &Path) -> bool {
+    let raw = root.as_os_str();
+    raw.is_empty() || raw.to_str().is_some_and(|s| s.trim().is_empty())
+}
+
 impl PathPolicy {
     /// Build the policy from the project directory and explicit
-    /// extra roots. Empty entries are dropped before anything else:
-    /// `starts_with("")` is true for every path, so a single empty
-    /// root would silently disable all confinement. Roots that
-    /// cannot be canonicalized are kept as given: a root that does
-    /// not exist yet starts matching once it appears on disk.
+    /// extra roots. Empty and whitespace-only entries are dropped
+    /// before anything else: `starts_with("")` is true for every
+    /// path, so a single empty root would silently disable all
+    /// confinement. Roots that cannot be canonicalized are kept as
+    /// given: an absolute root that does not exist yet starts
+    /// matching once it appears on disk, a relative one never
+    /// matches the canonical absolute targets it receives.
     pub fn new(project_dir: &Path, extra_roots: impl IntoIterator<Item = PathBuf>) -> Self {
         let mut allowed_roots = vec![canonicalize_root(project_dir)];
         for root in extra_roots {
-            if root.as_os_str().is_empty() {
+            if is_no_root(&root) {
                 continue;
             }
             allowed_roots.push(canonicalize_root(&root));
@@ -79,24 +89,27 @@ impl PathPolicy {
     /// Build the policy from the project directory and the
     /// `SCANCIPHER_MCP_ALLOW` environment variable, the documented
     /// explicit configuration (specification 9). A variable that
-    /// is set but contains no real root is refused at startup: an
-    /// unresolved variable in an editor config must not read as
-    /// "allow everything".
+    /// is set but contains no real root - an unresolved editor
+    /// variable, a lone or stray separator, whitespace - is refused
+    /// at startup: it must not read as "allow everything".
     pub fn from_env(project_dir: &Path) -> Result<Self, String> {
         let Some(list) = std::env::var_os(ALLOW_ROOTS_ENV) else {
             return Ok(Self::new(project_dir, []));
         };
-        let (roots, empties) = split_allow_list(&list);
+        let (roots, no_roots) = split_allow_list(&list);
         if roots.is_empty() {
             return Err(format!(
-                "{ALLOW_ROOTS_ENV} is set but contains no root: empty entries are ignored, \
-                 and refusing to start is the only honest reading of a value that would \
-                 otherwise silently disable all confinement; unset the variable or list real roots"
+                "{ALLOW_ROOTS_ENV} is set but contains no root: empty or whitespace-only \
+                 entries are ignored, and refusing to start is the only honest reading of \
+                 a value that would otherwise silently disable all confinement; unset the \
+                 variable or list real roots"
             ));
         }
-        if empties > 0 {
-            let word = if empties == 1 { "entry" } else { "entries" };
-            eprintln!("scancipher-rs mcp: ignoring {empties} empty {word} in {ALLOW_ROOTS_ENV}");
+        if no_roots > 0 {
+            let word = if no_roots == 1 { "entry" } else { "entries" };
+            eprintln!(
+                "scancipher-rs mcp: ignoring {no_roots} empty or whitespace-only {word} in {ALLOW_ROOTS_ENV}"
+            );
         }
         Ok(Self::new(project_dir, roots))
     }
@@ -134,25 +147,26 @@ impl PathPolicy {
     }
 }
 
-/// Split an allow-list value into (real roots, empty-entry count).
-/// Empty entries are what `split_paths` produces for ``, `:` or a
-/// trailing separator: each of them would match every path.
+/// Split an allow-list value into (real roots, no-root-entry count).
+/// Empty and whitespace-only entries are what `split_paths`
+/// produces for ``, `:`, a trailing separator or stray spaces: an
+/// empty one would match every path, a whitespace one matches
+/// nothing and hides a typo. All are dropped.
 fn split_allow_list(list: &std::ffi::OsStr) -> (Vec<PathBuf>, usize) {
     let entries: Vec<PathBuf> = std::env::split_paths(list).collect();
-    let empties = entries
-        .iter()
-        .filter(|entry| entry.as_os_str().is_empty())
-        .count();
+    let no_roots = entries.iter().filter(|entry| is_no_root(entry)).count();
     let roots = entries
         .into_iter()
-        .filter(|entry| !entry.as_os_str().is_empty())
+        .filter(|entry| !is_no_root(entry))
         .collect();
-    (roots, empties)
+    (roots, no_roots)
 }
 
 /// Canonicalize an allowed root, keeping the raw path when the
-/// filesystem refuses (a root that does not exist yet starts
-/// matching once it appears on disk).
+/// filesystem refuses: an absolute root that does not exist yet
+/// starts matching once it appears on disk; a relative one never
+/// does, because the targets it would face are canonical and
+/// absolute.
 fn canonicalize_root(root: &Path) -> PathBuf {
     std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())
 }
@@ -380,22 +394,24 @@ mod tests {
     }
 
     /// Regression of the phase 5 review blocker: an empty entry in
-    /// an allow list (``, `:`, trailing separator) must never
-    /// become an allowed root, because `starts_with("")` is true
-    /// for every path.
+    /// an allow list (``, `:`, trailing separator, stray whitespace)
+    /// must never become an allowed root, because `starts_with("")`
+    /// is true for every path.
     #[test]
     fn empty_allow_entries_never_match_anything() {
         let project = scratch("empty-entries");
         let outside = scratch("empty-entries-outside");
         let file = write(&outside, "weak.py");
-        let policy = PathPolicy::new(&project, [PathBuf::new()]);
-        assert_eq!(
-            policy.resolve(file.to_str().unwrap()).unwrap_err(),
-            PolicyError::OutsideProject(
-                std::fs::canonicalize(&file).unwrap().display().to_string()
-            ),
-            "an empty root must not match every path"
-        );
+        for no_root in [PathBuf::new(), PathBuf::from("   ")] {
+            let policy = PathPolicy::new(&project, [no_root]);
+            assert_eq!(
+                policy.resolve(file.to_str().unwrap()).unwrap_err(),
+                PolicyError::OutsideProject(
+                    std::fs::canonicalize(&file).unwrap().display().to_string()
+                ),
+                "a no-root entry must not widen the policy"
+            );
+        }
     }
 
     /// The allow-list splitter drops empty entries and reports

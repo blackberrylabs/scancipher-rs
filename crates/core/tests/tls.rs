@@ -3,6 +3,11 @@
 //! modern pole. No test touches the Internet; both servers listen on
 //! the loopback interface on an ephemeral port.
 
+#![cfg(feature = "network")]
+//! The TLS audit and its parsers live behind the network
+//! feature: this suite is compiled and run only when it is
+//! on, so the network-off build of the crate stays testable.
+
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

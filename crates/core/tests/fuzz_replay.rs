@@ -5,6 +5,11 @@
 //! CI proves the no-panic property without nightly. No network, no
 //! randomness: the mutations come from a fixed xorshift sequence.
 
+#![cfg(feature = "network")]
+//! The TLS audit and its parsers live behind the network
+//! feature: this suite is compiled and run only when it is
+//! on, so the network-off build of the crate stays testable.
+
 use std::path::Path;
 
 use scancipher_core::models::ScanReport;
