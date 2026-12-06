@@ -1,8 +1,12 @@
 /target
 /dist
 **/dist
+# The graphical application's frontend bundle is committed: the CI
+# builds the gui crate against it with no npm, no network egress
+# (specification section 11).
+!crates/gui/ui/dist
 **/node_modules
-crates/gui/ui/gen
+crates/gui/gen
 *.log
 .DS_Store
 

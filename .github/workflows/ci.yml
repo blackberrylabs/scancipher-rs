@@ -20,8 +20,13 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      # The gui crate is excluded here and built by the dedicated
+      # `gui` job below: it needs the webkit2gtk system
+      # dependencies, and the headless pipeline (core, cli, mcp,
+      # fuzz) must stay buildable from a fresh clone without them
+      # (phase 1 exit criterion, kept through phase 6).
       - name: Build (all targets)
-        run: cargo build --workspace --all-targets
+        run: cargo build --workspace --all-targets --exclude scancipher-gui
       - name: Test without the network feature
         # The core default IS the network feature, and the cli
         # requests it explicitly, so `--no-default-features` on the
@@ -37,9 +42,9 @@ jobs:
           cargo test -p scancipher-core --no-default-features
           cargo test -p scancipher-mcp --no-default-features
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --workspace --exclude scancipher-gui
       - name: Clippy (any warning fails)
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --exclude scancipher-gui -- -D warnings
       - name: Format
         run: cargo fmt --all -- --check
       # The fuzz crate is detached (nightly-only to run), but a
@@ -47,6 +52,30 @@ jobs:
       # check it on the stable toolchain, see fuzz/README.md.
       - name: Fuzz harnesses type-check
         run: cargo check --manifest-path fuzz/Cargo.toml --bins
+
+  gui:
+    name: gui build, test, clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.94.0
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      # Tauri v2 system dependencies (WebKitGTK): the webview of the
+      # desktop application on Linux. The frontend bundle
+      # (crates/gui/ui/dist) is committed, so this job needs no npm
+      # and no extra network egress.
+      - name: System dependencies (WebKitGTK)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev javascriptcoregtk-4.1
+      - name: Build
+        run: cargo build -p scancipher-gui --all-targets
+      - name: Tests (commands, exports, architecture boundary)
+        run: cargo test -p scancipher-gui
+      - name: Clippy (any warning fails)
+        run: cargo clippy -p scancipher-gui --all-targets -- -D warnings
 
   supply-chain:
     name: cargo-deny, cargo-audit

@@ -1,15 +1,27 @@
 [package]
 name = "scancipher-gui"
-description = "Graphical interface for scancipher-rs (Tauri v2, phase 6)"
+description = "Graphical interface for scancipher-rs (Tauri v2)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
-# Phase 1: shell without the Tauri dependency, so that the workspace
-# builds without webkit2gtk or cmake. The frontend arrives in phase 6.
+[lib]
+# Tauri v2 convention: the lib carries the commands and `run()`,
+# the thin binary calls it. rlib keeps the commands testable.
+name = "scancipher_gui_lib"
+crate-type = ["staticlib", "rlib", "cdylib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
 [dependencies]
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+scancipher-core.workspace = true
 
 [lints]
 workspace = true

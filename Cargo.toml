@@ -55,6 +55,12 @@ rmcp = { version = "3.12", default-features = false, features = [
 ] }
 tokio = { version = "1", features = ["rt"] }
 schemars = "1.0"
+# Graphical interface (phase 6). The stable v2 line: tauri 3 exists
+# only as an alpha at this date and the specification pins v2. The
+# webview itself is a system dependency (WebKitGTK on Linux,
+# WebView2 on Windows); the dialog plugin provides the save-as.
+tauri = "2"
+tauri-plugin-dialog = "2"
 
 # A security tool writes no unsafe without a written reason.
 [workspace.lints.rust]

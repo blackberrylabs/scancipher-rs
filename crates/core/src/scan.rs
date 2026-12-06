@@ -30,10 +30,25 @@ const REPORT_NAMESPACE: Uuid = Uuid::from_bytes([
 pub const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 
 /// Options of a repository scan.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct ScanOptions {
     /// Number of walker threads; 0 lets the walker decide.
     pub jobs: usize,
+    /// Progress callback of the walk, called with the number of
+    /// files processed so far, once per file (the surfaces that
+    /// need a coarser cadence throttle on their side). Called from
+    /// walker threads: `Send + Sync` is required. Pure observer: it
+    /// cannot influence the report, which stays deterministic.
+    pub progress: Option<Arc<dyn Fn(u32) + Send + Sync>>,
+}
+
+impl std::fmt::Debug for ScanOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScanOptions")
+            .field("jobs", &self.jobs)
+            .field("progress", &self.progress.as_ref().map(|_| "set"))
+            .finish()
+    }
 }
 
 /// Error while scanning a repository.
@@ -68,6 +83,8 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
     let items = Mutex::new(Vec::new());
     let files_scanned = Mutex::new(0u32);
     let files_skipped = Mutex::new(0u32);
+    let processed = std::sync::atomic::AtomicU32::new(0);
+    let progress = options.progress.clone();
 
     let mut walker = ignore::WalkBuilder::new(root);
     if options.jobs > 0 {
@@ -107,6 +124,8 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
         let items = &items;
         let files_scanned = &files_scanned;
         let files_skipped = &files_skipped;
+        let progress = progress.clone();
+        let processed = &processed;
         Box::new(move |entry| {
             let Ok(entry) = entry else {
                 return ignore::WalkState::Continue;
@@ -128,6 +147,10 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
                 FileOutcome::Skipped => {
                     *files_skipped.lock().unwrap() += 1;
                 }
+            }
+            if let Some(progress) = &progress {
+                let done = processed.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                progress(done);
             }
             ignore::WalkState::Continue
         })

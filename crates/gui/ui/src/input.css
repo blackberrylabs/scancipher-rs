@@ -1,0 +1,39 @@
+@import "tailwindcss";
+@source "../index.html";
+@source "./main.ts";
+
+@layer components {
+  .nav-btn {
+    @apply px-4 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition-colors;
+  }
+  .nav-btn[data-active="true"] {
+    @apply bg-cyan-500/15 text-cyan-300;
+  }
+  .btn-primary {
+    @apply px-4 py-2 rounded-lg text-sm font-medium bg-cyan-600 hover:bg-cyan-500 text-white transition-colors disabled:opacity-40 disabled:pointer-events-none;
+  }
+  .btn-secondary {
+    @apply px-4 py-2 rounded-lg text-sm font-medium border border-slate-700 hover:border-slate-500 text-slate-200 transition-colors disabled:opacity-40 disabled:pointer-events-none;
+  }
+  .empty-state {
+    @apply rounded-xl border border-dashed border-slate-700 bg-slate-900/40 px-6 py-14 text-center text-slate-500 text-sm;
+  }
+  .badge {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide;
+  }
+  .badge-critical {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide bg-red-500/15 text-red-400;
+  }
+  .badge-high {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide bg-orange-500/15 text-orange-400;
+  }
+  .badge-medium {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide bg-amber-500/15 text-amber-300;
+  }
+  .badge-low {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide bg-slate-500/15 text-slate-300;
+  }
+  .badge-info {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wide bg-sky-500/15 text-sky-300;
+  }
+}

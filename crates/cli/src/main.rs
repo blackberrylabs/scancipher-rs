@@ -161,7 +161,10 @@ fn run(cli: Cli) -> u8 {
             Ok(path) => path,
             Err(message) => return refuse(&message),
         };
-        let options = ScanOptions { jobs: cli.jobs };
+        let options = ScanOptions {
+            jobs: cli.jobs,
+            progress: None,
+        };
         match scan_repo(&root, &options) {
             Ok(report) => report,
             Err(error) => return refuse(&error.to_string()),

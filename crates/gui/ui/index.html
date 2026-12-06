@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>scancipher-rs</title>
+    <link rel="stylesheet" href="dist/app.css" />
+  </head>
+  <body class="bg-slate-950 text-slate-200 antialiased min-h-screen">
+    <header class="border-b border-slate-800 bg-slate-900/60 px-6 py-3 flex items-center gap-6">
+      <div class="flex items-center gap-3">
+        <img src="dist/icon.png" alt="" class="h-8 w-8 rounded" />
+        <div>
+          <h1 class="text-lg font-semibold tracking-tight text-white">scancipher-rs</h1>
+          <p class="text-xs text-slate-400 -mt-0.5">Cryptographic inventory &amp; post-quantum compliance</p>
+        </div>
+      </div>
+      <nav class="flex gap-1 ml-auto" aria-label="Views">
+        <button data-nav="target" class="nav-btn">Target</button>
+        <button data-nav="report" class="nav-btn">Report</button>
+        <button data-nav="actions" class="nav-btn">Actions</button>
+        <button data-nav="export" class="nav-btn">Export</button>
+      </nav>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-6 py-8">
+      <!-- Target view -->
+      <section id="view-target" class="view space-y-8">
+        <div>
+          <h2 class="text-base font-semibold text-white mb-1">Scan a code base</h2>
+          <p class="text-sm text-slate-400 mb-4">Drag and drop a folder anywhere in this window. The scan runs locally, nothing leaves this machine.</p>
+          <div id="dropzone" class="rounded-xl border-2 border-dashed border-slate-700 bg-slate-900/40 px-6 py-14 text-center transition-colors">
+            <p class="text-slate-300 font-medium">Drop a project folder here</p>
+            <p id="dropzone-status" class="text-sm text-slate-500 mt-1">Waiting for a folder</p>
+          </div>
+        </div>
+        <div>
+          <h2 class="text-base font-semibold text-white mb-1">Audit a TLS endpoint</h2>
+          <p class="text-sm text-slate-400 mb-4">Host name or address; the audit is bounded to 20 seconds.</p>
+          <form id="endpoint-form" class="flex gap-3">
+            <input id="host-input" type="text" placeholder="example.com" autocomplete="off"
+              class="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-cyan-500" />
+            <input id="port-input" type="number" min="1" max="65535" placeholder="443"
+              class="w-24 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-cyan-500" />
+            <button type="submit" id="endpoint-button" class="btn-primary">Audit</button>
+          </form>
+        </div>
+        <div id="scan-state" class="hidden rounded-lg border border-slate-700 bg-slate-900/60 px-4 py-3 text-sm">
+          <span id="scan-label" class="text-slate-300"></span>
+        </div>
+        <div id="scan-error" class="hidden rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300"></div>
+      </section>
+
+      <!-- Report view -->
+      <section id="view-report" class="view hidden space-y-6">
+        <div id="report-placeholder" class="empty-state">Run a scan first (Target view).</div>
+        <div id="report-content" class="hidden space-y-6">
+          <div id="quantum-block" class="rounded-xl border border-slate-700 bg-slate-900/60 p-5"></div>
+          <div id="summary-chips" class="flex flex-wrap gap-2"></div>
+          <div class="flex flex-wrap gap-6">
+            <div>
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Severity</h3>
+              <div id="severity-filters" class="flex flex-wrap gap-2"></div>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Category</h3>
+              <div id="category-filters" class="flex flex-wrap gap-2 max-w-xl"></div>
+            </div>
+          </div>
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="w-full text-sm">
+              <thead class="bg-slate-900/80 text-left text-xs uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th class="px-3 py-2">Severity</th>
+                  <th class="px-3 py-2">Rule</th>
+                  <th class="px-3 py-2">Algorithm</th>
+                  <th class="px-3 py-2">Location</th>
+                  <th class="px-3 py-2">Recommendation</th>
+                </tr>
+              </thead>
+              <tbody id="findings-body" class="divide-y divide-slate-800/80"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Actions view -->
+      <section id="view-actions" class="view hidden space-y-4">
+        <div id="actions-placeholder" class="empty-state">Run a scan first (Target view).</div>
+        <div id="actions-content" class="hidden space-y-4">
+          <p class="text-sm text-slate-400">The five most urgent migrations, sorted by priority then by scope (number of detections to migrate).</p>
+          <ol id="actions-list" class="space-y-3"></ol>
+        </div>
+      </section>
+
+      <!-- Export view -->
+      <section id="view-export" class="view hidden space-y-4">
+        <div id="export-placeholder" class="empty-state">Run a scan first (Target view).</div>
+        <div id="export-content" class="hidden space-y-4">
+          <p class="text-sm text-slate-400">Exports are byte-identical to the CLI's on the same target, up to the timestamp.</p>
+          <div class="flex flex-wrap gap-3">
+            <button data-export="json" class="btn-secondary">JSON report</button>
+            <button data-export="cbom" class="btn-secondary">CycloneDX 1.6 CBOM</button>
+            <button data-export="sarif" class="btn-secondary">SARIF 2.1.0</button>
+          </div>
+          <div id="export-status" class="text-sm text-slate-400"></div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="dist/app.js"></script>
+  </body>
+</html>
