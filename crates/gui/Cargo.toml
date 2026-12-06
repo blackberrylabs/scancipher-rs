@@ -1,0 +1,14 @@
+[package]
+name = "scan-crypto-gui"
+description = "Interface graphique de scan-crypto-rs (Tauri v2, phase 6)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Phase 1 : coquille sans dépendance Tauri, pour que le workspace
+# compile sans webkit2gtk ni cmake. Le frontend arrive en phase 6.
+[dependencies]
+
+[lints]
+workspace = true

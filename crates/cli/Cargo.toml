@@ -1,0 +1,19 @@
+[package]
+name = "scan-crypto-rs"
+description = "Scanner d'inventaire cryptographique et d'analyse de conformité post-quantique"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "scan-crypto-rs"
+path = "src/main.rs"
+
+[dependencies]
+scan-crypto-core = { workspace = true }
+scan-crypto-mcp = { workspace = true }
+clap = { workspace = true }
+
+[lints]
+workspace = true

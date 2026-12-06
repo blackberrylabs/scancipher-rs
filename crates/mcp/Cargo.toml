@@ -1,0 +1,14 @@
+[package]
+name = "scan-crypto-mcp"
+description = "Serveur MCP (stdio) de scan-crypto-rs, appelé par la sous-commande scan-crypto-rs mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+scan-crypto-core = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-test:
+    name: build, test, clippy, fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Build (toutes les cibles)
+        run: cargo build --workspace --all-targets
+      - name: Build sans la feature network
+        run: cargo build --workspace --no-default-features
+      - name: Tests
+        run: cargo test --workspace
+      - name: Clippy (tout avertissement échoue)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Format
+        run: cargo fmt --all -- --check
+
+  supply-chain:
+    name: cargo-deny, cargo-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-audit
+      - name: Licences et sources des dépendances
+        run: cargo deny check
+      - name: Vulnérabilités connues (base RustSec, seule sortie réseau autorisée des jobs)
+        run: cargo audit

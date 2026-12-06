@@ -1,0 +1,27 @@
+[package]
+name = "scan-crypto-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.scan-crypto-core]
+path = "../crates/core"
+
+[dependencies.serde_json]
+version = "1"
+
+[[bin]]
+name = "models_json"
+path = "fuzz_targets/models_json.rs"
+test = false
+doc = false
+bench = false
+
+# Détaché du workspace racine : cargo-fuzz exige la chaîne nightly.
+[workspace]

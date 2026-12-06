@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/cli",
+    "crates/mcp",
+    "crates/gui",
+]
+# Le crate de fuzz est détaché : il exige la chaîne nightly et reste
+# hors des commandes usuelles du workspace.
+exclude = ["fuzz"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+
+[workspace.dependencies]
+scan-crypto-core = { path = "crates/core" }
+scan-crypto-mcp = { path = "crates/mcp" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+clap = { version = "4", features = ["derive"] }
+
+# Un outil de sécurité n'écrit pas d'unsafe sans raison écrite.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = "thin"
+strip = true
