@@ -4,7 +4,7 @@ Cryptographic inventory and post-quantum compliance scanner, written in Rust. It
 
 Every detected use of classical asymmetric cryptography (RSA, ECC, DH) carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and its migration priority, derived from the lifetime of the data it protects.
 
-Status: phases 1 to 6 delivered and closed on external review, phase 7 (release hardening) in progress. Four surfaces, one engine:
+Status: phases 1 to 7 delivered and closed on external review. Next: phase 8 (interface finishing), then the owner's audit and the v0.1.0 release. Four surfaces, one engine:
 
 - **Code scan** - `scancipher-rs .`: 52 embedded rules over 9 families (broken and deprecated algorithms, undersized keys, weak curves, weak modes and IVs, insecure randomness, classical asymmetric cryptography, PQC detection, hardcoded secrets, versioned material), dependency inventory from `Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt` and `pom.xml`, project configuration through `.scancipher.toml`, text, JSON, CycloneDX 1.6 CBOM and SARIF output, `--explain`, `--baseline`, exit codes for CI.
 - **TLS audit** - `scancipher-rs scan-endpoint example.com`: protocol and cipher-suite enumeration the testssl way, certificate chain analysis (expiry, SHA-1 signatures, key sizes, trust, hostname), Heartbleed and compression probes, a positive mention when the server negotiates the X25519MLKEM768 post-quantum hybrid, every step bounded by a 20-second budget that hostile servers cannot stretch.
