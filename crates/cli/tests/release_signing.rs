@@ -284,12 +284,33 @@ fn the_shipped_verifier_refuses_every_hole() {
     );
 
     // A stray file that is neither archive nor manifest: the
-    // whitelist arm.
-    assert_refused(
+    // whitelist arm. A dotted stray file pins the whitelist's own
+    // dotglob (round 6: scoping dotglob to the archive glob only
+    // left the whitelist walk blind and the suite green).
+    assert_refused_by(
         &mutated("stray-file", |d| {
             std::fs::write(d.join("rogue.txt"), "unsigned").expect("written");
         }),
         "a stray unsigned file",
+        "unexpected file in the release directory: rogue.txt",
+    );
+    assert_refused_by(
+        &mutated("dotted-stray-file", |d| {
+            std::fs::write(d.join(".DS_Store"), "unsigned").expect("written");
+        }),
+        "a dotted stray file",
+        "unexpected file in the release directory: .DS_Store",
+    );
+
+    // A hidden directory: not an archive, not the manifest - the
+    // whitelist arm again, the case a review used to hide a payload.
+    assert_refused_by(
+        &mutated("hidden-directory", |d| {
+            std::fs::create_dir_all(d.join(".payload")).expect("created");
+            std::fs::write(d.join(".payload/payload.so"), "unsigned").expect("written");
+        }),
+        "a hidden directory beside the release",
+        "unexpected file in the release directory: .payload",
     );
 
     // One of the two archives dropped, manifest intact: the

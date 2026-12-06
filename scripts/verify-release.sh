@@ -60,6 +60,10 @@ cd "$dir"
 # name, dotted included (a stray .DS_Store in a download directory
 # is refused too: that is what "nothing else" costs, stated in the
 # runbook).
+# GLOBIGNORE filters glob results after dotglob, and an inherited
+# value silently re-disables it (a review re-opened the dotted-name
+# hole through BASH_ENV): the scripts refuse to inherit it.
+unset GLOBIGNORE
 shopt -s nullglob dotglob
 # Every archive in the directory, whatever its name: the signed
 # manifest defines the release, and an archive that is not listed
