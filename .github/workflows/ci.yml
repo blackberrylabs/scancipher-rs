@@ -20,6 +20,17 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      # The release_signing test drives the real
+      # scripts/verify-release.sh, which needs the real minisign
+      # binary: a Rust model of the rule drifted from the script in
+      # both directions (phase 7 re-review), so the shipped script
+      # is what the test pins. Without minisign the refusals would
+      # pass vacuously and the nominal case would fail. The headless
+      # crates themselves still build with no system package.
+      - name: Release-signing verifier (minisign)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
       # The gui crate is excluded here and built by the dedicated
       # `gui` job below: it needs the webkit2gtk system
       # dependencies, and the headless pipeline (core, cli, mcp,
