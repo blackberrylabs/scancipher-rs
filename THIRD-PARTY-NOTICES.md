@@ -9,6 +9,10 @@ This file holds the mentions that the licenses of our dependencies and borrowing
 - CBOMkit and its sonar-cryptography plugin (Apache-2.0, donated to PQCA by IBM Research). CBOM mapping reference only, no code copied. If code is ever copied, the entry becomes mandatory here.
 - testssl.sh (GPLv2). TLS enumeration method only, no line of code or suite table copied. This is why the project license (MIT) and ours stay compatible.
 
+## Test corpus
+
+`corpus/healthy/` vendors extracts of django (BSD-3-Clause), kubernetes (Apache-2.0) and rust (MIT OR Apache-2.0) at pinned tags, as false-positive test data. Origins, extraction rule and licenses: corpus/healthy/ORIGINS.md.
+
 ## Current dependencies
 
 Phase 1: `clap`, `serde`, `serde_json`, `thiserror` (MIT or Apache-2.0). The full license record of the dependency tree will be generated in phase 7 and archived with every release.

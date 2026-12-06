@@ -1,1 +1,1 @@
-ALG = "ed25519"
+ok = ed25519.verify(signature, message, public_key)
