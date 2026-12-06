@@ -1,5 +1,5 @@
 [package]
-name = "scan-crypto-fuzz"
+name = "scancipher-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2021"
@@ -10,7 +10,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 
-[dependencies.scan-crypto-core]
+[dependencies.scancipher-core]
 path = "../crates/core"
 
 [dependencies.serde_json]
@@ -23,5 +23,5 @@ test = false
 doc = false
 bench = false
 
-# Détaché du workspace racine : cargo-fuzz exige la chaîne nightly.
+# Detached from the root workspace: cargo-fuzz requires nightly.
 [workspace]

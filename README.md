@@ -1,18 +1,18 @@
-# scan-crypto-rs
+# scancipher-rs
 
-Scanner d'inventaire cryptographique et d'analyse de conformité post-quantique, écrit en Rust. Il audite une base de code et un endpoint TLS, sort ses résultats en JSON, en CBOM CycloneDX 1.6 ou en SARIF, et s'exécute entièrement en local : pas de télémétrie, pas d'API distante, pas d'envoi de rapport.
+Cryptographic inventory and post-quantum compliance scanner, written in Rust. It audits a code base and a TLS endpoint, outputs results as JSON, CycloneDX 1.6 CBOM or SARIF, and runs entirely locally: no telemetry, no remote API, no report upload.
 
-Chaque usage d'asymétrique classique détecté (RSA, ECC, DH) s'accompagne de sa cible de remplacement NIST (ML-KEM, ML-DSA, SLH-DSA) et de sa priorité de migration, dérivée de la durée de vie des données protégées.
+Every detected use of classical asymmetric cryptography (RSA, ECC, DH) carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and its migration priority, derived from the lifetime of the data it protects.
 
-État : phase 1 livrée (workspace Cargo compilable en quatre crates, CI GitHub Actions, notices tierces). Le moteur de scan arrive en phase 2. Les documents de pilotage :
+Status: phase 1 delivered (compilable four-crate Cargo workspace, GitHub Actions CI, third-party notices). The scan engine arrives in phase 2. Steering documents:
 
-- [docs/CAHIER_DES_CHARGES.md](docs/CAHIER_DES_CHARGES.md) : le cahier des charges (v0.4), ancré dans l'actualité cryptographique de décembre 2026.
-- [docs/PHASES_DE_CONSTRUCTION.md](docs/PHASES_DE_CONSTRUCTION.md) : le plan de construction en sept phases, avec critères de fin mesurables.
-- [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) : notices tierces et politique de licences.
+- [docs/SPEC.md](docs/SPEC.md): the specification (v0.5), grounded in the cryptographic news of December 2026.
+- [docs/ROADMAP.md](docs/ROADMAP.md): the seven-phase construction plan, with measurable exit criteria.
+- [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md): third-party notices and license policy.
 
-Les quatre noms (`scan-crypto-rs`, `scan-crypto-core`, `scan-crypto-mcp`, `scan-crypto-gui`) sont vérifiés libres sur crates.io ; leur réservation se fera avec le propriétaire avant toute publication.
+The four crate names (`scancipher-rs`, `scancipher-core`, `scancipher-mcp`, `scancipher-gui`) are verified available on crates.io; they will be reserved with the owner before any publication.
 
-## Développement
+## Development
 
 ```bash
 cargo build --workspace
@@ -21,6 +21,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-Le crate de fuzzing (`fuzz/`) est détaché du workspace et exige la chaîne nightly : `cargo +nightly fuzz run` à partir des phases 3 et 4.
+The fuzz crate (`fuzz/`) is detached from the workspace and requires nightly: `cargo +nightly fuzz run` from phases 3 and 4 onward.
 
-Licence MIT, voir [LICENSE](LICENSE).
+License: MIT, see [LICENSE](LICENSE).

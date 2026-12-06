@@ -1,15 +1,15 @@
-//! Serveur MCP de scan-crypto-rs, sur stdio.
+//! scancipher-rs MCP server, over stdio.
 //!
-//! Phase 1 : coquille. L'implémentation (crate `rmcp`, deux outils
-//! `crypto_scan` et `crypto_export_cbom`, canonisation des chemins)
-//! arrive en phase 5. Le serveur est lancé par la sous-commande
-//! `scan-crypto-rs mcp`, le crate `cli` dépend de celui-ci.
+//! Phase 1: shell. The implementation (`rmcp` crate, two tools
+//! `crypto_scan` and `crypto_export_cbom`, path canonicalization)
+//! arrives in phase 5. The server is started by the `scancipher-rs
+//! mcp` subcommand; the `cli` crate depends on this one.
 
-/// Lance la boucle MCP sur stdio.
+/// Run the MCP loop over stdio.
 ///
-/// En phase 1, refuse proprement : le protocole n'est pas encore branché.
+/// In phase 1, refuses cleanly: the protocol is not wired up yet.
 pub fn serve() -> std::io::Result<()> {
     Err(std::io::Error::other(
-        "serveur MCP non implémenté (phase 5)",
+        "MCP server not implemented (phase 5)",
     ))
 }

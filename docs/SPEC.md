@@ -1,0 +1,291 @@
+# scancipher-rs specification
+
+Version 0.5, December 6, 2026. Incorporates the two independent counter-reviews of the same day, the four owner arbitrations (GUI without Tauri in phase 1, `mcp` subcommand, MPL-2.0 accepted, MSRV 1.94), the rename to scancipher-rs, and the switch to an all-English codebase and documentation.
+
+## 1. Purpose
+
+scancipher-rs is a cryptographic inventory and compliance analysis scanner, written in Rust. It answers two questions about a target: which algorithms, protocols and keys are in use, and which of them would survive an attacker with a quantum computer or AI-assisted cryptanalysis. Two target types are covered: a code base (repository or directory of files) and a network endpoint (TLS host). Results come out as native JSON, CycloneDX 1.6 CBOM, SARIF for CI, or readable terminal text.
+
+The tool is designed as a post-quantum migration instrument, not a mere list of defects: every detected use of classical asymmetric cryptography carries its NIST replacement target and its migration priority, derived from the lifetime of the data it protects.
+
+The tool offers three surfaces sharing one engine: a CLI, an MCP server for coding assistants, and a desktop application. A first diagnostic needs a single command: `scancipher-rs .` on a path, `scancipher-rs example.com` on a host. The explicit subcommands `scan-repo` and `scan-endpoint` remain available; the target is detected automatically when no subcommand is given.
+
+## 2. Context: asymmetric cryptography at the end of 2026
+
+In early December 2026, the durability of classical asymmetric cryptography, RSA first with its dominant deployment size of 2048 bits, left the specialized venues for the general news wires.
+
+On December 1, Anthropic announced it had found, using unreleased Claude models, a theoretical way to break encryptions that protect the Internet. The Cryptography Incident Review Group, a body of cryptographers from MIT, Stanford and other institutions, examined the results; Scott Aaronson assessed that no deployed system was in immediate danger. On December 5, Anthropic and OpenAI jointly stated they had identified "weaknesses" in cryptographic protocols, with no "immediate threat" to the public, and had reported this work to the US government; the New York Times reports that the NSA asked them to suspend their cryptanalysis research.
+
+On December 2, the NSA, the Office of the National Cyber Director and CISA jointly stated that AI and quantum computing "represent a significant threat" to cryptographic systems in use, while not constituting an "immediate and widespread threat", and called for an immediate acceleration of the transition to post-quantum cryptography for national security systems. On December 3, the European Union echoed the call, following the Quantum Act presented in late November. The deadlines circulating in these announcements: 2031 for high-risk organizations, 2035 for the rest. In the United States, NIST IR 8547 sets the same trajectory: RSA-2048 deprecated by 2030, disallowed after 2035.
+
+The "harvest now, decrypt later" rule makes the topic urgent even without a quantum computer: data captured today will be decrypted the day the break becomes practical, so any long-lived confidential data protected by classical asymmetric cryptography is already in deferred risk.
+
+The operational consequence is an inventory: every organization must know where its classical asymmetric algorithms and keys live, and the lifetime of the data they protect. That is precisely what scancipher-rs produces, in the CBOM format transition programs expect. The December 2026 news is the reason for this project, not a wrapper: without an inventory, no migration plan starts.
+
+## 3. Positioning
+
+Three open source tools serve as references. CryptoScan (IBM Research, Python) audits source code and produces CBOMs; it remains slow on large code bases and assumes a virtual machine. CBOMkit (IBM) provides the services and dashboards, in Java, with server components to deploy. testssl.sh (bash) remains the reference for command line TLS auditing; it requires bash and external binaries, and does not cover source code. None of the three runs as a single local binary with no deployed service, and none ties code inventory to post-quantum migration priorities.
+
+scancipher-rs occupies that gap, with one precision: the CLI is a single binary with no runtime dependency; the graphical application is a separate package that ships or installs its web view (WebView2 bootstrapping on Windows, WebKitGTK on Linux), as Tauri requires. The tool unifies code audit and TLS audit, scores quantum exposure by data lifetime, and exposes its capabilities to AI assistants over MCP. The audience is the security engineer, the continuous integration pipeline, and the AI agent that writes code.
+
+## 4. Principles
+
+**Local by default.** The tool sends nothing: no telemetry, no remote API, no report upload. The nuance must be written down: an AI assistant consuming the MCP server may be remote, and whatever enters its context leaves the machine. The MCP server therefore redacts the `evidence` field by default, and its documentation says so. Certificate revocation checking, which queries the issuing authority, is out of scope for v0.1.
+
+**Deterministic for the code part.** Two runs over the same code base produce the same report, up to the timestamp: detections sorted in a stable order (relative path, line, rule), timestamps in UTC in RFC 3339 format, report identifier as a UUID version 5 derived from a defined subset (root, rules version, normalized detections) that excludes the timestamp and secret bytes, with a namespace frozen in the code, paths relative to the scanned root. The network audit is time-dependent by nature (certificate expiry) and by server state: for it, the guarantee covers probe order and result sorting, not report identity.
+
+**Simple by default.** `scancipher-rs .` works with no configuration and prints a readable report. Every advanced option has a sensible default. The tool never asks for an account, an API key, or a network connection for the code part. A single suppression mechanism in v0.1: the `.scancipher.toml` file, versionable and reviewed in code review. The inline suppression comment comes after v0.1, with a per-language syntax (`#` in Python, `//` in Rust and Go, `--` in SQL), tested in table by extension.
+
+**Migration-oriented.** Every detection of classical asymmetric cryptography carries three extra fields: the NIST replacement target (ML-KEM, ML-DSA, SLH-DSA or hybrid), the migration priority (high, medium or low, based on the lifetime of the protected data), and the reference of the targeted standard (FIPS 203, 204 or 205). Every rule also carries its classical replacement: replacing MD5 with SHA-256, 3DES with AES-256, RC4 with AES-GCM is the same migration discipline, in the classical sense this time. A report without an exit plan does not serve the transition.
+
+**Confidential.** When a hardcoded secret is detected, the report signals its presence, its type, its length and its position, nothing more. No excerpt, no fingerprint: a truncated prefix shrinks an attacker's search space, and an unsalted fingerprint lets a candidate key be confirmed offline. Non-disclosure is tested automatically (see section 11).
+
+**Open source.** MIT license for the code, rules and documentation included. Pattern borrowings from gitleaks (MIT) and the WebKitGTK LGPL relinking obligation are credited in the third-party notices file.
+
+## 5. Architecture
+
+The project is a Cargo workspace of four crates. The engine is a library without a user interface (file walking, network and serialization live in it): the CLI, the MCP server and the graphical application only call it and format its results. The `core` network stack is isolated behind the Cargo feature `network`, disableable for code-only auditing.
+
+```
+scancipher-rs/
+  Cargo.toml            # workspace root
+  fuzz/                 # cargo-fuzz targets, detached manifest (nightly)
+  crates/
+    core/               # scan engine, models, rules (network feature)
+      data/cyclonedx/   # pinned CycloneDX 1.6 schemas, shipped with the crate
+      rules/*.toml      # detection rules, versioned data
+    cli/                # scancipher-rs binary, mcp subcommand included
+    mcp/                # MCP server over stdio (rmcp), called by cli
+    gui/                # Tauri v2 application (phase 6)
+  corpus/               # labeled, healthy, tls, expected (golden reports)
+```
+
+Detection rules are data, not code. Each rule lives in `crates/core/rules/*.toml`, embedded at compile time through `include_str!` and deserialized at startup. A rule carries its identifier (within a per-language family, for instance `PY-RND-001`), its category, its pattern, its severity, its recommendation, its reference (CWE, NIST publication, compliance framework), and its replacement: the modern algorithm for a classical deprecation (MD5 to SHA-256), the NIST target for classical asymmetric cryptography. This split lets rules be tested in table, added without touching the engine, and versioned: the report contains `rules_version`. A labeled corpus (file, line, expected rule) freezes the expected behavior; without one, neither recall nor precision can be measured.
+
+Selected dependencies, to be pinned during the relevant phase:
+
+| Domain | Crates |
+|---|---|
+| CLI and errors | `clap` (derive), `serde`, `serde_json`, `thiserror` |
+| Walking and rules | `ignore` (built-in parallel walking), `rayon` (processing), `regex` with `aho-corasick` (multi-pattern filtering), `toml`, `sha2` (stable identifiers), `uuid` (v5, frozen namespace), `time` (RFC 3339) |
+| Encoding | `encoding_rs` (non UTF-8 files, UTF-16) |
+| Network and certificates (`network` feature) | `tokio`, `rustls` with its `aws-lc-rs` provider (ML-KEM hybrid groups; cmake required at build time), `x509-parser`, `webpki-roots` (MPL-2.0, accepted) |
+| MCP server | `rmcp` (MIT/Apache) |
+| Graphical interface (phase 6) | `tauri` v2, HTML/TypeScript + Tailwind frontend |
+| Tests and validation | `jsonschema`, `quick-xml` (`pom.xml`), `rcgen` and `tokio-rustls` (test servers), `cargo-fuzz` |
+
+`walkdir` is not retained: the `ignore` crate provides parallel walking. Syntax-tree confirmation via `tree-sitter` remains a conditional track, arbitrated after phase 3 on written criteria (measured recall, number of grammars, maintenance cost), not a version commitment.
+
+## 6. Source code audit (scan-repo)
+
+### 6.1 Detection categories
+
+| Category | Detections | Default severity |
+|---|---|---|
+| Broken algorithm | MD5, SHA-1, DES, RC4 | High |
+| Deprecated algorithm | 3DES, Blowfish | Medium |
+| Key too short | RSA < 2048 bits (RGS profile: 3072), ECC < 224 bits, weak curves (secp112r1, secp128r1, brainpoolP160r1) | High |
+| Weak mode | AES-ECB | High |
+| Nonce or IV | Fixed or reused IV on authenticated encryption (AEAD, GCM): Critical; "CBC without MAC" or "reused IV" hints across files: Low, marked as to-confirm | case by case |
+| Non-cryptographic randomness | `Math.random`, `random.random`, `java.util.Random`, `rand.Intn`, `System.Random`, `rand(time(NULL))`: one rule per language | Medium |
+| Quantum risk | RSA, ECC, ECDSA, ECDH, DH, EdDSA | Info (`quantum` profile: Medium) |
+| PQC detected | ML-KEM, ML-DSA, SLH-DSA (states `pqc-ready`, `pqc-hybrid`), round-3 names still present in real code: `kyber`, `dilithium`, `falcon`, `sphincs`, `liboqs`, `oqs` (state `pqc-legacy-name`, Info) | Info, positive mention |
+| Hardcoded secret | private key files, `BEGIN PRIVATE KEY` blocks, literal symmetric key (entropy heuristic) | Critical |
+| Versioned cryptographic material | certificates and public keys in the repository (`.pem`, `.crt`, `.pub`) | Info, feeds the CBOM |
+
+Two design caveats. A `pqc-ready` state means "standardized algorithm detected", not "validated implementation": the FIPS compliance of an implementation cannot be read from calling code, and the report does not claim it. The "CBC without MAC" and "reused IV" hints are cross-file properties that a pattern engine cannot establish: they are emitted as Low with an uncertainty note, excluded from recall thresholds, and inter-procedural detection stays out of scope.
+
+Thresholds depend on the targeted framework: the `default` profile follows NIST thresholds, the `rgs` profile follows annex B1 of the French general security reference framework (higher RSA sizes), the `strict` profile raises the hints, and the `quantum` profile raises classical asymmetric cryptography. The rule carries its framework, the report displays it.
+
+### 6.2 Detection engine
+
+First engine iteration: regex over text content, line by line, with line and column capture, multi-pattern filtering through `aho-corasick` before fine application. The regex is a prefilter, a confirmation heuristic limits false positives: call context (`hashlib.md5(` counts, the word `md5` in a documentation URL does not), language inferred from the extension, test patterns recognized as such and reported separately.
+
+Behavior is measured on a labeled corpus with explicit thresholds (per-category recall and precision, see the roadmap). The second iteration (syntax-tree confirmation for six languages, actual reading of PEM and DER files for effective key size) only starts if the thresholds are not reached without it.
+
+### 6.3 Walking and performance
+
+Walking relies on the `ignore` crate, which honors `.gitignore` and `.ignore` and excludes `.git`. Binary files are skipped after null-byte detection; the exception is handled: UTF-16 and UTF-32 files (Windows, Java, C# sources) are recognized by their byte order mark and transcoded with `encoding_rs` instead of being silently ignored. Scanned size is capped at 10 MB per file, processing is parallelized. Target: speed measured in files per second and MB/s over a corpus of 100,000 files of about 1 GB, in under 30 seconds on an 8-core laptop, tracked as a non-regression guard on a pinned CI runner. The `--jobs` option bounds parallelism.
+
+### 6.4 Data lifetime and migration priority
+
+Quantum risk is scored by what the algorithm protects, not just by the algorithm. The `.scancipher.toml` file annotates project paths with the lifetime of the data they handle: `short` (session, ephemeral token), `long` (persistent key, certificate, archive, personal data), `unknown` by default. Every classical asymmetric detection inherits the lifetime of the nearest path and derives its migration priority:
+
+| Data lifetime | Migration priority | Rationale |
+|---|---|---|
+| `long` | High | data exposed to the "harvest now, decrypt later" scenario |
+| `unknown` | Medium | to clarify with the code owner |
+| `short` | Low | the exposure window rarely outlives the break |
+
+Every replacement target follows the NIST standards: RSA or ECDH key exchange to ML-KEM (FIPS 203) or hybrid X25519+ML-KEM; RSA, ECDSA or EdDSA signatures to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) depending on the certification context.
+
+The report's quantum exposure is derived as follows: any classical asymmetric algorithm breakable today (RSA < 2048, DH < 2048, weak curve) present in the target yields `at-risk`, which takes precedence over everything; otherwise the presence of a `long` usage yields `long-lived`; otherwise any classical asymmetric detected yields `legacy-only`, with `unknown` usages counting there at medium priority with a "to clarify" note; total absence of classical asymmetric yields `none`. For a network target, the quantum block reports acceptance of the X25519MLKEM768 hybrid and an exposure derived from the observed exchange: `at-risk` if the certificate key is undersized, `long-lived` otherwise, a certificate being by nature a long-lived secret.
+
+### 6.5 Validated post-quantum algorithms and mapping table
+
+The tool implements no cryptographic primitive. Writing a KEM or a signature without side-channel leakage requires implementation cryptography skills (constant time, hardware) that this project has no vocation to mobilize: a homegrown implementation would be the weak link of a tool meant as a guardrail. The tool recommends validated algorithms and, when it must negotiate (TLS audit), relies on existing, proven implementations: `rustls` 0.23.22 and later integrate the X25519MLKEM768 and SecP256r1MLKEM768 hybrid groups through their `prefer-post-quantum` feature, with the `aws-lc-rs` crypto provider.
+
+The algorithms exist and are validated. State of the standards as of December 6, 2026:
+
+| Algorithm | Former name | NIST standard | Status | Use |
+|---|---|---|---|---|
+| ML-KEM | Kyber | FIPS 203 (August 2024) | published | key encapsulation |
+| ML-DSA | Dilithium | FIPS 204 (August 2024) | published | general signatures |
+| SLH-DSA | SPHINCS+ | FIPS 205 (August 2024) | published | signatures, hash-based security |
+| FN-DSA | Falcon | FIPS 206 | draft expected late 2026 or early 2027 | compact signatures; not recommendable before publication |
+| HQC | | selected March 11, 2025 | standard expected around 2027 | ML-KEM backup for encapsulation |
+
+Positions of the authorities that frame the tool's recommendations:
+
+- NIST (IR 8547): RSA-2048 deprecated by 2030, disallowed after 2035.
+- NSA (CNSA 2.0 suite, for US national security systems): ML-KEM-1024, ML-DSA-87, LMS and XMSS for firmware, full transition targeted by 2033.
+- ANSSI (December 2023 follow-up notice, restated in recent positions): systematic hybridation between a proven classical algorithm and a post-quantum algorithm, except for hash-based signatures (SLH-DSA, XMSS, LMS); sensitive systems migrated by the end of 2030; qualification requirements including the quantum threat from 2027 for the most critical products, 2028 for the others. Aligned with the German BSI.
+
+Mapping table the tool applies in its recommendations, for classical replacement and for the post-quantum target:
+
+| Detection | Recommended target |
+|---|---|
+| MD5, SHA-1 (hashing) | SHA-256 minimum, SHA-3 for long-lived uses |
+| DES, 3DES, RC4, Blowfish (symmetric encryption) | AES-256 in GCM, or ChaCha20-Poly1305 |
+| AES-ECB, CBC without MAC (modes) | AES-GCM, authenticated encryption |
+| Non-cryptographic randomness | language-certified generator (`crypto/rand`, `secrets`, `crypto.getRandomValues`) |
+| Weak ECC curves | X25519 or P-256 in transition, then hybrid ML-KEM |
+| RSA, ECDH, DH for key exchange (TLS and the like) | hybrid X25519MLKEM768; ML-KEM-1024 for CNSA 2.0 uses |
+| RSA, ECDSA, EdDSA for general signatures | ML-DSA-65; ML-DSA-87 for CNSA 2.0 uses |
+| Certification or long-lived signatures | SLH-DSA |
+| Firmware or update signing | LMS or XMSS |
+| Any other key encapsulation | ML-KEM (HQC cited as backup once its standard is published) |
+
+Each rule carries one primary recommendation, the one most cases should follow without debate, and up to two conditional alternatives, shown only when context genuinely changes the answer: certification regime, firmware, size or speed constraints. An alternative always carries its condition and its cost. Examples: SLH-DSA verifies more slowly and produces larger signatures than ML-DSA, in exchange for purely hash-based security; ML-KEM-1024 makes exchanges heavier than ML-KEM-768, as required by CNSA 2.0. The profile (`default`, `rgs`, `strict`, `quantum`) selects the primary recommendation; alternatives remain visible in full outputs.
+
+### 6.6 Dependency inventory
+
+Hand-written code is not the majority of a project's cryptographic material: libraries are. The engine reads the dependency files of the usual package managers (`Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt`, `pom.xml`, read with `quick-xml`), lockfiles or manifests as the case may be, and maps known cryptographic libraries (`ring`, `openssl`, `bouncycastle`, `liboqs`, and others) to the algorithms they provide. Transitive coverage varies by package manager: the report says so instead of suggesting otherwise. These detections are marked `dependency` and distinguished from first-party code in the report and in the CBOM. The inventory is not CVE matching (out of scope, section 12): it describes what is present, not what is vulnerable.
+
+### 6.7 Suppressions and profiles
+
+A single mechanism in v0.1: the project's `.scancipher.toml` file (ignored rules, excluded path patterns, dated suppression validity). Suppressed alerts are counted in the summary, without detail, to stay honest about what was ignored. An expired suppression changes the report although the target did not move: this is an assumed exception to determinism, specific to the code part and documented as such. Four predefined profiles carry the framework and the severity: `default` (NIST), `rgs` (annex B1 of the French framework), `strict`, `quantum`.
+
+## 7. Network audit (scan-endpoint)
+
+Invocation: `scancipher-rs scan-endpoint example.com` (port 443 by default, `--port` option).
+
+### 7.1 Checks
+
+- Certificate: expiry (less than 30 days: Medium; expired: Critical), signature algorithm of the leaf and intermediates (SHA-1: High; SHA-256 and beyond: compliant), key sizes across the chain (RSA < 2048: High), self-signed (High), unknown issuing authority (High, distinct from self-signed), hostname mismatch (High), incomplete chain (Medium), RFC 5280 non-conformity and violated basic constraints (Medium).
+- Protocols: SSLv3, TLS 1.0 or TLS 1.1 accepted: High. TLS 1.2 and TLS 1.3 accepted: Info, positive mention.
+- Cipher suites: RC4, 3DES, NULL, EXPORT: High. Suites without ephemeral key exchange, hence without forward secrecy: Medium. ECDHE suites (forward secrecy): Info, positive mention. The report shows the strongest suite negotiated and the weakest accepted.
+- PQC negotiation: X25519MLKEM768 hybrid exchange accepted (detected through `rustls` negotiation with `prefer-post-quantum` enabled): Info, positive mention; absence: a mention in the report's quantum block, without severity, since availability depends on the server.
+- Heartbleed probe (malformed heartbeat request, reading the response) and TLS compression extension reading (CRIME): two cheap probes, included in version 1 of the TLS audit.
+
+### 7.2 Technical note: TLS enumeration
+
+`rustls` negotiates neither SSLv3 nor TLS 1.0/1.1, and implements only modern suites. It therefore cannot observe that a server accepts a weak protocol: you do not detect what you refuse to speak. Enumeration relies on a minimal homegrown TLS client (forged ClientHellos, reading of ServerHellos and alerts), but not by opening one connection per suite: the method is testssl.sh's, one ClientHello offers all suites of a given version, the server's chosen suite is read, removed, and the loop repeats. Cost is proportional to the number of accepted suites, not to the number of existing suites; the 20-second-per-endpoint target remains attainable.
+
+Second point: `rustls` aborts the handshake as soon as a certificate is invalid (expired, self-signed, unknown authority). A scanner must report these cases, not stop: the reference negotiation therefore uses a custom verifier that accepts the handshake, collects the chain and lets the engine classify. `rustls` remains the reference for healthy negotiation and cryptographic validation. This homegrown layer is the most expensive part of the project; it is isolated in a dedicated module of `core`, tested offline against local servers, and its parsers (handshakes, PEM, DER) are continuous fuzzing targets.
+
+### 7.3 Determinism and revocation
+
+Timeouts bounded at 5 seconds per attempt, protocols and suites probed in a fixed order, results sorted: two scans of an unchanged server produce the same report up to the timestamp. Revocation checking (OCSP or the issuing authority's revocation list) is out of scope for v0.1: it requires communication with a third party, its fit with the local-first principle is debatable, and it will be arbitrated after phase 4.
+
+## 8. Reports
+
+### 8.1 Native ScanReport format
+
+Main JSON structure:
+
+```json
+{
+  "schema_version": 1,
+  "id": "urn:uuid:5e7a2c41-9b6d-5f8e-a3c2-1d4b7e9f0a2c",
+  "timestamp": "2026-12-06T09:00:00Z",
+  "target": { "type": "code", "root": "/path/to/project" },
+  "scanner": { "version": "0.1.0", "rules_version": "2026-12" },
+  "files_scanned": 412,
+  "items": [],
+  "summary": { "critical": 1, "high": 3, "medium": 2, "low": 0, "info": 8, "suppressed": 4 },
+  "quantum": {
+    "exposure": "long-lived",
+    "at_risk": false,
+    "classical_usages": 5,
+    "long_lived_usages": 2,
+    "pqc_ready_usages": 1,
+    "migration_priorities": { "high": 2, "medium": 3, "low": 0 }
+  }
+}
+```
+
+The report `id` is a UUID version 5 derived from the subset defined in section 4, excluding the timestamp and secret bytes. Each `CryptoItem` contains: a stable identifier (rule, relative path, hash of the normalized context; for a secret, the hash excludes the secret bytes), `rule_id`, title, severity (`Info`, `Low`, `Medium`, `High`, `Critical`), category, algorithm, PQC state (`pqc-ready`, `pqc-hybrid`, `pqc-legacy-name`, `vulnerable`, `n/a`), origin (`first-party` or `dependency`), location (relative path, line, column for code; host, port for network), an actionable recommendation, the CWE reference and framework, and `evidence` written per category (type, length, position for a secret; a short excerpt for a plain algorithm pattern). Classical asymmetric items add: `migration` (NIST target algorithm), `data_lifetime` (`short`, `long`, `unknown`) and `migration_priority` (`high`, `medium`, `low`), and every rule up to two `alternatives` (algorithm, usage condition, cost), present in the full report and detailed by `--explain`, never forced into the default display.
+
+The quantum block's exposure follows its own scale, distinct from severity so that a reader never confuses `summary.critical` with the quantum level:
+
+| `exposure` value | Reading |
+|---|---|
+| `none` | no classical asymmetric detected |
+| `legacy-only` | classical asymmetric limited to short-lived data |
+| `long-lived` | classical asymmetric protecting long-lived data |
+| `at-risk` | asymmetric breakable today in the classical sense: migration is immediate, regardless of lifetime |
+
+Severity measures classical risk (MD5, short key), exposure measures quantum risk (presence of classical asymmetric and the secret's lifetime). The two scales are deliberately separate: against Shor's algorithm, RSA-1024 and RSA-4096 both fall, and it is severity that notes the classical weakness of RSA-1024, not quantum exposure.
+
+### 8.2 CycloneDX 1.6 CBOM export
+
+The mapping strictly follows the 1.6 schema:
+
+- one component per distinct algorithm (deduplicated by primitive, parameter set and OID), not one entry per occurrence; occurrences are references from material and protocols,
+- `assetType` takes its values from the schema: `algorithm`, `certificate`, `protocol`, `related-crypto-material`,
+- certificates are `certificate` assets with `certificateProperties` (subject, issuer, validity, signature algorithm, format); `related-crypto-material` covers keys and material (private, public, symmetric), never carrying their value,
+- origin (first-party or dependency) accompanies occurrences as references; the deduplication key remains the triple (primitive, parameter set, OID),
+- audited endpoints become `protocol` assets with `protocolProperties` (type `tls`, version, negotiated and accepted suites), emitted from the TLS phase onward.
+
+The produced document is validated in tests against the official CycloneDX 1.6 JSON Schema and its referenced files (`spdx.schema.json`, `jsf-0.82.schema.json`), embedded and pinned under `crates/core/data/cyclonedx/` (inside the crate, not at the repository root, so that `cargo publish` ships them) so that validation does not depend on the network. The CBOM serial number is a UUID version 5 derived from the content, so that two exports of the same target differ only by timestamp. The CBOM is the inventory format post-quantum transition programs expect: it is the output to aim for when the inventory must leave the security team.
+
+### 8.3 Terminal and exit codes
+
+With no option, the report prints as text: per-severity counters, sorted detections, recommendations, and a quantum block (exposure, migration priorities). Options: `--format json|cbom|sarif|text`, `--output <file>`, `--quiet` (one-line summary), `--explain <rule_id>` (prints the rule, its reference, its remedy and its alternatives with conditions and costs), `--baseline <report>` (only stops on new detections, to install the tool on an existing repository), `--fail-severity <level>` (default `high`: High and Critical detections fail the run), `--jobs <n>`. The default text display shows only the primary recommendation: alternatives are an explicit request, not permanent noise.
+
+`--baseline` semantics: comparison is by detection identifier, with the same `schema_version` required; suppressions apply before comparison; only detections absent from the reference report trigger the `--fail-severity` threshold.
+
+SARIF export follows version 2.1.0: one `reportingDescriptor` per rule, one `ruleId` per result, the SARIF schema pinned under `crates/core/data/` and validated in tests like the other formats. Report text and recommendations are in English; field names and enum values are technical English. Further localizations remain an open item, not a v0.1 commitment.
+
+Exit codes: 0 if no detection reaches the requested threshold, 1 if the threshold is reached, 2 for a usage error (`clap` argument errors, which already exit 2), 3 for a runtime error (nonexistent path, unreachable target). This contract is designed for continuous integration.
+
+## 9. MCP server
+
+The server speaks MCP over stdio through the `rmcp` crate (MIT/Apache, compliant with the license policy): the MCP specification (version negotiation, capabilities, notifications, `tools/list` pagination, cancellation, structured content) is too fine to be half-reimplemented, and strict clients reject an approximate server. It starts through the `scancipher-rs mcp` subcommand: a single published binary, the `cli` crate depends on the `mcp` crate. Two tools, with disjoint descriptions:
+
+1. `crypto_scan`: `{ "target": string, "format": "summary"|"full" }`. The target is a file, a directory or a host (with optional port); `summary` (default) returns counters and the first 20 detections, `full` stops at the 100 cap with an explicit `truncated` field. The tool description explicitly states that the scan is local and network-free for the code part.
+2. `crypto_export_cbom`: `{ "target": string }`. Writes the CBOM to a file under the project root and returns its path with a summary; the full CBOM is never returned inline, it saturates the assistant's context.
+
+Received paths are canonicalized (including symlink resolution) before checking, and refused outside the project except by explicit configuration. Responses are capped (100 detections, explicit `truncated` field), and the `evidence` field is redacted by default, more strictly still for secrets (type, length, position). An AI agent writing code thus gets a direct guardrail: the tool flags classical asymmetric cryptography and proposes the NIST target, before the code ships.
+
+## 10. Graphical application
+
+Tauri v2, a single window, four views: target (drag and drop a folder or enter a host), report (filters by severity and category), actions (the five most urgent migrations, sorted by priority and effort), export (JSON, CBOM, SARIF). No scan logic in the frontend: every action calls `core` through a Tauri command, verified by an architecture test (the `gui` crate does not depend on rule data, commands only serialize a `ScanReport`). The frontend is HTML/TypeScript with Tailwind. Progress is streamed as Tauri events during the scan. The quantum block is displayed at the top of the report. Distribution assumes its host dependency, credited in the third-party notices: Windows installer with WebView2 bootstrapping, macOS bundle on the system viewer, Linux AppImage bundling WebKitGTK (assumed LGPL relinking obligation).
+
+## 11. Non-functional requirements
+
+- Performance: speed measured in files per second and MB/s, target 100,000 files of about 1 GB in under 30 seconds on an 8-core laptop; an endpoint in under 20 seconds. Measured on a pinned CI runner (known CPU), with a non-regression guard, and the number published in the README.
+- Tests: rules tested in table (one entry per rule and per counter-example), labeled corpus with numeric thresholds (per-category recall and precision), golden reports compared field by field for every fixture and format, CBOM schema and its dependencies embedded, TLS tests against local servers, no network access in tests and corpora vendored into the repository, MCP tests with a simulated client, build without the `network` feature tested in CI.
+- Secret non-disclosure, tested automatically: the bytes of a fixture secret and its substrings of 6 characters or more are searched in every produced surface (stdout, stderr, `--quiet`, `--output` file, JSON, CBOM, SARIF, logs, panic messages).
+- Fuzzing: parsers exposed to untrusted input (TLS handshakes, PEM and DER, TOML rules) are `cargo-fuzz` targets, with size and depth limits.
+- Quality: `rustfmt`, `clippy -D warnings`, MSRV pinned to 1.94 (`rust-version`) and the `cargo-deny` `deny.toml` installed from the first phase, with the rule that every new dependency goes through CI.
+- Supply chain: `cargo-deny` (MIT, Apache-2.0, BSD, ISC and MPL-2.0 licenses accepted; GPL and AGPL refused), `cargo-audit` in CI (CVE matching on the tool's own dependencies, distinct from the scanned target, stays in scope). The RustSec advisory database consulted by these two tools is the only network egress of the CI jobs, explicitly authorized and documented as such.
+- Signed distribution: SHA-256 sums and minisign signature for every archive, locked builds (`--locked`) and vendored dependencies for reproducible artifacts, Apple notarization for macOS (Developer ID, `notarytool`).
+- Installation: one archive per platform (Linux x86-64, Windows, macOS) published with every release; `cargo install scancipher-rs` also works, which requires publishing on crates.io the `scancipher-core` crate first, then the `scancipher-rs` binary (both names verified available and to be reserved in the first phase).
+- Documentation: README in English with five command examples covering common uses, one file per output format, third-party notices (gitleaks, WebKitGTK LGPL relinking) kept from the first phase.
+
+## 12. Out of scope
+
+No CVE matching on the target's dependencies: other tools do it, and an SBOM export, which would let those tools pick up the crypto inventory, remains an open decision, not a commitment. No automatic code fixing. No passive network traffic analysis. No online service or results database. No inter-procedural analysis (cross-file hints stay Low, to confirm). No Git history audit: a key removed from the latest commit stays in history, the tool only looks at the current state, and this choice is documented to avoid a false sense of coverage. Revocation checking is out of v0.1 (arbitrated after the TLS phase). The tool does not replace a formal risk analysis: it provides the inventory and the priorities, the migration decision remains with the organization.
+
+## 13. Glossary
+
+- CBOM: cryptographic bill of materials for a piece of software, standardized by CycloneDX 1.6 (`cryptoProperties`).
+- SARIF: static analysis result interchange format, understood by GitHub Code Scanning and GitLab.
+- PQC: post-quantum cryptography. NIST standards: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), FN-DSA (FIPS 206, in progress) and HQC (selected, standard expected).
+- Hybridation: combining a proven classical algorithm and a post-quantum algorithm in a single exchange or signature; recommended by ANSSI and BSI everywhere except for hash-based signatures.
+- Forward secrecy: property of a key exchange where compromising a long-term private key does not decrypt past sessions.
+- Harvest now, decrypt later: capturing encrypted data today to decrypt it when the break becomes practical.
+- MCP: open protocol exposing tools to an AI assistant, typically over stdio.
+- Finding: an individual result produced by a rule, located and assigned a severity.

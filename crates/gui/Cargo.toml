@@ -1,13 +1,13 @@
 [package]
-name = "scan-crypto-gui"
-description = "Interface graphique de scan-crypto-rs (Tauri v2, phase 6)"
+name = "scancipher-gui"
+description = "Graphical interface for scancipher-rs (Tauri v2, phase 6)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
-# Phase 1 : coquille sans dépendance Tauri, pour que le workspace
-# compile sans webkit2gtk ni cmake. Le frontend arrive en phase 6.
+# Phase 1: shell without the Tauri dependency, so that the workspace
+# builds without webkit2gtk or cmake. The frontend arrives in phase 6.
 [dependencies]
 
 [lints]

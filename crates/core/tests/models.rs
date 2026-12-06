@@ -1,18 +1,18 @@
-//! Le rapport sérialise et revient à l'identique, et les conventions
-//! d'écriture du cahier des charges (tirets, minuscules) sont tenues.
+//! The report serializes and round-trips, and the writing conventions
+//! of the specification (kebab-case enums, lowercase severities) hold.
 
-use scan_crypto_core::models::{
+use scancipher_core::models::{
     CryptoItem, Evidence, Location, Origin, PqcState, Quantum, QuantumExposure, ScanReport,
     Scanner, Severity, Summary, Target,
 };
 
-fn rapport_minimal() -> ScanReport {
+fn minimal_report() -> ScanReport {
     ScanReport {
         schema_version: 1,
         id: "urn:uuid:00000000-0000-5000-8000-000000000000".to_string(),
         timestamp: "2026-12-06T09:00:00Z".to_string(),
         target: Target::Code {
-            root: "/projet".to_string(),
+            root: "/project".to_string(),
         },
         scanner: Scanner {
             version: "0.1.0".to_string(),
@@ -22,9 +22,9 @@ fn rapport_minimal() -> ScanReport {
         items: vec![CryptoItem {
             id: "demo-0001".to_string(),
             rule_id: "PY-HASH-001".to_string(),
-            title: "Emploi de MD5".to_string(),
+            title: "Use of MD5".to_string(),
             severity: Severity::High,
-            category: "algo-casse".to_string(),
+            category: "broken-algorithm".to_string(),
             algorithm: "MD5".to_string(),
             pqc: PqcState::Na,
             origin: Origin::FirstParty,
@@ -33,7 +33,7 @@ fn rapport_minimal() -> ScanReport {
                 line: 3,
                 column: 12,
             },
-            recommendation: "Remplacer MD5 par SHA-256 au minimum".to_string(),
+            recommendation: "Replace MD5 with SHA-256 at minimum".to_string(),
             cwe: Some("CWE-327".to_string()),
             referential: None,
             evidence: Some(Evidence::Pattern {
@@ -64,28 +64,28 @@ fn rapport_minimal() -> ScanReport {
 }
 
 #[test]
-fn rapport_complet_serialise_et_revient() {
-    let rapport = rapport_minimal();
-    let json = serde_json::to_string(&rapport).unwrap();
-    let relu: ScanReport = serde_json::from_str(&json).unwrap();
-    assert_eq!(relu, rapport);
+fn full_report_round_trips() {
+    let report = minimal_report();
+    let json = serde_json::to_string(&report).unwrap();
+    let read_back: ScanReport = serde_json::from_str(&json).unwrap();
+    assert_eq!(read_back, report);
 }
 
 #[test]
-fn exposition_quantique_s_ecrit_avec_des_tirets() {
-    let cas = [
+fn quantum_exposure_uses_kebab_case() {
+    let cases = [
         (QuantumExposure::None, "\"none\""),
         (QuantumExposure::LegacyOnly, "\"legacy-only\""),
         (QuantumExposure::LongLived, "\"long-lived\""),
         (QuantumExposure::AtRisk, "\"at-risk\""),
     ];
-    for (valeur, attendu) in cas {
-        assert_eq!(serde_json::to_string(&valeur).unwrap(), attendu);
+    for (value, expected) in cases {
+        assert_eq!(serde_json::to_string(&value).unwrap(), expected);
     }
 }
 
 #[test]
-fn etats_pqc_separent_les_trois_cas() {
+fn pqc_states_separate_the_three_cases() {
     assert_eq!(
         serde_json::to_string(&PqcState::PqcReady).unwrap(),
         "\"pqc-ready\""
@@ -101,7 +101,7 @@ fn etats_pqc_separent_les_trois_cas() {
 }
 
 #[test]
-fn evidence_d_un_secret_ne_porte_pas_de_valeur() {
+fn secret_evidence_carries_no_value() {
     let json = serde_json::to_string(&Evidence::Secret {
         kind: "rsa-private-key".to_string(),
         length: 1704,
@@ -113,13 +113,13 @@ fn evidence_d_un_secret_ne_porte_pas_de_valeur() {
 }
 
 #[test]
-fn severite_reserve_ses_noms_a_la_seule_echelle_classique() {
-    // Les niveaux quantiques ne partagent pas les noms de sévérité :
-    // un consommateur ne confondra pas summary.critical et exposure.
-    let severite = serde_json::to_string(&Severity::Critical).unwrap();
-    assert_eq!(severite, "\"critical\"");
+fn severity_keeps_its_names_to_the_classical_scale() {
+    // Quantum levels do not share severity names: a consumer will not
+    // confuse summary.critical with exposure.
+    let severity = serde_json::to_string(&Severity::Critical).unwrap();
+    assert_eq!(severity, "\"critical\"");
     assert_ne!(
         serde_json::to_string(&QuantumExposure::AtRisk).unwrap(),
-        severite
+        severity
     );
 }

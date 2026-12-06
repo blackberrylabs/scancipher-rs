@@ -1,16 +1,16 @@
-//! Modèles de données du rapport de scan.
+//! Data models of the scan report.
 //!
-//! Conventions du cahier des charges, section 8.1 :
-//! - la sévérité mesure le risque classique, l'exposition quantique
-//!   mesure le risque post-quantique, les deux échelles sont séparées ;
-//! - `evidence` ne porte jamais la valeur d'un secret, seulement son
-//!   type et sa longueur ;
-//! - chaque règle porte une recommandation principale et jusqu'à deux
-//!   alternatives conditionnelles avec leur coût.
+//! Conventions from the specification, section 8.1:
+//! - severity measures classical risk, quantum exposure measures
+//!   post-quantum risk, and the two scales stay separate;
+//! - `evidence` never carries the value of a secret, only its type
+//!   and length;
+//! - every rule carries one primary recommendation and up to two
+//!   conditional alternatives with their cost.
 
 use serde::{Deserialize, Serialize};
 
-/// Sévérité d'une détection : le risque classique.
+/// Severity of a detection: the classical risk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
@@ -21,23 +21,23 @@ pub enum Severity {
     Critical,
 }
 
-/// État post-quantique d'une détection.
+/// Post-quantum state of a detection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PqcState {
-    /// Algorithme standardisé NIST détecté (ML-KEM, ML-DSA, SLH-DSA).
+    /// Standardized NIST algorithm detected (ML-KEM, ML-DSA, SLH-DSA).
     PqcReady,
-    /// Combinaison classique et post-quantique (ex. X25519MLKEM768).
+    /// Classical and post-quantum combination (e.g. X25519MLKEM768).
     PqcHybrid,
-    /// Nom de la ronde 3 encore présent dans le code (kyber, dilithium, falcon, sphincs, liboqs).
+    /// Round-3 name still present in real code (kyber, dilithium, falcon, sphincs, liboqs).
     PqcLegacyName,
-    /// Asymétrique classique : cassable par un adversaire quantique.
+    /// Classical asymmetric: breakable by a quantum adversary.
     Vulnerable,
-    /// Symétrique ou haché : pas d'exposition quantique propre.
+    /// Symmetric or hash: no quantum exposure of its own.
     Na,
 }
 
-/// Origine d'une détection : code écrit dans le projet ou bibliothèque de dépendance.
+/// Origin of a detection: code written in the project or a dependency library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Origin {
@@ -45,7 +45,7 @@ pub enum Origin {
     Dependency,
 }
 
-/// Durée de vie des données protégées par un usage asymétrique.
+/// Lifetime of the data protected by an asymmetric usage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DataLifetime {
@@ -54,7 +54,7 @@ pub enum DataLifetime {
     Unknown,
 }
 
-/// Priorité de migration, dérivée de la durée de vie des données.
+/// Migration priority, derived from the data lifetime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MigrationPriority {
@@ -63,26 +63,26 @@ pub enum MigrationPriority {
     Low,
 }
 
-/// Exposition quantique de la cible, distincte de la sévérité.
+/// Quantum exposure of the target, distinct from severity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum QuantumExposure {
-    /// Aucun asymétrique classique détecté.
+    /// No classical asymmetric detected.
     None,
-    /// Asymétrique classique limité aux données à courte durée de vie.
+    /// Classical asymmetric limited to short-lived data.
     LegacyOnly,
-    /// Asymétrique classique protégeant des données de longue durée.
+    /// Classical asymmetric protecting long-lived data.
     LongLived,
-    /// Asymétrique cassable dès aujourd'hui au sens classique : migration immédiate.
+    /// Asymmetric breakable today in the classical sense: migrate immediately.
     AtRisk,
 }
 
-/// Localisation d'une détection.
+/// Location of a detection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Location {
     Code {
-        /// Chemin relatif à la racine scannée.
+        /// Path relative to the scanned root.
         file: String,
         line: u32,
         column: u32,
@@ -93,31 +93,31 @@ pub enum Location {
     },
 }
 
-/// `evidence` d'une détection, rédigé selon la catégorie.
+/// Evidence of a detection, written per category.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Evidence {
-    /// Pour un secret : type, longueur, position. Jamais la valeur, jamais d'empreinte.
+    /// For a secret: type, length, position. Never the value, never a fingerprint.
     Secret {
         #[serde(rename = "type")]
         kind: String,
         length: u32,
     },
-    /// Pour un motif d'algorithme : extrait court du code.
+    /// For a plain algorithm pattern: a short code excerpt.
     Pattern { excerpt: String },
 }
 
-/// Alternative conditionnelle à la recommandation principale.
+/// Conditional alternative to the primary recommendation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Alternative {
     pub algorithm: String,
-    /// Condition d'usage qui rend cette alternative pertinente.
+    /// Usage condition that makes this alternative relevant.
     pub condition: String,
-    /// Coût assumé (taille, vitesse, exigence de certification).
+    /// Assumed cost (size, speed, certification requirement).
     pub cost: String,
 }
 
-/// Comptes par priorité de migration.
+/// Counts per migration priority.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MigrationPriorities {
@@ -126,11 +126,11 @@ pub struct MigrationPriorities {
     pub low: u32,
 }
 
-/// Bloc quantique du rapport.
+/// Quantum block of the report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Quantum {
     pub exposure: QuantumExposure,
-    /// Vrai dès qu'un asymétrique cassable dès aujourd'hui est présent : prime sur tout.
+    /// True as soon as an asymmetric breakable today is present: overrides everything.
     pub at_risk: bool,
     pub classical_usages: u32,
     pub long_lived_usages: u32,
@@ -139,12 +139,12 @@ pub struct Quantum {
     pub migration_priorities: MigrationPriorities,
 }
 
-/// Cible du scan.
+/// Scan target.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Target {
     Code {
-        /// Racine absolue du scan, les chemins des détections sont relatifs à elle.
+        /// Absolute scan root; detection paths are relative to it.
         root: String,
     },
     Network {
@@ -153,7 +153,7 @@ pub enum Target {
     },
 }
 
-/// Résumé des sévérités du rapport.
+/// Per-severity summary of the report.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Summary {
@@ -162,22 +162,22 @@ pub struct Summary {
     pub medium: u32,
     pub low: u32,
     pub info: u32,
-    /// Détections muées par la configuration ; comptées, jamais détaillées.
+    /// Detections muted by configuration; counted, never detailed.
     pub suppressed: u32,
 }
 
-/// Version du scanner et de ses règles.
+/// Scanner and rules versions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Scanner {
     pub version: String,
     pub rules_version: String,
 }
 
-/// Une détection individuelle, localisée et sévérisée.
+/// One individual detection, located and assigned a severity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CryptoItem {
-    /// Identifiant stable : règle, chemin relatif, empreinte du contexte
-    /// normalisé (les octets d'un secret en sont exclus).
+    /// Stable identifier: rule, relative path, hash of the normalized
+    /// context (secret bytes excluded).
     pub id: String,
     pub rule_id: String,
     pub title: String,
@@ -187,14 +187,14 @@ pub struct CryptoItem {
     pub pqc: PqcState,
     pub origin: Origin,
     pub location: Location,
-    /// Recommandation principale, actionnable.
+    /// Primary recommendation, actionable.
     pub recommendation: String,
     pub cwe: Option<String>,
-    /// Référentiel de conformité (NIST, RGS, CNSA 2.0) quand il s'applique.
+    /// Compliance framework (NIST, RGS, CNSA 2.0) when it applies.
     pub referential: Option<String>,
     #[serde(default)]
     pub evidence: Option<Evidence>,
-    /// Cible NIST pour l'asymétrique classique.
+    /// NIST target for classical asymmetric cryptography.
     #[serde(default)]
     pub migration: Option<String>,
     #[serde(default)]
@@ -205,14 +205,14 @@ pub struct CryptoItem {
     pub alternatives: Vec<Alternative>,
 }
 
-/// Rapport de scan complet.
+/// Complete scan report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScanReport {
     pub schema_version: u32,
-    /// UUID version 5 dérivé d'un sous-ensemble défini, hors horodatage
-    /// et hors octets de secrets (renseigné à partir de la phase 2).
+    /// UUID version 5 over a defined subset, excluding the timestamp
+    /// and secret bytes (filled in from phase 2).
     pub id: String,
-    /// Horodatage RFC 3339 en UTC.
+    /// RFC 3339 timestamp in UTC.
     pub timestamp: String,
     pub target: Target,
     pub scanner: Scanner,

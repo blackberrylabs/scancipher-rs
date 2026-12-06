@@ -1,10 +1,10 @@
-//! scan-crypto-core : moteur de scan-crypto-rs.
+//! scancipher-core: the scancipher-rs engine.
 //!
-//! Phase 1 : modèles de données du rapport (cahier des charges, section 8.1).
-//! Le moteur de règles et le parcours de fichiers arrivent en phase 2,
-//! l'audit TLS en phase 4 derrière la feature `network`.
+//! Phase 1: report data models (specification, section 8.1). The rules
+//! engine and file walking arrive in phase 2, the TLS audit in phase 4
+//! behind the `network` feature.
 
 pub mod models;
 
-/// Version du schéma du rapport, incrémentée à chaque changement incompatible.
+/// Schema version of the report, bumped on every incompatible change.
 pub const SCHEMA_VERSION: u32 = 1;

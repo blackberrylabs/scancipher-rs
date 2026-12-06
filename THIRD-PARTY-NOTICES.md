@@ -1,18 +1,18 @@
-# Notices tierces
+# Third-party notices
 
-Ce fichier tient les mentions que les licences de nos dépendances et de nos emprunts imposent ou méritent. Il se remplit au fil des phases ; les entrées ci-dessous marquent des engagements déjà pris dans le cahier des charges.
+This file holds the mentions that the licenses of our dependencies and borrowings require or deserve. It fills up as phases land; the entries below are commitments already taken in the specification.
 
-## Emprunts prévus, crédit à l'usage réel
+## Planned borrowings, credited at actual use
 
-- gitleaks (MIT). Des motifs de détection de secrets seront portés en TOML dans `crates/core/rules/` à la phase 3. Le crédit complet (dépôt, auteurs, licence) sera ajouté ici le jour du port, et les motifs portés garderont une trace de leur origine dans le fichier de règles.
-- WebKitGTK (LGPL-2.1 et suivantes). L'AppImage Linux de l'interface graphique, livrée en phase 6, embarquera WebKitGTK avec reliaison assumée. La mention LGPL et le moyen d'obtenir les sources seront joints au paquet.
-- CBOMkit et son plugin sonar-cryptography (Apache-2.0, donnés à la PQCA par IBM Research). Référence de mapping CBOM uniquement, aucun code copié. Si du code un jour l'était, l'entrée deviendrait obligatoire ici.
-- testssl.sh (GPLv2). Méthode d'énumération TLS uniquement, aucune ligne de code ni table de suites recopiée. C'est la raison pour laquelle la licence du projet (MIT) et la nôtre restent compatibles.
+- gitleaks (MIT). Secret detection patterns will be ported to TOML in `crates/core/rules/` in phase 3. The full credit (repository, authors, license) will be added here on porting day, and the ported patterns will keep a trace of their origin in the rules file.
+- WebKitGTK (LGPL-2.1 and later). The Linux AppImage of the graphical interface, shipped in phase 6, will bundle WebKitGTK with assumed relinking. The LGPL mention and the way to obtain sources will be included in the package.
+- CBOMkit and its sonar-cryptography plugin (Apache-2.0, donated to PQCA by IBM Research). CBOM mapping reference only, no code copied. If code is ever copied, the entry becomes mandatory here.
+- testssl.sh (GPLv2). TLS enumeration method only, no line of code or suite table copied. This is why the project license (MIT) and ours stay compatible.
 
-## Dépendances du moment
+## Current dependencies
 
-Phase 1 : `clap`, `serde`, `serde_json`, `thiserror` (MIT ou Apache-2.0). Le relevé complet des licences de l'arbre de dépendances sera généré en phase 7 et archivé avec chaque release.
+Phase 1: `clap`, `serde`, `serde_json`, `thiserror` (MIT or Apache-2.0). The full license record of the dependency tree will be generated in phase 7 and archived with every release.
 
-## Politique
+## Policy
 
-`deny.toml` refuse GPL et AGPL dans l'arbre de dépendances. MPL-2.0 est acceptée (cas de `webpki-roots`, magasin de racines TLS) ; l'écart avec la politique initiale est documenté dans le cahier des charges, section 11.
+`deny.toml` refuses GPL and AGPL in the dependency tree. MPL-2.0 is accepted (case of `webpki-roots`, the TLS root store); the gap with the initial policy is documented in the specification, section 11.

@@ -6,8 +6,8 @@ members = [
     "crates/mcp",
     "crates/gui",
 ]
-# Le crate de fuzz est détaché : il exige la chaîne nightly et reste
-# hors des commandes usuelles du workspace.
+# The fuzz crate is detached: it requires the nightly toolchain and
+# stays out of the usual workspace commands.
 exclude = ["fuzz"]
 
 [workspace.package]
@@ -17,14 +17,14 @@ rust-version = "1.94"
 license = "MIT"
 
 [workspace.dependencies]
-scan-crypto-core = { path = "crates/core" }
-scan-crypto-mcp = { path = "crates/mcp" }
+scancipher-core = { path = "crates/core" }
+scancipher-mcp = { path = "crates/mcp" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 clap = { version = "4", features = ["derive"] }
 
-# Un outil de sécurité n'écrit pas d'unsafe sans raison écrite.
+# A security tool writes no unsafe without a written reason.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 

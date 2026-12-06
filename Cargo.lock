@@ -147,7 +147,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "scan-crypto-core"
+name = "scancipher-core"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -156,24 +156,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "scan-crypto-gui"
+name = "scancipher-gui"
 version = "0.1.0"
 
 [[package]]
-name = "scan-crypto-mcp"
+name = "scancipher-mcp"
 version = "0.1.0"
 dependencies = [
- "scan-crypto-core",
+ "scancipher-core",
  "thiserror",
 ]
 
 [[package]]
-name = "scan-crypto-rs"
+name = "scancipher-rs"
 version = "0.1.0"
 dependencies = [
  "clap",
- "scan-crypto-core",
- "scan-crypto-mcp",
+ "scancipher-core",
+ "scancipher-mcp",
 ]
 
 [[package]]

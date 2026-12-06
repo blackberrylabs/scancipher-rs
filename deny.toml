@@ -1,6 +1,6 @@
-# cargo-deny : licences des dépendances et vulnérabilités connues.
-# Politique du cahier des charges (section 11) : MIT, Apache-2.0, BSD, ISC,
-# MPL-2.0 acceptées ; GPL et AGPL refusées.
+# cargo-deny: dependency licenses and known vulnerabilities.
+# Policy from the specification (section 11): MIT, Apache-2.0, BSD, ISC,
+# MPL-2.0 accepted; GPL and AGPL refused.
 
 [licenses]
 version = 2

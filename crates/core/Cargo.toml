@@ -1,6 +1,6 @@
 [package]
-name = "scan-crypto-core"
-description = "Moteur d'inventaire cryptographique et d'analyse de conformité post-quantique de scan-crypto-rs"
+name = "scancipher-core"
+description = "Cryptographic inventory and post-quantum compliance engine for scancipher-rs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 
 [features]
 default = ["network"]
-# Pile réseau et TLS (phase 4). Le scan de code n'en a pas besoin.
+# Network and TLS stack (phase 4). Code scanning does not need it.
 network = []
 
 [dependencies]

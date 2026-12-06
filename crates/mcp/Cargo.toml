@@ -1,13 +1,13 @@
 [package]
-name = "scan-crypto-mcp"
-description = "Serveur MCP (stdio) de scan-crypto-rs, appelé par la sous-commande scan-crypto-rs mcp"
+name = "scancipher-mcp"
+description = "MCP server (stdio) for scancipher-rs, started by the scancipher-rs mcp subcommand"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-scan-crypto-core = { workspace = true }
+scancipher-core = { workspace = true }
 thiserror = { workspace = true }
 
 [lints]

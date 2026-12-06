@@ -1,18 +1,18 @@
 [package]
-name = "scan-crypto-rs"
-description = "Scanner d'inventaire cryptographique et d'analyse de conformité post-quantique"
+name = "scancipher-rs"
+description = "Cryptographic inventory and post-quantum compliance scanner"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "scan-crypto-rs"
+name = "scancipher-rs"
 path = "src/main.rs"
 
 [dependencies]
-scan-crypto-core = { workspace = true }
-scan-crypto-mcp = { workspace = true }
+scancipher-core = { workspace = true }
+scancipher-mcp = { workspace = true }
 clap = { workspace = true }
 
 [lints]
