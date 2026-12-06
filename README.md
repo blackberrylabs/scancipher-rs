@@ -4,9 +4,9 @@ Cryptographic inventory and post-quantum compliance scanner, written in Rust. It
 
 Every detected use of classical asymmetric cryptography (RSA, ECC, DH) carries its NIST replacement target (ML-KEM, ML-DSA, SLH-DSA) and its migration priority, derived from the lifetime of the data it protects.
 
-Status: phases 1 to 5 delivered, static engine, TLS audit and MCP server working end to end. `scancipher-rs .` scans a code base today: 52 embedded rules over 9 families (broken and deprecated algorithms, undersized keys, weak curves, weak modes and IVs, insecure randomness, classical asymmetric cryptography, PQC detection, hardcoded secrets, versioned material), dependency inventory from `Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt` and `pom.xml`, project configuration through `.scancipher.toml`, text, JSON, CycloneDX 1.6 CBOM and SARIF output, `--explain`, `--baseline`, exit codes for CI. `scancipher-rs scan-endpoint example.com` audits a TLS endpoint the testssl way: protocol and cipher-suite enumeration, certificate chain analysis (expiry, SHA-1 signatures, key sizes, basic constraints, trust, hostname), Heartbleed and compression probes, and a positive mention when the server negotiates the X25519MLKEM768 post-quantum hybrid; every step bounded by a 20-second budget that hostile servers cannot stretch. `scancipher-rs mcp` serves the same engine to coding assistants over the Model Context Protocol: `crypto_scan` (capped, redacted findings - no code excerpt travels, secret values never leave the machine) and `crypto_export_cbom` (CBOM written under the scanned root, path returned, never inline), with paths confined to the project (`SCANCIPHER_MCP_ALLOW` extends them; a variable that names no real root refuses to start). Steering documents:
+Status: phases 1 to 6 delivered, static engine, TLS audit, MCP server and desktop application working end to end. `scancipher-rs .` scans a code base today: 52 embedded rules over 9 families (broken and deprecated algorithms, undersized keys, weak curves, weak modes and IVs, insecure randomness, classical asymmetric cryptography, PQC detection, hardcoded secrets, versioned material), dependency inventory from `Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt` and `pom.xml`, project configuration through `.scancipher.toml`, text, JSON, CycloneDX 1.6 CBOM and SARIF output, `--explain`, `--baseline`, exit codes for CI. `scancipher-rs scan-endpoint example.com` audits a TLS endpoint the testssl way: protocol and cipher-suite enumeration, certificate chain analysis (expiry, SHA-1 signatures, key sizes, basic constraints, trust, hostname), Heartbleed and compression probes, and a positive mention when the server negotiates the X25519MLKEM768 post-quantum hybrid; every step bounded by a 20-second budget that hostile servers cannot stretch. `scancipher-rs mcp` serves the same engine to coding assistants over the Model Context Protocol: `crypto_scan` (capped, redacted findings - no code excerpt travels, secret values never leave the machine) and `crypto_export_cbom` (CBOM written under the scanned root, path returned, never inline), with paths confined to the project (`SCANCIPHER_MCP_ALLOW` extends them; a variable that names no real root refuses to start). The desktop application gives the same engine a window: drag and drop a folder or enter a host, read the report with its quantum block and active filters, review the five most urgent migrations, export JSON, CBOM or SARIF through the save dialog - byte-identical to the CLI's exports. Steering documents:
 
-- [docs/SPEC.md](docs/SPEC.md): the specification (v0.6), grounded in the cryptographic news of December 2026.
+- [docs/SPEC.md](docs/SPEC.md): the specification (v0.8), grounded in the cryptographic news of December 2026.
 - [docs/ROADMAP.md](docs/ROADMAP.md): the seven-phase construction plan, with measurable exit criteria.
 - [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md): third-party notices and license policy.
 
@@ -85,6 +85,14 @@ Known cryptographic libraries (`rustls`, `ring`, `openssl`, `aws-lc-rs`, Bouncy 
 
 `--format cbom` produces a CycloneDX 1.6 CBOM (algorithms, certificates, related cryptographic material with `cryptoProperties`), `--format sarif` a SARIF 2.1.0 log for CI platforms. The schemas are pinned under `crates/core/data/` and validated in CI against the golden reports of the corpus. Secret values never enter any output: a hardcoded private key is reported as (type, length) in every format, and the item identifier hash excludes the secret bytes.
 
+## Desktop application
+
+`cargo run -p scancipher-gui` opens the desktop application (Tauri v2). Drag and drop a folder on the target view, or enter a host and a port; the report view shows the quantum block on top with severity and category filters, the actions view lists the five most urgent migrations (priority, then scope), and the export view writes JSON, CycloneDX 1.6 CBOM or SARIF through the save dialog - the same bytes the CLI would write on the same target, up to the timestamp. The last report lives in the application state: the webview picks the destination and the format, never the report itself.
+
+Linux build requirements (WebKitGTK, the webview Tauri uses): `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libsoup-3.0-dev`, `libjavascriptcoregtk-4.1-dev` (on Ubuntu/Debian). Windows needs WebView2, bootstrapped by the installer at packaging time; macOS uses the system WKWebView.
+
+The compiled frontend bundle (`crates/gui/ui/dist`) is committed: the CI builds the application against it with no npm and no extra network egress, and a bundle-coherence test fails the build if a reference does not resolve or a bare module specifier survives. To change the frontend: edit `crates/gui/ui/src`, then `npm install && npm run build` inside `crates/gui/ui` and commit the rebuilt `dist` with the sources.
+
 ## Performance
 
 Phase 2 measure, code-filled corpus (100,000 Python files of real code, 1.0 GB, release build, 32-core NVMe desktop, `scripts/make_perf_corpus.py`):
@@ -100,11 +108,16 @@ The corpus is padded with repeated code lines, not comments: the matching engine
 ## Development
 
 ```bash
-cargo build --workspace
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo build --workspace --exclude scancipher-gui   # headless crates (no webkit2gtk needed)
+cargo test --workspace --exclude scancipher-gui
+cargo build -p scancipher-gui                      # desktop app (system dependencies above)
+cargo test -p scancipher-gui
+cargo clippy --workspace --all-targets --exclude scancipher-gui -- -D warnings
+cargo clippy -p scancipher-gui --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
+
+The CI mirrors this split: the headless job builds, tests and lints the workspace without the gui crate, and a dedicated gui job installs the WebKitGTK system dependencies and does the same for the application.
 
 The fuzz crate (`fuzz/`) is detached from the workspace and requires nightly: `cargo +nightly fuzz run` from phases 3 and 4 onward.
 

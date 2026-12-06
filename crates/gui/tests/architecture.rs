@@ -6,14 +6,17 @@
 //! the CI, not a review.
 //!
 //! The first review round measured six ways around the initial
-//! version, all closed here: the walk is recursive over every Rust
-//! source of the crate (submodules included), the stripper is
-//! string-aware (a forbidden token after a string containing `//`
-//! no longer hides), command signatures are checked in every
-//! source file, the dependency set comes from `cargo metadata`
-//! (target- and platform-specific sections included, not from a
-//! text parse of the manifest), and the shipped bundle `ui/dist`
-//! is scanned like the sources.
+//! version, the second round two more in the guards themselves
+//! (a nested directory named like an excluded one, include_bytes):
+//! all closed here. The walk is recursive over every Rust source
+//! of the crate, the exclusions compare canonical paths (a nested
+//! `src/ui/` is scanned; only the crate's own `ui/` and generated
+//! `gen/` are not), the stripper is string-aware, command
+//! signatures are checked in every source file, the dependency
+//! set comes from `cargo metadata`, and the shipped bundle
+//! `ui/dist` is scanned like the sources.
+
+mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,20 +27,19 @@ fn gui_root() -> PathBuf {
 }
 
 /// Every `.rs` file of the crate, recursively: submodules are
-/// where a `src/nested/mod.rs` hides. The generated `gen/`
-/// directory is excluded: it holds Tauri's ACL schemas, not code.
+/// where a `src/nested/mod.rs` hides. The exclusions compare
+/// canonical paths - the crate's own `gen/` (Tauri's ACL schemas,
+/// not code) and `ui/` - so a nested `src/ui/hidden.rs` IS scanned
+/// (round-2 finding C).
 fn rust_sources() -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut stack = vec![gui_root()];
+    let excluded = [gui_root().join("gen"), gui_root().join("ui")];
     while let Some(dir) = stack.pop() {
         for entry in fs::read_dir(&dir).expect("a readable crate directory") {
             let path = entry.expect("directory entry").path();
-            let name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or_default();
             if path.is_dir() {
-                if name != "gen" && name != "ui" {
+                if !excluded.contains(&path) {
                     stack.push(path);
                 }
             } else if path.extension().is_some_and(|e| e == "rs") {
@@ -147,6 +149,7 @@ const FORBIDDEN_TOKENS: &[&str] = &[
     "Engine",
     "RegexSet",
     "include_str",
+    "include_bytes",
 ];
 
 #[test]
@@ -271,7 +274,9 @@ fn gui_dependencies_stay_on_the_interface_side() {
 
 /// The frontend makes no network call: the interface talks to the
 /// local Tauri commands and nothing else. Sources and the shipped
-/// bundle alike - `ui/dist` is the artifact that ships.
+/// bundle alike - `ui/dist` is the artifact that ships. Comments do
+/// not hide a call and constructors count without parentheses
+/// (round-2 finding B), so the matching lives in `common`.
 #[test]
 fn frontend_makes_no_network_call() {
     for base in ["ui/src", "ui/dist"] {
@@ -280,21 +285,12 @@ fn frontend_makes_no_network_call() {
             let path = entry.expect("directory entry").path();
             if path.extension().is_some_and(|e| e == "ts" || e == "js") {
                 let source = fs::read_to_string(&path).expect("frontend source");
-                for token in [
-                    "fetch",
-                    "XMLHttpRequest",
-                    "WebSocket",
-                    "EventSource",
-                    "sendBeacon",
-                    "Worker",
-                    "import",
-                ] {
-                    assert!(
-                        !calls(&source, token),
-                        "{token} is called in {}: the frontend must stay local",
-                        path.display()
-                    );
-                }
+                let found = common::network_calls(&source);
+                assert!(
+                    found.is_empty(),
+                    "{found:?} called in {}: the frontend must stay local",
+                    path.display()
+                );
             }
         }
     }
@@ -309,9 +305,18 @@ fn stripper_and_call_matcher_survive_the_measured_bypasses() {
     let smuggled = r#"let _u = "http://x"; let _v = core::rules::RULES_VERSION;"#;
     assert!(strip_comments_and_strings(smuggled).contains("core::rules"));
     // `fetch (` with a space is still a call; `myfetch(` is not
-    // (review I1, fifth bypass).
-    assert!(calls("fetch (url)", "fetch"));
-    assert!(!calls("myfetch(url)", "fetch"));
+    // (review I1, fifth bypass); a commented identifier and a
+    // constructor without parentheses count too (round-2 B).
+    assert_eq!(common::network_calls("fetch (url)"), vec!["fetch"]);
+    assert!(common::network_calls("myfetch(url)").is_empty());
+    assert_eq!(
+        common::network_calls("export const go = (u) => fetch/*i*/(u);"),
+        vec!["fetch"]
+    );
+    assert_eq!(
+        common::network_calls("export const r = () => new XMLHttpRequest;"),
+        vec!["XMLHttpRequest"]
+    );
     // A lifetime tick must not swallow the rest of the file: the
     // lexer's own first failure mode.
     let lifetime = "state: State<'_, AppState>, root: String";
@@ -337,31 +342,4 @@ fn split_top_level(params: &str) -> Vec<&str> {
     }
     out.push(&params[start..]);
     out
-}
-
-/// Whole-word match of an identifier followed, after optional
-/// whitespace, by an opening parenthesis: catches `fetch (`,
-/// misses `myfetch(`.
-fn calls(source: &str, identifier: &str) -> bool {
-    let mut from = 0;
-    while let Some(at) = source[from..].find(identifier) {
-        let start = from + at;
-        let end = start + identifier.len();
-        let before_ok = start == 0
-            || !source[..start]
-                .chars()
-                .next_back()
-                .is_some_and(|c| c.is_alphanumeric() || c == '_');
-        let after = source[end..].trim_start();
-        let after_ok = after.starts_with('(');
-        let word_ok = !source[end..]
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_alphanumeric() || c == '_');
-        if before_ok && after_ok && word_ok {
-            return true;
-        }
-        from = end;
-    }
-    false
 }
