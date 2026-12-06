@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/scancipher-mcp"
+keywords = ["mcp", "cryptography", "assistant", "post-quantum"]
+categories = ["development-tools", "cryptography"]
 
 [dependencies]
 # A direct dependency, not the workspace one: core's default IS

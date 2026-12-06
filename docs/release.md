@@ -26,6 +26,16 @@ builds and drafts everything else.
   the archive carries the license of every crate in the graph.
   `cargo deny check licenses` has already enforced the policy on
   that same lock file.
+- Yank the five phase 1 placeholders so no consumer resolves a
+  shell instead of the tool:
+  `cargo yank --vers 0.1.0-alpha.1 <crate>` for `scancipher`,
+  `scancipher-rs`, `scancipher-core`, `scancipher-mcp` and
+  `scancipher-gui`. Yanking is reversible (`--undo`), keeps the
+  name, and leaves existing lock files working; publishing `0.1.0`
+  afterwards resolves to the real crates. crates.io refuses
+  deletion by design, and its usage policy treats crates kept
+  without real content as name squatting, so the placeholders do
+  not stay installable.
 - Bump the workspace version (`[workspace.package]` in
   `Cargo.toml`) to the release version, update `Cargo.lock`
   (`cargo update --workspace` rewrites the local versions), and
@@ -35,13 +45,15 @@ builds and drafts everything else.
   `vX.Y.Z` must sit on a commit whose binary reports `X.Y.Z`: the
   archive names derive from the binary version, so a drifted tag
   would produce misnamed archives.
-- The crates.io names are reserved, but the published
-  `0.1.0-alpha.1` entries are early phase 1 shells: the registry
-  copy of `scancipher-core` has no `scan` or `export` module, and
-  the registry `scancipher-mcp` has no `network` feature. A
-  release publishes `0.1.0`, a new version none of them can shadow,
-  and every dependent then resolves the fresh crate from the
-  registry - never the stale alpha.
+- The crates.io names are held, and the five `0.1.0-alpha.1`
+  phase 1 shells are yanked (verified on the registry API, December
+  2026): `cargo install scancipher-rs` fails cleanly instead of
+  installing a shell, and nothing resolves to them. A release
+  publishes `0.1.0`, a new version none of them can shadow, and
+  every dependent then resolves the fresh crate from the registry.
+  The metadata of that publish is already in the manifests:
+  description, keywords, categories, documentation, readme, license
+  and NOTICE.
 
 ## 2. Tag and build
 

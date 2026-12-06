@@ -40,7 +40,7 @@ scancipher-rs occupies that gap, with one precision: the CLI is a single binary 
 
 **Confidential.** When a hardcoded secret is detected, the report signals its presence, its type, its length and its position, nothing more. No excerpt, no fingerprint: a truncated prefix shrinks an attacker's search space, and an unsalted fingerprint lets a candidate key be confirmed offline. Non-disclosure is tested automatically (see section 11).
 
-**Open source.** Apache-2.0 license for the code, rules and documentation included, with its express patent grant and its trademark clause; pattern borrowings from gitleaks (MIT) and the WebKitGTK LGPL relinking obligation are credited in the third-party notices file. Pattern borrowings from gitleaks (MIT) and the WebKitGTK LGPL relinking obligation are credited in the third-party notices file.
+**Open source.** Apache-2.0 license for the code, rules and documentation included, with its express patent grant and its trademark clause; pattern borrowings from gitleaks (MIT) and the WebKitGTK LGPL relinking obligation are credited in the third-party notices file. The boundary is stated once: the `0.1.0-alpha.1` placeholder versions published on crates.io in phase 1 were released under MIT, that grant is irrevocable for those versions, and every version from `0.1.0` on is Apache-2.0. Pattern borrowings from gitleaks (MIT) and the WebKitGTK LGPL relinking obligation are credited in the third-party notices file.
 
 ## 5. Architecture
 

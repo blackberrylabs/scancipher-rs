@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/scancipher-core"
+keywords = ["cryptography", "post-quantum", "cbom", "inventory", "scanner"]
+categories = ["cryptography", "development-tools", "security"]
 
 [features]
 default = ["network"]

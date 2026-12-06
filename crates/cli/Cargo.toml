@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/scancipher-rs"
+keywords = ["cryptography", "scanner", "post-quantum", "cbom", "cli"]
+categories = ["command-line-utilities", "cryptography", "security"]
 
 [[bin]]
 name = "scancipher-rs"

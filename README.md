@@ -54,7 +54,7 @@ That checks the signed manifest first, then every archive it lists, then the per
 
 Two things to know before downloading. The archives contain the command line tool only, the desktop application builds from source. The macOS archive is un-notarized, since there is no Apple Developer ID at this stage: Gatekeeper refuses it on first run until you clear the quarantine attribute (`xattr -d com.apple.quarantine <binary>`) or allow it in System Settings.
 
-`cargo install scancipher-rs` will be the third channel when `0.1.0` is published. The crates.io entries that exist today are early `0.1.0-alpha.1` shells, not this code.
+`cargo install scancipher-rs` will be the third channel when `0.1.0` is published. The names are held on crates.io, and the `0.1.0-alpha.1` phase 1 shells are yanked: no install resolves to them, and nothing else is published under those names until the release.
 
 From source:
 
