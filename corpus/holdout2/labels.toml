@@ -1,0 +1,1241 @@
+[[expect]]
+file = "c/device_keys.c"
+line = 14
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "c/device_keys.c"
+line = 25
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "c/device_keys.c"
+line = 35
+category = "insecure-randomness"
+algorithm = "rand()"
+
+[[expect]]
+file = "c/device_keys.c"
+line = 44
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "c/device_keys.c"
+line = 50
+category = "short-key"
+algorithm = "secp112r1"
+
+[[expect]]
+file = "c/enrollment.c"
+line = 8
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "c/enrollment.c"
+line = 13
+category = "pqc-detected"
+algorithm = "Kyber768 (liboqs)"
+
+[[expect]]
+file = "c/firmware_crypto.c"
+line = 5
+category = "hardcoded-secret"
+algorithm = "boot key bytes"
+
+[[expect]]
+file = "c/firmware_crypto.c"
+line = 11
+category = "weak-iv"
+algorithm = "fixed nonce bytes"
+
+[[expect]]
+file = "c/firmware_crypto.c"
+line = 30
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "c/firmware_crypto.c"
+line = 36
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "c/firmware_crypto.c"
+line = 42
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "c/firmware_crypto.c"
+line = 48
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "c/secureboot.c"
+line = 6
+category = "hardcoded-secret"
+algorithm = "stage key bytes"
+
+[[expect]]
+file = "c/secureboot.c"
+line = 10
+category = "weak-iv"
+algorithm = "fixed IV bytes"
+
+[[expect]]
+file = "c/secureboot.c"
+line = 16
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "c/secureboot.c"
+line = 23
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "c/secureboot.c"
+line = 31
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "cs/BatchExport.cs"
+line = 11
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "cs/BatchExport.cs"
+line = 17
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "cs/BatchExport.cs"
+line = 25
+category = "insecure-randomness"
+algorithm = "System.Random"
+
+[[expect]]
+file = "cs/CryptoService.cs"
+line = 12
+category = "weak-iv"
+algorithm = "fixed IV bytes"
+
+[[expect]]
+file = "cs/CryptoService.cs"
+line = 13
+category = "hardcoded-secret"
+algorithm = "signing key literal"
+
+[[expect]]
+file = "cs/CryptoService.cs"
+line = 17
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "cs/CryptoService.cs"
+line = 23
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "cs/CryptoService.cs"
+line = 32
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "cs/CryptoService.cs"
+line = 40
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "cs/CryptoService.cs"
+line = 50
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "cs/ExportKeys.cs"
+line = 14
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "cs/ExportKeys.cs"
+line = 19
+category = "short-key"
+algorithm = "P-192"
+
+[[expect]]
+file = "cs/ExportKeys.cs"
+line = 24
+category = "quantum-risk"
+algorithm = "ECDSA P-256"
+
+[[expect]]
+file = "cs/ExportKeys.cs"
+line = 29
+category = "quantum-risk"
+algorithm = "RSA-4096"
+
+[[expect]]
+file = "cs/ExportKeys.cs"
+line = 34
+category = "pqc-detected"
+algorithm = "Kyber768 (BouncyCastle.NET)"
+
+[[expect]]
+file = "go/firmware_agent.go"
+line = 14
+category = "weak-iv"
+algorithm = "fixed IV bytes"
+
+[[expect]]
+file = "go/firmware_agent.go"
+line = 18
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "go/firmware_agent.go"
+line = 29
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "go/firmware_agent.go"
+line = 33
+category = "weak-iv"
+algorithm = "fixed IV literal"
+
+[[expect]]
+file = "go/firmware_agent.go"
+line = 42
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "go/firmware_agent.go"
+line = 49
+category = "insecure-randomness"
+algorithm = "math/rand"
+
+[[expect]]
+file = "go/keygen.go"
+line = 17
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "go/keygen.go"
+line = 21
+category = "short-key"
+algorithm = "P-192"
+
+[[expect]]
+file = "go/keygen.go"
+line = 25
+category = "quantum-risk"
+algorithm = "RSA-4096"
+
+[[expect]]
+file = "go/keygen.go"
+line = 29
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "go/keygen.go"
+line = 34
+category = "pqc-detected"
+algorithm = "ML-KEM-768 (crypto/mlkem)"
+
+[[expect]]
+file = "go/tlstool.go"
+line = 15
+category = "hardcoded-secret"
+algorithm = "token literal"
+
+[[expect]]
+file = "go/tlstool.go"
+line = 18
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "go/tlstool.go"
+line = 27
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "go/tlstool.go"
+line = 37
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "go/tlstool.go"
+line = 48
+category = "insecure-randomness"
+algorithm = "math/rand"
+
+[[expect]]
+file = "java/BatchCrypto.java"
+line = 12
+category = "weak-iv"
+algorithm = "fixed IV bytes"
+
+[[expect]]
+file = "java/BatchCrypto.java"
+line = 13
+category = "hardcoded-secret"
+algorithm = "HMAC key literal"
+
+[[expect]]
+file = "java/BatchCrypto.java"
+line = 18
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "java/BatchCrypto.java"
+line = 23
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "java/BatchCrypto.java"
+line = 29
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "java/BatchCrypto.java"
+line = 35
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "java/BatchCrypto.java"
+line = 41
+category = "weak-mode"
+algorithm = "AES default ECB"
+
+[[expect]]
+file = "java/BatchSeal.java"
+line = 21
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "java/BatchSeal.java"
+line = 26
+category = "insecure-randomness"
+algorithm = "java.util.Random"
+
+[[expect]]
+file = "java/SecurityConfig.java"
+line = 20
+category = "hardcoded-secret"
+algorithm = "JWT secret literal"
+
+[[expect]]
+file = "java/SecurityConfig.java"
+line = 21
+category = "weak-iv"
+algorithm = "fixed IV bytes"
+
+[[expect]]
+file = "java/SecurityConfig.java"
+line = 26
+category = "broken-algorithm"
+algorithm = "MD5 password encoder"
+
+[[expect]]
+file = "java/SecurityConfig.java"
+line = 41
+category = "insecure-randomness"
+algorithm = "java.util.Random"
+
+[[expect]]
+file = "java/SecurityConfig.java"
+line = 47
+category = "pqc-detected"
+algorithm = "Kyber (Bouncy Castle)"
+
+[[expect]]
+file = "java/StatementSigner.java"
+line = 21
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "java/StatementSigner.java"
+line = 26
+category = "quantum-risk"
+algorithm = "RSA signature"
+
+[[expect]]
+file = "java/StatementSigner.java"
+line = 33
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "java/StatementSigner.java"
+line = 34
+category = "quantum-risk"
+algorithm = "DH"
+
+[[expect]]
+file = "js/game_auth.js"
+line = 6
+category = "hardcoded-secret"
+algorithm = "session token secret"
+
+[[expect]]
+file = "js/game_auth.js"
+line = 7
+category = "weak-iv"
+algorithm = "fixed IV literal"
+
+[[expect]]
+file = "js/game_auth.js"
+line = 10
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "js/game_auth.js"
+line = 14
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "js/game_auth.js"
+line = 19
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "js/game_auth.js"
+line = 25
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "js/game_auth.js"
+line = 29
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "js/game_auth.js"
+line = 34
+category = "insecure-randomness"
+algorithm = "Math.random"
+
+[[expect]]
+file = "js/match_tokens.js"
+line = 5
+category = "hardcoded-secret"
+algorithm = "signing key literal"
+
+[[expect]]
+file = "js/match_tokens.js"
+line = 6
+category = "weak-iv"
+algorithm = "fixed nonce literal"
+
+[[expect]]
+file = "js/match_tokens.js"
+line = 9
+category = "weak-mode"
+algorithm = "AES-ECB (node-forge)"
+
+[[expect]]
+file = "js/match_tokens.js"
+line = 17
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "js/match_tokens.js"
+line = 22
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "js/match_tokens.js"
+line = 26
+category = "short-key"
+algorithm = "secp112r1"
+
+[[expect]]
+file = "js/match_tokens.js"
+line = 30
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "js/match_tokens.js"
+line = 34
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "js/notifications.ts"
+line = 9
+category = "weak-iv"
+algorithm = "fixed nonce literal"
+
+[[expect]]
+file = "js/notifications.ts"
+line = 19
+category = "quantum-risk"
+algorithm = "RSASSA-PKCS1-v1_5"
+
+[[expect]]
+file = "js/notifications.ts"
+line = 23
+category = "quantum-risk"
+algorithm = "ECDH P-256"
+
+[[expect]]
+file = "js/notifications.ts"
+line = 34
+category = "insecure-randomness"
+algorithm = "Math.random"
+
+[[expect]]
+file = "js/notifications.ts"
+line = 38
+category = "pqc-detected"
+algorithm = "ML-KEM-768 (@noble/post-quantum)"
+
+[[expect]]
+file = "kt/CryptoProvider.kt"
+line = 16
+category = "weak-iv"
+algorithm = "fixed nonce literal"
+
+[[expect]]
+file = "kt/CryptoProvider.kt"
+line = 17
+category = "hardcoded-secret"
+algorithm = "signing secret literal"
+
+[[expect]]
+file = "kt/CryptoProvider.kt"
+line = 20
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "kt/CryptoProvider.kt"
+line = 24
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "kt/CryptoProvider.kt"
+line = 30
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "kt/CryptoProvider.kt"
+line = 42
+category = "insecure-randomness"
+algorithm = "kotlin.random.Random seeded"
+
+[[expect]]
+file = "kt/LegacyBackup.kt"
+line = 16
+category = "weak-iv"
+algorithm = "fixed IV literal"
+
+[[expect]]
+file = "kt/LegacyBackup.kt"
+line = 21
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "kt/LegacyBackup.kt"
+line = 26
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "kt/LegacyBackup.kt"
+line = 33
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "kt/LegacyBackup.kt"
+line = 38
+category = "short-key"
+algorithm = "secp160r1"
+
+[[expect]]
+file = "kt/LegacyBackup.kt"
+line = 42
+category = "quantum-risk"
+algorithm = "ECDSA signature"
+
+[[expect]]
+file = "kt/LegacyBackup.kt"
+line = 49
+category = "quantum-risk"
+algorithm = "ECDH"
+
+[[expect]]
+file = "kt/LegacyBackup.kt"
+line = 56
+category = "pqc-detected"
+algorithm = "ML-KEM (Bouncy Castle)"
+
+[[expect]]
+file = "php/ExportJob.php"
+line = 15
+category = "hardcoded-secret"
+algorithm = "archive key literal"
+
+[[expect]]
+file = "php/ExportJob.php"
+line = 27
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "php/ExportJob.php"
+line = 33
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "php/ExportJob.php"
+line = 38
+category = "insecure-randomness"
+algorithm = "uniqid"
+
+[[expect]]
+file = "php/legacy_portal.php"
+line = 7
+category = "hardcoded-secret"
+algorithm = "key literal"
+
+[[expect]]
+file = "php/legacy_portal.php"
+line = 8
+category = "weak-iv"
+algorithm = "fixed IV literal"
+
+[[expect]]
+file = "php/legacy_portal.php"
+line = 12
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "php/legacy_portal.php"
+line = 17
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "php/legacy_portal.php"
+line = 22
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "php/legacy_portal.php"
+line = 28
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "php/legacy_portal.php"
+line = 33
+category = "weak-iv"
+algorithm = "fixed IV literal"
+
+[[expect]]
+file = "php/legacy_portal.php"
+line = 38
+category = "insecure-randomness"
+algorithm = "mt_rand"
+
+[[expect]]
+file = "php/legacy_portal.php"
+line = 43
+category = "insecure-randomness"
+algorithm = "uniqid"
+
+[[expect]]
+file = "php/portal_ciphers.php"
+line = 10
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "php/portal_ciphers.php"
+line = 16
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "php/portal_keys.php"
+line = 11
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "php/portal_keys.php"
+line = 16
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "php/portal_keys.php"
+line = 21
+category = "short-key"
+algorithm = "secp112r2"
+
+[[expect]]
+file = "php/portal_keys.php"
+line = 26
+category = "quantum-risk"
+algorithm = "ECDSA P-256"
+
+[[expect]]
+file = "php/portal_keys.php"
+line = 29
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "py/iot_firmware_updater.py"
+line = 11
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "py/iot_firmware_updater.py"
+line = 15
+category = "hardcoded-secret"
+algorithm = "AES-128 key literal"
+
+[[expect]]
+file = "py/iot_firmware_updater.py"
+line = 16
+category = "weak-iv"
+algorithm = "AES-CBC fixed IV"
+
+[[expect]]
+file = "py/iot_firmware_updater.py"
+line = 34
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "py/iot_firmware_updater.py"
+line = 39
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "py/iot_firmware_updater.py"
+line = 46
+category = "insecure-randomness"
+algorithm = "random.choice"
+
+[[expect]]
+file = "py/iot_firmware_updater.py"
+line = 50
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "py/iot_firmware_updater.py"
+line = 55
+category = "quantum-risk"
+algorithm = "RSA-OAEP"
+
+[[expect]]
+file = "py/legacy_migration.py"
+line = 7
+category = "weak-iv"
+algorithm = "DES-CBC fixed IV"
+
+[[expect]]
+file = "py/legacy_migration.py"
+line = 11
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "py/legacy_migration.py"
+line = 16
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "py/legacy_migration.py"
+line = 21
+category = "short-key"
+algorithm = "secp192k1"
+
+[[expect]]
+file = "py/legacy_migration.py"
+line = 27
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "py/legacy_migration.py"
+line = 31
+category = "pqc-detected"
+algorithm = "Kyber768 (liboqs)"
+
+[[expect]]
+file = "py/records_export.py"
+line = 12
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "py/records_export.py"
+line = 14
+category = "hardcoded-secret"
+algorithm = "PEM private key"
+
+[[expect]]
+file = "py/records_export.py"
+line = 23
+category = "insecure-randomness"
+algorithm = "random.getrandbits"
+
+[[expect]]
+file = "py/records_export.py"
+line = 39
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "py/records_export.py"
+line = 45
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "py/records_export.py"
+line = 50
+category = "quantum-risk"
+algorithm = "ECDSA P-256"
+
+[[expect]]
+file = "py/records_export.py"
+line = 51
+category = "quantum-risk"
+algorithm = "ECDSA"
+
+[[expect]]
+file = "rb/player_keys.rb"
+line = 10
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "rb/player_keys.rb"
+line = 14
+category = "short-key"
+algorithm = "secp112r1"
+
+[[expect]]
+file = "rb/player_keys.rb"
+line = 18
+category = "quantum-risk"
+algorithm = "RSA-4096"
+
+[[expect]]
+file = "rb/player_keys.rb"
+line = 22
+category = "quantum-risk"
+algorithm = "ECDSA P-256"
+
+[[expect]]
+file = "rb/player_keys.rb"
+line = 26
+category = "quantum-risk"
+algorithm = "Ed25519 (RbNaCl)"
+
+[[expect]]
+file = "rb/player_keys.rb"
+line = 30
+category = "quantum-risk"
+algorithm = "DH-2048"
+
+[[expect]]
+file = "rb/session_auth.rb"
+line = 8
+category = "hardcoded-secret"
+algorithm = "HMAC secret literal"
+
+[[expect]]
+file = "rb/session_auth.rb"
+line = 9
+category = "weak-iv"
+algorithm = "fixed IV literal"
+
+[[expect]]
+file = "rb/session_auth.rb"
+line = 12
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "rb/session_auth.rb"
+line = 16
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "rb/session_auth.rb"
+line = 20
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "rb/session_auth.rb"
+line = 26
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "rb/session_auth.rb"
+line = 33
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "rb/session_auth.rb"
+line = 46
+category = "insecure-randomness"
+algorithm = "Kernel#rand"
+
+[[expect]]
+file = "rs/auth.rs"
+line = 8
+category = "hardcoded-secret"
+algorithm = "signing secret literal"
+
+[[expect]]
+file = "rs/auth.rs"
+line = 11
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "rs/auth.rs"
+line = 16
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "rs/auth.rs"
+line = 22
+category = "insecure-randomness"
+algorithm = "SmallRng seeded"
+
+[[expect]]
+file = "rs/legacy_ciphers.rs"
+line = 10
+category = "weak-iv"
+algorithm = "fixed IV bytes"
+
+[[expect]]
+file = "rs/legacy_ciphers.rs"
+line = 15
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "rs/legacy_ciphers.rs"
+line = 20
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "rs/legacy_ciphers.rs"
+line = 25
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "rs/rotate.rs"
+line = 10
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "rs/rotate.rs"
+line = 15
+category = "short-key"
+algorithm = "P-192"
+
+[[expect]]
+file = "rs/rotate.rs"
+line = 19
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "rs/rotate.rs"
+line = 35
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "rs/rotate.rs"
+line = 39
+category = "quantum-risk"
+algorithm = "ECDSA P-256"
+
+[[expect]]
+file = "rs/rotate.rs"
+line = 43
+category = "pqc-detected"
+algorithm = "ML-KEM-768 (ml-kem crate)"
+
+[[clean]]
+file = "c/enrollment.c"
+line = 20
+
+[[clean]]
+file = "c/enrollment.c"
+line = 21
+
+[[clean]]
+file = "c/firmware_crypto.c"
+line = 54
+
+[[clean]]
+file = "c/firmware_crypto.c"
+line = 59
+
+[[clean]]
+file = "c/secureboot.c"
+line = 39
+
+[[clean]]
+file = "cs/BatchExport.cs"
+line = 31
+
+[[clean]]
+file = "cs/BatchExport.cs"
+line = 36
+
+[[clean]]
+file = "cs/ExportKeys.cs"
+line = 42
+
+[[clean]]
+file = "cs/ExportKeys.cs"
+line = 50
+
+[[clean]]
+file = "cs/ExportKeys.cs"
+line = 55
+
+[[clean]]
+file = "go/keygen.go"
+line = 39
+
+[[clean]]
+file = "go/keygen.go"
+line = 44
+
+[[clean]]
+file = "go/keygen.go"
+line = 48
+
+[[clean]]
+file = "go/keygen.go"
+line = 56
+
+[[clean]]
+file = "go/tlstool.go"
+line = 23
+
+[[clean]]
+file = "go/tlstool.go"
+line = 53
+
+[[clean]]
+file = "java/BatchCrypto.java"
+line = 47
+
+[[clean]]
+file = "java/BatchSeal.java"
+line = 15
+
+[[clean]]
+file = "java/BatchSeal.java"
+line = 31
+
+[[clean]]
+file = "java/SecurityConfig.java"
+line = 32
+
+[[clean]]
+file = "java/SecurityConfig.java"
+line = 53
+
+[[clean]]
+file = "java/StatementSigner.java"
+line = 27
+
+[[clean]]
+file = "js/game_auth.js"
+line = 38
+
+[[clean]]
+file = "js/game_auth.js"
+line = 42
+
+[[clean]]
+file = "js/match_tokens.js"
+line = 38
+
+[[clean]]
+file = "js/match_tokens.js"
+line = 42
+
+[[clean]]
+file = "js/notifications.ts"
+line = 15
+
+[[clean]]
+file = "js/notifications.ts"
+line = 43
+
+[[clean]]
+file = "js/notifications.ts"
+line = 48
+
+[[clean]]
+file = "kt/CryptoProvider.kt"
+line = 36
+
+[[clean]]
+file = "kt/CryptoProvider.kt"
+line = 48
+
+[[clean]]
+file = "kt/CryptoProvider.kt"
+line = 52
+
+[[clean]]
+file = "kt/CryptoProvider.kt"
+line = 55
+
+[[clean]]
+file = "php/ExportJob.php"
+line = 22
+
+[[clean]]
+file = "php/portal_ciphers.php"
+line = 22
+
+[[clean]]
+file = "php/portal_ciphers.php"
+line = 27
+
+[[clean]]
+file = "php/portal_ciphers.php"
+line = 32
+
+[[clean]]
+file = "php/portal_keys.php"
+line = 36
+
+[[clean]]
+file = "php/portal_keys.php"
+line = 43
+
+[[clean]]
+file = "py/iot_firmware_updater.py"
+line = 12
+
+[[clean]]
+file = "py/iot_firmware_updater.py"
+line = 29
+
+[[clean]]
+file = "py/records_export.py"
+line = 27
+
+[[clean]]
+file = "py/records_export.py"
+line = 31
+
+[[clean]]
+file = "py/records_export.py"
+line = 55
+
+[[clean]]
+file = "rb/player_keys.rb"
+line = 34
+
+[[clean]]
+file = "rb/player_keys.rb"
+line = 38
+
+[[clean]]
+file = "rb/player_keys.rb"
+line = 42
+
+[[clean]]
+file = "rb/session_auth.rb"
+line = 39
+
+[[clean]]
+file = "rb/session_auth.rb"
+line = 50
+
+[[clean]]
+file = "rs/auth.rs"
+line = 27
+
+[[clean]]
+file = "rs/auth.rs"
+line = 34
+
+[[clean]]
+file = "rs/auth.rs"
+line = 40
+
+[[clean]]
+file = "rs/rotate.rs"
+line = 24
+
+[[clean]]
+file = "rs/rotate.rs"
+line = 49
