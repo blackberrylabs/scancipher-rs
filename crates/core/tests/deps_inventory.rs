@@ -133,7 +133,7 @@ fn requirements_names_are_normalized_per_pep_503() {
     let dir = scratch_dir("pep503");
     std::fs::write(
         dir.join("requirements.txt"),
-        "PyNaCl==1.5.0\nPyCryptoDome==3.20.0\npycryptodome\nPy_Crypto_Dome==0.9.0\ncryptography==42.0.8\n",
+        "PyNaCl==1.5.0\nPyCryptoDome==3.20.0\npycryptodome\nPy_Crypto_Dome==0.9.0\ncryptography==42.0.8\nliboqs-python==0.10.0\n",
     )
     .unwrap();
 
@@ -160,6 +160,10 @@ fn requirements_names_are_normalized_per_pep_503() {
     assert!(
         items.iter().any(|i| i.id == "DEP-PIP:cryptography:42.0.8"),
         "the ordinary lowercase spelling keeps matching"
+    );
+    assert!(
+        items.iter().any(|i| i.id == "DEP-PIP:liboqs-python:0.10.0"),
+        "the liboqs Python bindings match their PyPI name (the table once said oqs)"
     );
 }
 
