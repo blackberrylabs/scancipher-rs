@@ -11,7 +11,7 @@ The server is started in the project directory (the assistant does this by itsel
 | `crypto_scan` | `{ "target": "...", "format": "summary" \| "full" }` | Per-severity counters, quantum exposure block with migration priorities, and findings: the first 20 in `summary` (default), up to 100 in `full`, with `total_findings`, `returned_findings` and an explicit `truncated` field. |
 | `crypto_export_cbom` | `{ "target": "..." }` | The absolute path of a CycloneDX 1.6 CBOM written under the scanned root (`scancipher-cbom.json`) with a summary of its components and findings. The CBOM itself is never returned inline. |
 
-A `target` is a file path, a directory path, or a host name with an optional `:port` for the TLS audit (`example.com`, `example.com:8443`, `[2001:db8::1]:443`). A target that exists on disk is a path, whatever it looks like; a target that does not exist and carries a path separator is refused as a path, not read as a host.
+A `target` is a file path, a directory path, or a host name with an optional `:port` for the TLS audit (`example.com`, `example.com:8443`, `[2001:db8::1]:443`). A target that exists on disk is a path, whatever it looks like; a target that does not exist and carries a path separator is refused as a path, not read as a host. A target that does not exist and is not an explicit host form — `host:port`, a bracketed IPv6, an IP address, or a dotted name whose last label is not a source or config extension — is refused rather than resolved as a host name (a broken symlink is refused as a path), so a typo like `config.py` never triggers a DNS lookup.
 
 ## Confinement and privacy policy
 

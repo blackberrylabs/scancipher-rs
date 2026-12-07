@@ -8,10 +8,12 @@
 //! plus any root listed in `SCANCIPHER_MCP_ALLOW`, the explicit
 //! opt-in for targets outside the project.
 //!
-//! A target that does not exist on disk and carries no path
-//! separator is a host for the TLS audit, with an optional `:port`
-//! suffix. A `[v6-literal]:port` form is accepted; a bare IPv6
-//! literal keeps its colons and gets the default port.
+//! A target that does not exist on disk is a host only in an
+//! explicit form - `host:port`, a bracketed IPv6, an IP address,
+//! or a dotted name whose last label is not a source or config
+//! extension; anything else is refused naming both readings, so a
+//! typo like `config.py` never triggers a DNS lookup. A broken
+//! symlink is refused as a path.
 
 use std::path::{Path, PathBuf};
 
@@ -50,6 +52,12 @@ pub enum PolicyError {
     NotCanonicalizable(String),
     #[error("invalid host: {0}")]
     InvalidHost(String),
+    #[error(
+        "no such file, and not an explicit host: {0} (a host target must be explicit: host:port, \
+         [v6]:port, an IP address, or a dotted name whose last label is not a source or config \
+         extension)"
+    )]
+    NotExplicitHost(String),
 }
 
 /// The paths this server accepts to scan.
@@ -117,9 +125,13 @@ impl PathPolicy {
     /// Resolve a received target. Path checks come first: a target
     /// that exists on disk is a path, whatever it looks like; a
     /// target that does not exist and carries a path separator is a
-    /// refused path, not a host name. The `root` of a resolved path
-    /// is the allowed root it matched: the root whose
-    /// `.scancipher.toml` governs the scan.
+    /// refused path, not a host name, and so is a broken symlink,
+    /// which exists as a directory entry but not on disk. A
+    /// target that does not exist without a separator is a host
+    /// only in an explicit form; anything else is refused naming
+    /// both readings. The `root` of a resolved path is the allowed
+    /// root it matched: the root whose `.scancipher.toml` governs
+    /// the scan.
     pub fn resolve(&self, target: &str) -> Result<ScanTarget, PolicyError> {
         let trimmed = target.trim();
         let path = Path::new(trimmed);
@@ -143,8 +155,52 @@ impl PathPolicy {
         if trimmed.contains('/') || trimmed.contains('\\') {
             return Err(PolicyError::PathNotFound(trimmed.to_string()));
         }
-        parse_host(trimmed)
+        if std::fs::symlink_metadata(path).is_ok() {
+            return Err(PolicyError::PathNotFound(trimmed.to_string()));
+        }
+        // An empty or whitespace-carrying target is malformed, not
+        // an ambiguous file-or-host: the host parser refuses it as
+        // an invalid host, without touching the network.
+        if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+            return parse_host(trimmed);
+        }
+        if is_explicit_host(trimmed) {
+            return parse_host(trimmed);
+        }
+        Err(PolicyError::NotExplicitHost(trimmed.to_string()))
     }
+}
+
+/// Last labels that make a dotted target a file name, not a host
+/// name: a typo like `config.py` must not trigger a DNS lookup
+/// and a TLS audit of a real `.py` domain, network egress the
+/// user never asked for.
+const FILENAME_EXTENSIONS: [&str; 28] = [
+    "py", "js", "ts", "rs", "go", "java", "kt", "cs", "c", "h", "cpp", "php", "rb", "toml", "yaml",
+    "yml", "json", "lock", "txt", "md", "xml", "pem", "key", "crt", "env", "sh", "ini", "conf",
+];
+
+/// Decide whether a target that does not exist on disk is an
+/// explicit host form: a colon (the `host:port` and IPv6 forms -
+/// the port is validated by the parser that runs next), an IP
+/// address, or a dotted name whose last label is not a source or
+/// config extension. Everything else is refused: reading a bare
+/// word as a host name would be a DNS lookup nobody asked for.
+fn is_explicit_host(target: &str) -> bool {
+    if target.contains(':') || target.parse::<std::net::IpAddr>().is_ok() {
+        return true;
+    }
+    // A dotted name: the last label decides. A bare word with no
+    // dot is not a host form, and neither is an empty label.
+    if !target.contains('.') {
+        return false;
+    }
+    let last = target
+        .trim_end_matches('.')
+        .rsplit('.')
+        .next()
+        .unwrap_or_default();
+    !last.is_empty() && !FILENAME_EXTENSIONS.contains(&last.to_ascii_lowercase().as_str())
 }
 
 /// Split an allow-list value into (real roots, no-root-entry count).
@@ -391,6 +447,51 @@ mod tests {
             policy.resolve("/definitely/not/here.py").unwrap_err(),
             PolicyError::PathNotFound(_)
         ));
+    }
+
+    /// A bare target that is not on disk is a host only in an
+    /// explicit form: a dotted name whose last label is a source
+    /// or config extension is a file name, and so is a bare word
+    /// with no dot - a typo like `config.py` is refused without a
+    /// DNS lookup, network egress the user never asked for.
+    /// `resolve` only parses a host; the TLS audit is what touches
+    /// the network, so these assertions stay offline.
+    #[test]
+    fn bare_targets_are_hosts_only_in_explicit_forms() {
+        let project = scratch("explicit-hosts");
+        let policy = PathPolicy::new(&project, []);
+        for name in [
+            "config.py",
+            "config.py.",
+            "main.rs",
+            "data.json",
+            "secrets.env",
+            "server.pem",
+            "localhost",
+        ] {
+            assert!(
+                matches!(
+                    policy.resolve(name).unwrap_err(),
+                    PolicyError::NotExplicitHost(_)
+                ),
+                "{name} is refused as a file name, not resolved as a host"
+            );
+        }
+        // The explicit forms still parse as hosts, port or not.
+        assert_eq!(
+            policy.resolve("example.com").unwrap(),
+            ScanTarget::Host {
+                host: "example.com".into(),
+                port: DEFAULT_TLS_PORT
+            }
+        );
+        assert_eq!(
+            policy.resolve("example.com:8443").unwrap(),
+            ScanTarget::Host {
+                host: "example.com".into(),
+                port: 8443
+            }
+        );
     }
 
     /// Regression of the phase 5 review blocker: an empty entry in

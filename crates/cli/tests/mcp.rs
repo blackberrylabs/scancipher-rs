@@ -757,3 +757,38 @@ fn export_cbom_refuses_a_destination_outside_the_allowed_roots() {
         "no CBOM was written next to the allowed file"
     );
 }
+
+/// A bare target that is not on disk is a host only in an
+/// explicit form: a typo like `config.py` is refused without a
+/// DNS lookup, and a broken symlink is refused as a path, never
+/// read as a host name. The server runs in the project, so bare
+/// names resolve against it.
+#[test]
+fn bare_targets_are_hosts_only_in_explicit_forms() {
+    let dir = project("explicit-hosts");
+    write_fixtures(&dir);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dir.join("nope.py"), dir.join("dangling.py")).unwrap();
+    let mut client = McpClient::start(&dir, &[]);
+    client.initialize();
+
+    let typo =
+        McpClient::refusal(&client.call_tool(2, "crypto_scan", json!({ "target": "config.py" })));
+    assert!(
+        typo.contains("no such file") && typo.contains("not an explicit host"),
+        "a typo like config.py is refused naming both readings, without a DNS lookup: {typo}"
+    );
+
+    #[cfg(unix)]
+    {
+        let broken = McpClient::refusal(&client.call_tool(
+            3,
+            "crypto_scan",
+            json!({ "target": "dangling.py" }),
+        ));
+        assert!(
+            broken.contains("does not exist"),
+            "a broken symlink is refused as a path: {broken}"
+        );
+    }
+}
