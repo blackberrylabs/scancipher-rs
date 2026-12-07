@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "urn:uuid:a35a1e19-4cf0-5bf1-9dbd-d1d583e90803",
+  "id": "urn:uuid:94400e8d-0b00-5e7b-8f55-64022fc66198",
   "timestamp": "2026-12-06T11:16:53.102481403Z",
   "target": {
     "type": "code",
@@ -14,7 +14,7 @@
   "files_skipped": 1,
   "items": [
     {
-      "id": "SECRET-KEY-LITERAL:app/.env.production:1:8af31bc09086",
+      "id": "SECRET-KEY-LITERAL:app/.env.production:df39da54b839",
       "rule_id": "SECRET-KEY-LITERAL",
       "title": "High-entropy secret literal",
       "severity": "critical",
@@ -43,7 +43,7 @@
       "alternatives": []
     },
     {
-      "id": "MD5-JAVA:app/CryptoService.java:6:fcafde7706a9",
+      "id": "MD5-JAVA:app/CryptoService.java:365380f516fa",
       "rule_id": "MD5-JAVA",
       "title": "MD5 selected through Java MessageDigest",
       "severity": "high",
@@ -71,7 +71,7 @@
       "alternatives": []
     },
     {
-      "id": "RND-JAVA:app/CryptoService.java:10:69e2c3409206",
+      "id": "RND-JAVA:app/CryptoService.java:2f379cec104b",
       "rule_id": "RND-JAVA",
       "title": "Non-cryptographic randomness from java.util.Random",
       "severity": "medium",
@@ -99,7 +99,7 @@
       "alternatives": []
     },
     {
-      "id": "CBC-NO-MAC:app/cbc_mode.py:5:fd196a7556d4",
+      "id": "CBC-NO-MAC:app/cbc_mode.py:b53bd24d313f",
       "rule_id": "CBC-NO-MAC",
       "title": "CBC mode without MAC (to confirm)",
       "severity": "low",
@@ -127,7 +127,7 @@
       "alternatives": []
     },
     {
-      "id": "BLOWFISH-GENERIC:app/deprecated_crypto.py:1:ceb75c27b4b1",
+      "id": "BLOWFISH-GENERIC:app/deprecated_crypto.py:4a8d37718a4c",
       "rule_id": "BLOWFISH-GENERIC",
       "title": "Use of Blowfish",
       "severity": "medium",
@@ -155,7 +155,7 @@
       "alternatives": []
     },
     {
-      "id": "3DES-PY:app/deprecated_crypto.py:3:e974a7e4f3de",
+      "id": "3DES-PY:app/deprecated_crypto.py:41fda2ae5d85",
       "rule_id": "3DES-PY",
       "title": "3DES selected through PyCryptodome",
       "severity": "medium",
@@ -183,7 +183,7 @@
       "alternatives": []
     },
     {
-      "id": "ECB-MODE:app/deprecated_crypto.py:3:a4a55d4b4abf",
+      "id": "ECB-MODE:app/deprecated_crypto.py:777045f3468a",
       "rule_id": "ECB-MODE",
       "title": "ECB mode in use",
       "severity": "high",
@@ -211,7 +211,7 @@
       "alternatives": []
     },
     {
-      "id": "BLOWFISH-GENERIC:app/deprecated_crypto.py:4:fcd91865e4d9",
+      "id": "BLOWFISH-GENERIC:app/deprecated_crypto.py:8c78351e10d2",
       "rule_id": "BLOWFISH-GENERIC",
       "title": "Use of Blowfish",
       "severity": "medium",
@@ -239,7 +239,7 @@
       "alternatives": []
     },
     {
-      "id": "EDDSA-GENERIC:app/eddsa.py:1:71fbc5ced2ff",
+      "id": "EDDSA-GENERIC:app/eddsa.py:75b21edb1389",
       "rule_id": "EDDSA-GENERIC",
       "title": "EdDSA / Ed25519 signature",
       "severity": "info",
@@ -267,7 +267,7 @@
       "alternatives": []
     },
     {
-      "id": "SECRET-PEM-PRIVATE:app/fake_key.pem:1:787ac0346904",
+      "id": "SECRET-PEM-PRIVATE:app/fake_key.pem:5f7199712c7a",
       "rule_id": "SECRET-PEM-PRIVATE",
       "title": "Private key material in the code base",
       "severity": "critical",
@@ -296,7 +296,7 @@
       "alternatives": []
     },
     {
-      "id": "SECRET-KEY-LITERAL:app/hardcoded.py:3:9f91ae34e9d0",
+      "id": "SECRET-KEY-LITERAL:app/hardcoded.py:a92fc044a4fc",
       "rule_id": "SECRET-KEY-LITERAL",
       "title": "High-entropy secret literal",
       "severity": "critical",
@@ -325,7 +325,7 @@
       "alternatives": []
     },
     {
-      "id": "MD5-NEW:app/hashlib_new.py:3:4de87c0349c0",
+      "id": "MD5-NEW:app/hashlib_new.py:3353886109d0",
       "rule_id": "MD5-NEW",
       "title": "MD5 selected through hashlib.new",
       "severity": "high",
@@ -359,7 +359,7 @@
       ]
     },
     {
-      "id": "SHA1-NEW:app/hashlib_new.py:4:2648055fc2a5",
+      "id": "SHA1-NEW:app/hashlib_new.py:19958808e1d2",
       "rule_id": "SHA1-NEW",
       "title": "SHA-1 selected through hashlib.new",
       "severity": "high",
@@ -387,7 +387,7 @@
       "alternatives": []
     },
     {
-      "id": "INFO-PEM-PUBKEY:app/id_pub.pem:1:ade92d721584",
+      "id": "INFO-PEM-PUBKEY:app/id_pub.pem:ce49441d1268",
       "rule_id": "INFO-PEM-PUBKEY",
       "title": "Public key versioned in the repository",
       "severity": "info",
@@ -415,7 +415,7 @@
       "alternatives": []
     },
     {
-      "id": "RND-GO:app/keys.go:9:9c46893e23cb",
+      "id": "RND-GO:app/keys.go:cd90a90e22a7",
       "rule_id": "RND-GO",
       "title": "Non-cryptographic randomness from math/rand",
       "severity": "medium",
@@ -443,7 +443,7 @@
       "alternatives": []
     },
     {
-      "id": "SHA1-CALL:app/keys.go:13:c831b2af864e",
+      "id": "SHA1-CALL:app/keys.go:44c5e7cd83fe",
       "rule_id": "SHA1-CALL",
       "title": "Use of SHA-1",
       "severity": "high",
@@ -471,7 +471,7 @@
       "alternatives": []
     },
     {
-      "id": "MD5-CALL:app/legacy.py:6:c1fc66bb11f3",
+      "id": "MD5-CALL:app/legacy.py:44e513ec233f",
       "rule_id": "MD5-CALL",
       "title": "Use of MD5",
       "severity": "high",
@@ -499,7 +499,7 @@
       "alternatives": []
     },
     {
-      "id": "RND-PY:app/legacy.py:10:dc57903436c3",
+      "id": "RND-PY:app/legacy.py:822b32f8d79e",
       "rule_id": "RND-PY",
       "title": "Non-cryptographic randomness from Python's random module",
       "severity": "medium",
@@ -527,7 +527,7 @@
       "alternatives": []
     },
     {
-      "id": "ECB-MODE:app/modes.js:3:8386fce2bb56",
+      "id": "ECB-MODE:app/modes.js:3d033325b708",
       "rule_id": "ECB-MODE",
       "title": "ECB mode in use",
       "severity": "high",
@@ -555,7 +555,7 @@
       "alternatives": []
     },
     {
-      "id": "MD5-NODE:app/node_app.js:2:09020362163f",
+      "id": "MD5-NODE:app/node_app.js:27dcc597ddbe",
       "rule_id": "MD5-NODE",
       "title": "MD5 selected through Node createHash",
       "severity": "high",
@@ -583,7 +583,7 @@
       "alternatives": []
     },
     {
-      "id": "RC4-JS:app/node_app.js:3:2a5036894634",
+      "id": "RC4-JS:app/node_app.js:3723db643f0b",
       "rule_id": "RC4-JS",
       "title": "RC4 selected through Node crypto",
       "severity": "high",
@@ -611,7 +611,7 @@
       "alternatives": []
     },
     {
-      "id": "RND-JS:app/node_app.js:4:63447ba341f4",
+      "id": "RND-JS:app/node_app.js:3a4ab396b7f5",
       "rule_id": "RND-JS",
       "title": "Non-cryptographic randomness from Math.random",
       "severity": "medium",
@@ -639,7 +639,7 @@
       "alternatives": []
     },
     {
-      "id": "PQC-KYBER:app/pqc_research.go:3:da33ba4b3aed",
+      "id": "PQC-KYBER:app/pqc_research.go:77958d670a73",
       "rule_id": "PQC-KYBER",
       "title": "Kyber: round-3 name of ML-KEM",
       "severity": "info",
@@ -667,7 +667,7 @@
       "alternatives": []
     },
     {
-      "id": "PQC-DILITHIUM:app/pqc_research.go:4:b5fc2076dfe5",
+      "id": "PQC-DILITHIUM:app/pqc_research.go:e43dcef03274",
       "rule_id": "PQC-DILITHIUM",
       "title": "Dilithium: round-3 name of ML-DSA",
       "severity": "info",
@@ -695,7 +695,7 @@
       "alternatives": []
     },
     {
-      "id": "SECRET-KEY-LITERAL:app/secrets.json:2:17b18e87de21",
+      "id": "SECRET-KEY-LITERAL:app/secrets.json:388921dd8f0a",
       "rule_id": "SECRET-KEY-LITERAL",
       "title": "High-entropy secret literal",
       "severity": "critical",
@@ -724,7 +724,7 @@
       "alternatives": []
     },
     {
-      "id": "PQC-HYBRID-TLS:app/server.rs:2:dae6905a28bd",
+      "id": "PQC-HYBRID-TLS:app/server.rs:8af15a07ea4d",
       "rule_id": "PQC-HYBRID-TLS",
       "title": "Hybrid post-quantum key exchange",
       "severity": "info",
@@ -752,7 +752,7 @@
       "alternatives": []
     },
     {
-      "id": "INFO-PEM-CERT:app/server_cert.pem:1:61d3e3efc7cc",
+      "id": "INFO-PEM-CERT:app/server_cert.pem:8c544b04152f",
       "rule_id": "INFO-PEM-CERT",
       "title": "Certificate versioned in the repository",
       "severity": "info",
@@ -780,7 +780,7 @@
       "alternatives": []
     },
     {
-      "id": "RSA-LIB:app/small_rsa.py:1:914cbc661e7e",
+      "id": "RSA-LIB:app/small_rsa.py:4566cbf983fd",
       "rule_id": "RSA-LIB",
       "title": "RSA library import",
       "severity": "info",
@@ -808,7 +808,7 @@
       "alternatives": []
     },
     {
-      "id": "RSA-GEN:app/small_rsa.py:3:7b8bd2f565ff",
+      "id": "RSA-GEN:app/small_rsa.py:36961c716fb1",
       "rule_id": "RSA-GEN",
       "title": "RSA key generation",
       "severity": "info",
@@ -842,7 +842,7 @@
       ]
     },
     {
-      "id": "SHORTKEY-ASYM:app/small_rsa.py:3:e148d0cd7573",
+      "id": "SHORTKEY-ASYM:app/small_rsa.py:ca854500ac43",
       "rule_id": "SHORTKEY-ASYM",
       "title": "Undersized asymmetric key",
       "severity": "high",
@@ -876,7 +876,7 @@
       ]
     },
     {
-      "id": "WEAK-IV-LITERAL:app/static_iv.py:3:24cb3e4ccab1",
+      "id": "WEAK-IV-LITERAL:app/static_iv.py:16b33b795e68",
       "rule_id": "WEAK-IV-LITERAL",
       "title": "Hardcoded IV or nonce",
       "severity": "critical",
@@ -904,7 +904,7 @@
       "alternatives": []
     },
     {
-      "id": "WEAK-CURVE:app/weak_curve.py:3:69ec795e0762",
+      "id": "WEAK-CURVE:app/weak_curve.py:e7c0f9070380",
       "rule_id": "WEAK-CURVE",
       "title": "Weak elliptic curve (below 224 bits)",
       "severity": "high",

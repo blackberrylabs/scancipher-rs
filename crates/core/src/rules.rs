@@ -244,6 +244,10 @@ pub struct CompiledRule {
 pub struct LineMatch<'a> {
     pub rule: &'a CompiledRule,
     pub column: usize,
+    /// Byte offsets (start, end) of the match in the line. The id of
+    /// a secret finding replaces this span with a fixed placeholder
+    /// before hashing, so the matched bytes never enter the digest.
+    pub span: (usize, usize),
     pub excerpt: String,
     /// Redacted evidence for secret rules.
     pub secret: Option<(String, u32)>,
@@ -254,10 +258,14 @@ pub struct LineMatch<'a> {
 
 /// The matching engine: one regex per rule, bucketed by language and
 /// prefiltered through a `RegexSet` per bucket, so a line pays one
-/// multi-pattern pass instead of one pass per rule.
+/// multi-pattern pass instead of one pass per rule. A second set per
+/// bucket, built in multi-line CRLF mode, prefilters whole files:
+/// a file no rule of its buckets can match is skipped before the
+/// per-line pass.
 pub struct Engine {
     buckets: HashMap<String, Vec<CompiledRule>>,
     sets: HashMap<String, RegexSet>,
+    file_sets: HashMap<String, RegexSet>,
     profile: Profile,
 }
 
@@ -295,9 +303,30 @@ impl Engine {
             })?;
             sets.insert(key.clone(), set);
         }
+        // Whole-file prefilter sets: the same patterns in multi-line
+        // CRLF mode, so `^` and `$` anchors hold at every line
+        // boundary of the file exactly as they do on a standalone
+        // line. A pattern matching a line always matches the whole
+        // file, never the other way around: the prefilter can only
+        // produce false positives, which the per-line pass then
+        // dismisses, never false negatives.
+        let mut file_sets = HashMap::new();
+        for (key, bucket) in &buckets {
+            let patterns: Vec<&str> = bucket.iter().map(|c| c.rule.pattern.as_str()).collect();
+            let set = regex::RegexSetBuilder::new(patterns)
+                .multi_line(true)
+                .crlf(true)
+                .build()
+                .map_err(|e| RuleError::BadPattern {
+                    id: "<regexset>".into(),
+                    source: e,
+                })?;
+            file_sets.insert(key.clone(), set);
+        }
         Ok(Self {
             buckets,
             sets,
+            file_sets,
             profile,
         })
     }
@@ -315,6 +344,22 @@ impl Engine {
     /// Total number of compiled rules across all buckets.
     pub fn rule_count(&self) -> usize {
         self.buckets.values().map(Vec::len).sum()
+    }
+
+    /// Whole-file prefilter: true when any rule of the language
+    /// bucket or of the language-agnostic bucket might match
+    /// somewhere in the text. The file sets are a superset of the
+    /// per-line matches, so a file they reject cannot contain a
+    /// detection and the per-line pass is skipped for it.
+    pub fn may_match(&self, language: &str, text: &str) -> bool {
+        for key in [language, ""] {
+            if let Some(set) = self.file_sets.get(key)
+                && set.is_match(text)
+            {
+                return true;
+            }
+        }
+        false
     }
 
     /// Match one line of `language` code. Returns one `LineMatch` per
@@ -382,6 +427,10 @@ impl Engine {
                     out.push(LineMatch {
                         rule: compiled,
                         column,
+                        span: captures
+                            .get(0)
+                            .map(|m| (m.start(), m.end()))
+                            .unwrap_or((0, 0)),
                         excerpt: String::new(),
                         secret,
                         secret_bytes: Some(literal.to_string()),
@@ -404,6 +453,7 @@ impl Engine {
                     out.push(LineMatch {
                         rule: compiled,
                         column,
+                        span: (m.start(), m.end()),
                         excerpt,
                         secret,
                         secret_bytes: None,
@@ -433,4 +483,73 @@ fn shannon_entropy(text: &str) -> f64 {
         }
     }
     entropy
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn anchored_rule(pattern: &str, languages: &[&str]) -> Rule {
+        Rule {
+            id: "TEST-ANCHORED".into(),
+            category: "test".into(),
+            severity: Severity::High,
+            algorithm: "Test".into(),
+            pqc: PqcState::Na,
+            languages: languages.iter().map(|l| (*l).into()).collect(),
+            pattern: pattern.into(),
+            title: "test".into(),
+            recommendation: "test".into(),
+            replacement: "test".into(),
+            cwe: None,
+            referential: None,
+            migration: None,
+            breakable_today: false,
+            secret: false,
+            kind: None,
+            min_entropy: None,
+            to_confirm: false,
+            profiles: Vec::new(),
+            alternatives: Vec::new(),
+        }
+    }
+
+    /// The whole-file prefilter must stay a superset of the per-line
+    /// pass for the two shapes that could break it: a CRLF file,
+    /// where a per-line scan sees lines without their `\r`, and a
+    /// pattern anchored with `^`, which only matches at a line start
+    /// when the file set runs in multi-line CRLF mode.
+    #[test]
+    fn crlf_files_with_anchored_patterns_pass_the_prefilter() {
+        let engine = Engine::new(
+            vec![anchored_rule(r"^import hashlib", &["py"])],
+            Profile::Default,
+        )
+        .expect("the engine builds");
+        // The anchored pattern matches line 2 of a CRLF file: the
+        // prefilter must keep the file, and the per-line pass must
+        // still detect on the standalone line.
+        let crlf = "print(1)\r\nimport hashlib\r\nprint(2)\r\n";
+        assert!(
+            engine.may_match("py", crlf),
+            "a CRLF file with a matching line passes the prefilter"
+        );
+        assert_eq!(
+            engine.scan_line("py", "import hashlib").len(),
+            1,
+            "the per-line pass detects the anchored pattern"
+        );
+        // Same file in LF: the prefilter still keeps it.
+        let lf = "print(1)\nimport hashlib\nprint(2)\n";
+        assert!(engine.may_match("py", lf));
+        // A file with no matching line is filtered out.
+        let clean = "print(1)\r\nprint(2)\r\n";
+        assert!(
+            !engine.may_match("py", clean),
+            "a file no rule can match is filtered out"
+        );
+        // A matching file in another language bucket does not pass:
+        // the rule is scoped to py.
+        assert!(!engine.may_match("js", "import hashlib\n"));
+    }
 }
