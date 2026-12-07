@@ -17,12 +17,12 @@ use serde::Deserialize;
 use crate::models::{PqcState, Severity};
 
 /// Version of the embedded rule set, bumped when rules change behavior.
-/// Phase 4 of the syntax-tree track (the same-line, same-category
-/// duplicate collapse) changes report content without touching a
-/// rule, and the version rides along: the report id derives from
-/// it, so a baseline sees the collapsed duplicates as removed
-/// findings, not as a silent drift.
-pub const RULES_VERSION: &str = "2026-12.9";
+/// The token-semantic union (docs/arbitration-token-semantics.md,
+/// phase 2) changes report content without retiring a rule, and the
+/// version rides along: the report id derives from it, so a
+/// baseline sees the token findings as additions, not as a silent
+/// drift.
+pub const RULES_VERSION: &str = "2026-12.10";
 
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
@@ -361,6 +361,19 @@ impl Profile {
                 Some(Severity::Medium)
             }
             _ => None,
+        }
+    }
+
+    /// The same override for a finding without a rule object: the
+    /// token layer's findings carry a category and a severity of
+    /// their own (they are never to-confirm hints), and the quantum
+    /// profile raises their classical asymmetric cryptography the
+    /// same way it raises the rules'.
+    pub fn severity_override_for(self, category: &str, severity: Severity) -> Severity {
+        if self == Profile::Quantum && category == "quantum-risk" && severity < Severity::Medium {
+            Severity::Medium
+        } else {
+            severity
         }
     }
 

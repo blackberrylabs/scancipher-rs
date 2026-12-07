@@ -410,18 +410,39 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     // a file and a normalized context are numbered in line order so
     // duplicates stay distinct.
     let mut occurrences: HashMap<(String, String), u32> = HashMap::new();
-    // Whole-file prefilter: the file sets are a superset of the
-    // per-line matches, so a file no rule of its buckets can match
-    // is dismissed with one pass instead of one pass per line.
-    if !engine.may_match(language, &text) {
+    // Whole-file gates: the rule prefilter, and with the tree
+    // feature the token table's own literal gate - the union keeps
+    // any file either detection basis can reach
+    // (docs/arbitration-token-semantics.md, section 2). The token
+    // layer only runs on buckets with a grammar, so a config or
+    // material file stays under the rule prefilter alone.
+    #[cfg(feature = "tree")]
+    let grammar =
+        crate::tree::grammar_for(language, path.extension().and_then(|e| e.to_str()));
+    #[cfg(feature = "tree")]
+    let token_gate = grammar.is_some() && crate::token::TokenTable::shared().may_match(&text);
+    let regex_gate = engine.may_match(language, &text);
+    #[cfg(feature = "tree")]
+    if !regex_gate && !token_gate {
+        return FileOutcome::Scanned(items);
+    }
+    #[cfg(not(feature = "tree"))]
+    if !regex_gate {
         return FileOutcome::Scanned(items);
     }
     let lines: Vec<&str> = text.lines().collect();
     // The line matches of the file with their line index: the tree
     // pass arbitrates them as a set - the receiver collapse reads
-    // findings against each other - before any item is built.
+    // findings against each other - before any item is built. The
+    // per-line pass runs only under the rule prefilter: a file the
+    // file-level gate rejects cannot hold a line match (the gate is
+    // a superset of the per-line matches), so a token-gated file
+    // skips straight to the tree pass.
     let mut matched: Vec<(usize, crate::rules::LineMatch)> = Vec::new();
     for (index, line) in lines.iter().enumerate() {
+        if !regex_gate {
+            break;
+        }
         if is_comment(language, line) {
             continue;
         }
@@ -452,9 +473,10 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         }
     }
     // Tree pass (docs/arbitration-syntax-tree.md, sections 5 and
-    // 6): only files the prefilter kept reach the parser - the tree
+    // 6): only files a gate kept reach the parser - the tree
     // confirms, enriches or suppresses what the regex already
-    // found, it never goes looking on its own. The discrimination
+    // found, and the token layer reads the same parse, so a file
+    // is parsed once whatever asked for it. The discrimination
     // analysis (a) suppresses a finding of an opted-in rule whose
     // match sits in a comment or a prose string, and collapses a
     // receiver use whose declaration already carries the same
@@ -463,36 +485,57 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     // their candidates only on the tree's fact, and the alias and
     // initializer analyses add findings on lines the regex never
     // matched - so the query also runs when the bucket holds a rule
-    // that opted into one of them, findings or not. A bucket without
-    // a grammar (config, material) and a file that fails to parse
-    // yield "no opinion": every match stands except the confirming
+    // that opted into one of them, findings or not, and when the
+    // token layer gated the file (its walk reads the string
+    // classification). A bucket without a grammar (config,
+    // material) and a file that fails to parse yield "no
+    // opinion": every match stands except the confirming
     // candidates, which never existed for the line engine; with
     // the feature off nothing here exists and the regex result is
     // returned untouched. The 10 MB size cap is already enforced
     // above, before reading.
     #[cfg(feature = "tree")]
-    let matched = {
-        let grammar = crate::tree::grammar_for(language, path.extension().and_then(|e| e.to_str()));
+    let (matched, token_findings) = {
         let opted_in = matched
             .iter()
             .any(|(_, line_match)| line_match.rule.rule.tree.is_some());
-        let analysis = grammar.and_then(|grammar| {
-            crate::tree::analyze_file(
-                grammar,
-                &text,
-                opted_in || engine.has_tree_analyses(language),
-            )
-        });
-        let arbitrated = crate::tree::arbitrate(analysis.as_ref(), matched, &text);
-        crate::tree::compose(
-            analysis.as_ref(),
+        let with_query =
+            opted_in || token_gate || engine.has_tree_analyses(language);
+        let parsed = grammar
+            .and_then(|grammar| crate::tree::analyze_file_full(grammar, &text, with_query));
+        let analysis = parsed.as_ref().and_then(|(_, analysis)| analysis.as_ref());
+        let arbitrated = crate::tree::arbitrate(analysis, matched, &text);
+        let arbitrated = crate::tree::compose(
+            analysis,
             arbitrated,
             &lines,
             &text,
             |line, analysis| engine.scan_line_for_analysis(language, line, analysis),
             |line| engine.scan_line_resolved(language, line),
             |line, analysis| engine.scan_line_synthetic(language, line, analysis),
-        )
+        );
+        // The token layer (docs/arbitration-token-semantics.md):
+        // the union's second detection basis, over the same parse
+        // and the same discrimination. A token finding that lands
+        // on a line an engine item of the same category already
+        // reports is one fact found twice; the engine item stands
+        // and the token finding drops, exactly as the phase 4
+        // collapse drops the tree-produced duplicate of a regex
+        // item - the regex result is never the side that
+        // disappears, so a `--no-default-features` build and a
+        // default build agree on every line the regex flagged.
+        let mut findings = Vec::new();
+        if let (Some(grammar), Some((tree, Some(analysis)))) = (grammar, parsed.as_ref()) {
+            findings = crate::token::find(grammar, tree, &text, analysis, engine.profile());
+            let engine_slots: Vec<(usize, &str)> = arbitrated
+                .iter()
+                .map(|(index, line_match)| (*index, line_match.rule.rule.category.as_str()))
+                .collect();
+            findings.retain(|finding| {
+                !engine_slots.contains(&(finding.line, finding.category.as_str()))
+            });
+        }
+        (arbitrated, findings)
     };
     for (index, line_match) in matched {
         let line = lines[index];
@@ -617,6 +660,83 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             },
             breakable_today: rule.breakable_today,
             alternatives: rule.alternatives.iter().map(alternative_of).collect(),
+        };
+        items.push(item);
+    }
+    // The token layer's findings become report items through the
+    // same contract as the rule findings: the stable id derives
+    // from the rule id, the relative path, the normalized line
+    // context and the occurrence index (specification 8.1), the
+    // evidence is the matched span's excerpt, and the profile
+    // severity override applies. The line index is the finding's
+    // own 0-based coordinate; the excerpt never leaves this loop
+    // (a token finding is never secret material).
+    #[cfg(feature = "tree")]
+    for finding in token_findings {
+        let Some(line) = lines.get(finding.line) else {
+            continue;
+        };
+        let line_number = finding.line as u32 + 1;
+        let severity = profile
+            .severity_override_for(&finding.category, finding.severity);
+        let context = normalize_line(line);
+        let occurrence = {
+            let counter = occurrences
+                .entry((finding.rule_id.clone(), context.clone()))
+                .or_insert(0);
+            let index = *counter;
+            *counter += 1;
+            index
+        };
+        let excerpt: String = text
+            .get(finding.span.start..finding.span.end)
+            .unwrap_or("")
+            .chars()
+            .take(80)
+            .collect();
+        let id = stable_id(
+            &finding.rule_id,
+            &relative,
+            &context,
+            occurrence,
+            None,
+            None,
+        );
+        let item = CryptoItem {
+            id,
+            rule_id: finding.rule_id.clone(),
+            title: finding.title.clone(),
+            severity,
+            category: finding.category.clone(),
+            algorithm: finding.algorithm.clone(),
+            pqc: finding.pqc,
+            origin: Origin::FirstParty,
+            location: Location::Code {
+                file: relative.clone(),
+                line: line_number,
+                column: finding.column,
+            },
+            recommendation: finding.recommendation.clone(),
+            cwe: finding.cwe.clone(),
+            referential: finding.referential.clone(),
+            evidence: Some(Evidence::Pattern { excerpt }),
+            migration: finding.migration.clone(),
+            data_lifetime: if finding.pqc == PqcState::Vulnerable {
+                Some(config.lifetime_of(&relative))
+            } else {
+                None
+            },
+            migration_priority: if finding.pqc == PqcState::Vulnerable {
+                Some(match config.lifetime_of(&relative) {
+                    DataLifetime::Long => MigrationPriority::High,
+                    DataLifetime::Unknown => MigrationPriority::Medium,
+                    DataLifetime::Short => MigrationPriority::Low,
+                })
+            } else {
+                None
+            },
+            breakable_today: finding.breakable_today,
+            alternatives: Vec::new(),
         };
         items.push(item);
     }

@@ -20,11 +20,11 @@ pub mod tls;
 #[cfg(feature = "tree")]
 pub mod tree;
 
-// The algorithm-token semantic layer of the token arbitration is a
-// prototype behind a non-default feature: it changes no default
-// behavior and exists to be measured (docs/arbitration-token-semantics.md).
-#[cfg(feature = "token-proto")]
-pub mod token_proto;
+// The algorithm-token semantic layer rides the same `tree`
+// feature: it reads the tree the tree pass parsed, and without the
+// feature neither exists (docs/arbitration-token-semantics.md).
+#[cfg(feature = "tree")]
+pub mod token;
 
 /// Schema version of the report, bumped on every incompatible change.
 pub const SCHEMA_VERSION: u32 = 1;

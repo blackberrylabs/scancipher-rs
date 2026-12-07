@@ -31,6 +31,18 @@
   arguments: (argument_list) @prose.args
   (#match? @prose.fn "^(?i)(print|println|printf|format|log|debug|info|warn|warning|error|err|fatal|trace|severe|config|fine|finer|finest)$"))
 
+;; Log.i/d/w/e/v(...) and Timber.i/d/w/e/v(...): Android's
+;; util.Log and the Timber facade log through single-letter
+;; methods, so the receiver carries the semantics (the token
+;; arbitration's F4: the allowlist did not know them, and a
+;; prose string inside a Log.i call stayed a finding).
+(method_invocation
+  object: (identifier) @prose.obj
+  name: (identifier) @prose.fn
+  arguments: (argument_list) @prose.args
+  (#match? @prose.obj "^(?i)(log|timber|logger|logging|console)$")
+  (#match? @prose.fn "^(?i)(i|d|w|e|v|wtf|log|debug|info|warn|warning|error|trace|fatal|println|print|format|message)$"))
+
 ;; Receiver attribution: obj.method(...), and Type name =
 ;; initializer declarations (locals and fields share the
 ;; variable_declarator node).

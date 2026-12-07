@@ -176,12 +176,15 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then bin="target/release/scancipher-rs.exe"; fi
           "$bin" --version
           expect_labeled="32 findings (5 critical, 11 high, 7 medium, 1 low, 8 info, 0 suppressed) - quantum exposure: at-risk"
-          # The healthy corpus count follows the rule table: the
-          # library-family widening (rules 2026-12.3 and 2026-12.4)
-          # grew it from the line engine's 53 (documented in
-          # corpus/healthy/ORIGINS.md) to 84, and the syntax-tree
-          # pass adds no finding of its own on this corpus.
-          expect_healthy="84 findings (1 critical, 22 high, 56 medium, 0 low, 5 info, 0 suppressed) - quantum exposure: legacy-only"
+          # The healthy corpus count follows the rule table and the
+          # detection bases: the library-family widening (rules
+          # 2026-12.3 and 2026-12.4) grew it from the line engine's
+          # 53 (documented in corpus/healthy/ORIGINS.md) to 84, and
+          # the token-semantic union (rules 2026-12.10,
+          # docs/arbitration-token-semantics.md) adds 26 true
+          # detections (django password-hashers and checksum
+          # machinery, fixed-seed PRNGs), re-measured in ORIGINS.md.
+          expect_healthy="110 findings (1 critical, 43 high, 61 medium, 0 low, 5 info, 0 suppressed) - quantum exposure: legacy-only"
           code=0
           out=$("$bin" --quiet --fail-severity critical corpus/labeled) || code=$?
           [ "$code" -eq 1 ] || { echo "labeled corpus: expected exit 1, got $code"; exit 1; }

@@ -1,24 +1,53 @@
-# Algorithm token table of the token-semantic prototype
+# Algorithm token table of the token-semantic layer
 # (docs/arbitration-token-semantics.md). Data, not code: one entry
 # per canonical algorithm, with the spellings a tokenizer produces
 # (camelCase humps split, digit runs attached: sha1, sha256, rs256),
 # two-token sequences for separator-split forms ("sha 1", "ed dsa",
-# "triple des"), and the precision controls: `ambiguous` spellings
-# fire only with a crypto-context signal, `context_tokens` are the
-# tokens that carry the signal in the same identifier, call or file.
+# "triple des"), and the precision controls:
+# - `ambiguous` spellings fire only with a crypto-context signal;
+# - `local_only` ambiguous spellings need a LOCAL signal (same
+#   identifier or call), never a file-level one: short words whose
+#   file-level signal is noise (`ec`, the error-chain carrier);
+# - `context_tokens` carry the ambiguous signal in the same
+#   identifier, call or file;
+# - `string_context` is the stricter signal list for string
+#   literals (F1): a string that is not a pure spelling of the entry
+#   fires only with one of these tokens in the same string or the
+#   enclosing call. Column names (`content_md5`), URL and path
+#   strings carry algorithm-shaped words with no crypto context,
+#   and words like `crypto` or `sign` are deliberately absent: they
+#   name the documentation strings of exactly the APIs the
+#   algorithm words describe.
 # The category, severity, recommendation, replacement, CWE, PQC
 # state and migration target mirror the rule fields, so a token
-# finding produces the same report shape as a rule finding.
+# finding produces the same report shape as a rule finding; the
+# rule id is derived: TOK-<CANONICAL>-<CATEGORY>.
+#
+# The sourced reference table (crates/core/data/algorithms.toml,
+# branch `algorithm-reference`) replaces this file through the
+# `AlgorithmSource` seam in src/token/table.rs; no row is copied
+# between the two.
+
+# Guard tokens (F2): an identifier naming both a guard verb and an
+# algorithm (`checkRsaStrength`) checks the algorithm, it does not
+# use it.
+guard_tokens = ["check", "verify", "validate", "test", "assert", "ensure"]
+
+# Path words (F1): a compound identifier or string naming a URL or
+# a path (`md5_index_url`, `checksum_link`) names a location, not a
+# use of the algorithm - suppressed wherever they co-occur with an
+# algorithm token in the same identifier or string.
+path_words = ["url", "uri", "href", "link", "path"]
 
 # ------------------------------------------------------------------
 # Broken algorithms.
 
 [[algorithm]]
 canonical = "MD5"
-rule_id = "TOK-MD5"
 category = "broken-algorithm"
 severity = "high"
 spellings = ["md5"]
+string_context = ["hash", "hashlib", "hmac", "mac", "digest", "checksum", "cipher", "encrypt", "decrypt", "openssl", "evp", "mbedtls", "forge", "jce", "algorithm", "alg", "algorithms", "mode", "pbkdf"]
 recommendation = "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures."
 replacement = "SHA-256"
 cwe = "CWE-327"
@@ -27,10 +56,10 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "MD4"
-rule_id = "TOK-MD4"
 category = "broken-algorithm"
 severity = "high"
 spellings = ["md4"]
+string_context = ["hash", "hashlib", "hmac", "mac", "digest", "openssl", "evp", "mbedtls", "jce", "algorithm", "alg", "algorithms"]
 recommendation = "Replace MD4 with SHA-256 at minimum; MD4 is obsolete and collisions are trivial."
 replacement = "SHA-256"
 cwe = "CWE-327"
@@ -39,11 +68,11 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "SHA-1"
-rule_id = "TOK-SHA1"
 category = "broken-algorithm"
 severity = "high"
 spellings = ["sha1"]
 sequences = ["sha 1"]
+string_context = ["hash", "hashlib", "hmac", "mac", "digest", "signature", "openssl", "evp", "mbedtls", "jce", "algorithm", "alg", "algorithms", "pbkdf"]
 recommendation = "Replace SHA-1 with SHA-256; SHA-1 collisions are practical."
 replacement = "SHA-256"
 cwe = "CWE-327"
@@ -52,12 +81,12 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "DES"
-rule_id = "TOK-DES"
 category = "broken-algorithm"
 severity = "high"
 spellings = ["des"]
 ambiguous = ["des"]
 context_tokens = ["cbc", "ecb", "cfb", "ofb", "cipher", "crypto", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "forge"]
+string_context = ["cbc", "ecb", "cfb", "ofb", "cipher", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "forge", "algorithm", "alg", "algorithms", "mode"]
 recommendation = "Replace DES with AES-256 in GCM; DES is breakable within hours."
 replacement = "AES-256-GCM"
 cwe = "CWE-327"
@@ -66,10 +95,10 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "RC4"
-rule_id = "TOK-RC4"
 category = "broken-algorithm"
 severity = "high"
 spellings = ["rc4", "arcfour", "arc4"]
+string_context = ["cipher", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "forge", "algorithm", "alg", "algorithms", "mode", "stream"]
 recommendation = "Replace RC4 with AES-256 in GCM; RC4 is broken in practice."
 replacement = "AES-256-GCM"
 cwe = "CWE-327"
@@ -81,11 +110,11 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "3DES"
-rule_id = "TOK-3DES"
 category = "deprecated-algorithm"
 severity = "medium"
 spellings = ["3des", "des3", "desede"]
 sequences = ["3 des", "triple des", "des ede", "des ede3", "de sede", "de sede3", "tdes ede3"]
+string_context = ["cipher", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "forge", "algorithm", "alg", "algorithms", "mode"]
 recommendation = "Replace 3DES with AES-256 in GCM; the 64-bit block size exposes it to birthday attacks."
 replacement = "AES-256-GCM"
 cwe = "CWE-327"
@@ -94,11 +123,11 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "Blowfish"
-rule_id = "TOK-BLOWFISH"
 category = "deprecated-algorithm"
 severity = "medium"
 spellings = ["blowfish"]
 sequences = ["bf cbc", "bf ecb", "bf cfb", "bf ofb"]
+string_context = ["cipher", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "forge", "algorithm", "alg", "algorithms", "mode"]
 recommendation = "Replace Blowfish with AES-256 in GCM; its 64-bit block size and unstandardized mode use make it a poor choice."
 replacement = "AES-256-GCM"
 cwe = "CWE-327"
@@ -107,10 +136,10 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "CAST5"
-rule_id = "TOK-CAST5"
 category = "deprecated-algorithm"
 severity = "medium"
 spellings = ["cast5"]
+string_context = ["cipher", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "algorithm", "alg", "algorithms", "mode"]
 recommendation = "CAST5 is a 64-bit-block legacy cipher kept alive by GPG compatibility. Replace it with AES-256 in GCM."
 replacement = "AES-256-GCM"
 cwe = "CWE-327"
@@ -119,11 +148,11 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "RIPEMD-160"
-rule_id = "TOK-RIPEMD160"
 category = "deprecated-algorithm"
 severity = "medium"
 spellings = ["ripemd160"]
 sequences = ["ripemd 160"]
+string_context = ["hash", "digest", "algorithm", "alg", "algorithms"]
 recommendation = "RIPEMD-160 survives only in legacy Bitcoin tooling. Replace it with SHA-256 for new code."
 replacement = "SHA-256"
 cwe = "CWE-327"
@@ -135,12 +164,12 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "AES-ECB"
-rule_id = "TOK-ECB"
 category = "weak-mode"
 severity = "high"
 spellings = ["ecb"]
 ambiguous = ["ecb"]
 context_tokens = ["aes", "cipher", "crypto", "encrypt", "decrypt", "des", "3des", "bf", "mode", "pkcs5", "pkcs7", "mcrypt"]
+string_context = ["aes", "cipher", "encrypt", "decrypt", "des", "3des", "bf", "mode", "pkcs5", "pkcs7", "mcrypt", "algorithm", "alg", "algorithms"]
 recommendation = "ECB is deterministic and leaks structure; use an authenticated mode (AES-GCM, ChaCha20-Poly1305)."
 replacement = "AES-256-GCM"
 cwe = "CWE-327"
@@ -152,12 +181,16 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "RSA"
-rule_id = "TOK-RSA"
 category = "quantum-risk"
 severity = "info"
 spellings = ["rsa", "rs256", "rs384", "rs512", "ps256", "ps384", "ps512"]
 ambiguous = ["rsa"]
+# `rsa` needs a local signal: the three-letter word appears in
+# ordinary identifiers, and a file-level crypto token (a "modulus"
+# hint, a "token" field) is noise next to it.
+local_only = ["rsa"]
 context_tokens = ["key", "cipher", "crypto", "sign", "signature", "encrypt", "decrypt", "jce", "jwt", "token", "oaep", "pss", "provider", "service", "gen", "generate", "create", "new", "private", "public", "cert", "x509", "initialize", "keypair", "keypairgenerator", "pem", "modulus"]
+string_context = ["jwt", "jws", "jwe", "oaep", "pss", "algorithm", "alg", "algorithms", "modulus", "keysize", "bits", "kex", "exchange", "keytype", "header", "jose"]
 recommendation = "RSA is breakable by a quantum computer; plan the migration to ML-KEM (key exchange) or ML-DSA (signatures)."
 replacement = "ML-KEM / ML-DSA"
 cwe = "CWE-326"
@@ -167,13 +200,14 @@ migration = "ML-KEM-1024 (CNSA 2.0) or hybrid X25519MLKEM768"
 
 [[algorithm]]
 canonical = "ECC"
-rule_id = "TOK-ECC"
 category = "quantum-risk"
 severity = "info"
 spellings = ["ecdsa", "ecdh", "ecc", "ec", "es256", "es384", "es512", "ecdsa256", "ecdsa384", "ecdsa512", "secp256r1", "secp384r1", "secp521r1", "secp256k1", "prime256v1", "nistp256", "nistp384", "nistp521", "p256", "p384", "p521"]
 ambiguous = ["ec", "ecc", "p256", "p384", "p521"]
+local_only = ["ec"]
 sequences = ["secp256 r1", "secp384 r1", "secp521 r1", "secp256 k1", "prime256 v1", "nist p256", "nist p384", "nist p521"]
 context_tokens = ["key", "cipher", "crypto", "sign", "signature", "ecdsa", "ecdh", "curve", "gen", "generate", "create", "new", "initialize", "dsa", "jwt", "token", "cert", "x509", "pair", "factory"]
+string_context = ["ecdsa", "ecdh", "curve", "algorithm", "alg", "algorithms", "kex", "exchange", "keytype", "jws", "jose", "header"]
 recommendation = "Elliptic-curve cryptography is breakable by a quantum computer; plan the migration to ML-KEM or ML-DSA."
 replacement = "ML-KEM / ML-DSA"
 cwe = "CWE-326"
@@ -183,12 +217,12 @@ migration = "ML-KEM-1024 or hybrid X25519MLKEM768"
 
 [[algorithm]]
 canonical = "DH"
-rule_id = "TOK-DH"
 category = "quantum-risk"
 severity = "info"
 spellings = ["dh", "diffie"]
 ambiguous = ["dh"]
 context_tokens = ["key", "crypto", "exchange", "gen", "generate", "create", "new", "initialize", "params", "agreement", "hellman"]
+string_context = ["key", "exchange", "agreement", "params", "algorithm", "alg", "algorithms"]
 recommendation = "Finite-field Diffie-Hellman is breakable by a quantum computer; plan the migration to ML-KEM."
 replacement = "ML-KEM"
 cwe = "CWE-326"
@@ -198,12 +232,12 @@ migration = "ML-KEM-1024 or hybrid X25519MLKEM768"
 
 [[algorithm]]
 canonical = "DSA"
-rule_id = "TOK-DSA"
 category = "quantum-risk"
 severity = "info"
 spellings = ["dsa"]
 ambiguous = ["dsa"]
 context_tokens = ["key", "crypto", "sign", "signature", "gen", "generate", "create", "new", "initialize", "pair", "params", "jwt"]
+string_context = ["sign", "signature", "params", "algorithm", "alg", "algorithms", "keytype", "jws", "jose"]
 recommendation = "DSA is breakable by a quantum computer; plan the migration to ML-DSA."
 replacement = "ML-DSA"
 cwe = "CWE-326"
@@ -213,11 +247,11 @@ migration = "ML-DSA-65 (ML-DSA-87 for CNSA 2.0)"
 
 [[algorithm]]
 canonical = "EdDSA"
-rule_id = "TOK-EDDSA"
 category = "quantum-risk"
 severity = "info"
 spellings = ["eddsa", "ed25519", "ed448"]
 sequences = ["ed dsa", "ed 25519", "ed 448"]
+string_context = ["algorithm", "alg", "algorithms", "curve", "keytype", "jws", "jose", "header", "kex"]
 recommendation = "EdDSA is breakable by a quantum computer; plan the migration to ML-DSA or SLH-DSA."
 replacement = "ML-DSA"
 cwe = "CWE-326"
@@ -227,11 +261,11 @@ migration = "ML-DSA-65 (SLH-DSA for certification contexts)"
 
 [[algorithm]]
 canonical = "X25519"
-rule_id = "TOK-X25519"
 category = "quantum-risk"
 severity = "info"
 spellings = ["x25519", "x448", "curve25519"]
 sequences = ["x 25519", "x 448"]
+string_context = ["algorithm", "alg", "algorithms", "kex", "exchange", "group", "curve"]
 recommendation = "X25519 key exchange is breakable by a quantum computer; plan the migration to hybrid X25519MLKEM768."
 replacement = "X25519MLKEM768"
 cwe = "CWE-326"
@@ -244,11 +278,11 @@ migration = "hybrid X25519MLKEM768"
 
 [[algorithm]]
 canonical = "ECC weak curve"
-rule_id = "TOK-WEAKCURVE"
 category = "short-key"
 severity = "high"
 spellings = ["secp112r1", "secp112r2", "secp128r1", "secp160r1", "secp160r2", "secp192r1", "prime192v1", "nistp192", "p192", "p160r1"]
 sequences = ["secp112 r1", "secp112 r2", "secp128 r1", "secp160 r1", "secp160 r2", "secp192 r1", "prime192 v1", "nist p192"]
+string_context = ["curve", "algorithm", "alg", "algorithms", "keytype"]
 recommendation = "The curve is breakable today; use P-256 or X25519 in transition, then hybrid ML-KEM."
 replacement = "P-256 / ML-KEM"
 cwe = "CWE-326"
@@ -260,11 +294,11 @@ pqc = "n/a"
 
 [[algorithm]]
 canonical = "ML-KEM"
-rule_id = "TOK-MLKEM"
 category = "pqc-detected"
 severity = "info"
 spellings = ["mlkem"]
 sequences = ["ml kem"]
+string_context = ["algorithm", "alg", "algorithms", "kem", "kex"]
 recommendation = "ML-KEM (FIPS 203) is the standardized post-quantum KEM."
 replacement = "ML-KEM"
 cwe = "CWE-326"
@@ -273,11 +307,11 @@ pqc = "pqc-ready"
 
 [[algorithm]]
 canonical = "ML-DSA"
-rule_id = "TOK-MLDSA"
 category = "pqc-detected"
 severity = "info"
 spellings = ["mldsa"]
 sequences = ["ml dsa"]
+string_context = ["algorithm", "alg", "algorithms", "signature"]
 recommendation = "ML-DSA (FIPS 204) is the standardized post-quantum signature scheme."
 replacement = "ML-DSA"
 cwe = "CWE-326"
@@ -286,11 +320,11 @@ pqc = "pqc-ready"
 
 [[algorithm]]
 canonical = "SLH-DSA"
-rule_id = "TOK-SLHDSA"
 category = "pqc-detected"
 severity = "info"
 spellings = ["slhdsa"]
 sequences = ["slh dsa"]
+string_context = ["algorithm", "alg", "algorithms", "signature"]
 recommendation = "SLH-DSA (FIPS 205) is the hash-based post-quantum signature standard."
 replacement = "SLH-DSA"
 cwe = "CWE-326"
@@ -299,11 +333,11 @@ pqc = "pqc-ready"
 
 [[algorithm]]
 canonical = "X25519MLKEM768"
-rule_id = "TOK-MLKEM-HYBRID"
 category = "pqc-detected"
 severity = "info"
 spellings = ["x25519mlkem768", "secpr1mlkem768"]
 sequences = ["x25519 mlkem768"]
+string_context = ["group", "algorithm", "alg", "algorithms", "kex"]
 recommendation = "The hybrid X25519MLKEM768 key exchange is the recommended transition group."
 replacement = "X25519MLKEM768"
 cwe = "CWE-326"
@@ -312,11 +346,11 @@ pqc = "pqc-hybrid"
 
 [[algorithm]]
 canonical = "Kyber"
-rule_id = "TOK-KYBER"
 category = "pqc-detected"
 severity = "info"
 spellings = ["kyber", "kyber768", "kyber1024"]
 sequences = ["kyber 768", "kyber 1024"]
+string_context = ["algorithm", "alg", "algorithms", "kem", "kex"]
 recommendation = "Kyber is the round-3 name of ML-KEM; migrate the identifier to the standardized ML-KEM spelling."
 replacement = "ML-KEM"
 cwe = "CWE-326"
@@ -325,11 +359,11 @@ pqc = "pqc-legacy-name"
 
 [[algorithm]]
 canonical = "Dilithium"
-rule_id = "TOK-DILITHIUM"
 category = "pqc-detected"
 severity = "info"
 spellings = ["dilithium", "dilithium2", "dilithium3", "dilithium5"]
 sequences = ["dilithium 2", "dilithium 3", "dilithium 5"]
+string_context = ["algorithm", "alg", "algorithms", "signature"]
 recommendation = "Dilithium is the round-3 name of ML-DSA; migrate the identifier to the standardized ML-DSA spelling."
 replacement = "ML-DSA"
 cwe = "CWE-326"
@@ -338,11 +372,11 @@ pqc = "pqc-legacy-name"
 
 [[algorithm]]
 canonical = "Falcon"
-rule_id = "TOK-FALCON"
 category = "pqc-detected"
 severity = "info"
 spellings = ["falcon", "falcon512", "falcon1024"]
 sequences = ["falcon 512", "falcon 1024"]
+string_context = ["algorithm", "alg", "algorithms", "signature"]
 recommendation = "Falcon is the round-3 name of FN-DSA (FIPS 206, in progress); track the standard before relying on it."
 replacement = "FN-DSA"
 cwe = "CWE-326"
@@ -351,11 +385,11 @@ pqc = "pqc-legacy-name"
 
 [[algorithm]]
 canonical = "SPHINCS+"
-rule_id = "TOK-SPHINCS"
 category = "pqc-detected"
 severity = "info"
 spellings = ["sphincs"]
 prefixes = ["sphincs"]
+string_context = ["algorithm", "alg", "algorithms", "signature"]
 recommendation = "SPHINCS+ is the round-3 name of SLH-DSA; migrate the identifier to the standardized SLH-DSA spelling."
 replacement = "SLH-DSA"
 cwe = "CWE-326"
@@ -364,10 +398,10 @@ pqc = "pqc-legacy-name"
 
 [[algorithm]]
 canonical = "liboqs"
-rule_id = "TOK-LIBOQS"
 category = "pqc-detected"
 severity = "info"
 spellings = ["liboqs"]
+string_context = ["algorithm", "alg", "algorithms"]
 recommendation = "liboqs provides post-quantum primitives; pin a validated build for production use."
 replacement = "liboqs"
 cwe = "CWE-326"

@@ -1,0 +1,401 @@
+//! The tokenizer and the per-grammar walk: the facts one parse
+//! yields for the token layer (docs/arbitration-token-semantics.md,
+//! section 2). The walk reuses the phase-2 discrimination for the
+//! code-position gate of string literals.
+
+use std::collections::HashSet;
+use std::ops::Range;
+
+use tree_sitter::Tree;
+
+use super::table::fold;
+use crate::tree::{Grammar, discriminate};
+
+/// Per-grammar node-kind sets of the walk: which node kinds are
+/// identifiers, strings, calls and assignments in each grammar. The
+/// kinds are frozen by the pinned grammar versions; the tests walk
+/// samples of every grammar and pin the shapes, so a grammar bump
+/// that renames a kind fails a test, not a silent miss.
+struct KindSets {
+    identifiers: &'static [&'static str],
+    strings: &'static [&'static str],
+    calls: &'static [&'static str],
+    assignments: &'static [&'static str],
+}
+
+fn kind_sets(grammar: Grammar) -> KindSets {
+    match grammar {
+        Grammar::Python => KindSets {
+            identifiers: &["identifier", "type_identifier"],
+            strings: &["string"],
+            calls: &["call"],
+            assignments: &["assignment"],
+        },
+        Grammar::Javascript | Grammar::Typescript => KindSets {
+            identifiers: &[
+                "identifier",
+                "property_identifier",
+                "shorthand_property_identifier",
+                "type_identifier",
+            ],
+            strings: &["string", "template_string", "raw_string_literal"],
+            calls: &["call_expression", "new_expression"],
+            assignments: &[
+                "variable_declarator",
+                "assignment_expression",
+                "public_field_definition",
+            ],
+        },
+        Grammar::Java => KindSets {
+            identifiers: &["identifier", "type_identifier"],
+            strings: &["string_literal"],
+            calls: &[
+                "method_invocation",
+                "object_creation_expression",
+                "explicit_constructor_invocation",
+            ],
+            assignments: &[
+                "assignment_expression",
+                "variable_declarator",
+                "field_declaration",
+                "local_variable_declaration",
+                "const_declaration",
+            ],
+        },
+        Grammar::Kotlin => KindSets {
+            identifiers: &["identifier"],
+            strings: &["string_literal"],
+            calls: &["call_expression", "constructor_invocation"],
+            assignments: &["property_declaration", "assignment"],
+        },
+        Grammar::Go => KindSets {
+            identifiers: &["identifier", "field_identifier", "type_identifier"],
+            strings: &["interpreted_string_literal", "raw_string_literal"],
+            calls: &["call_expression"],
+            assignments: &[
+                "assignment_statement",
+                "short_var_declaration",
+                "var_spec",
+                "const_spec",
+            ],
+        },
+        Grammar::Rust => KindSets {
+            identifiers: &["identifier", "field_identifier", "type_identifier"],
+            strings: &["string_literal", "raw_string_literal"],
+            calls: &["call_expression"],
+            assignments: &[
+                "let_declaration",
+                "assignment_expression",
+                "const_item",
+                "static_item",
+            ],
+        },
+        Grammar::CSharp => KindSets {
+            identifiers: &["identifier", "identifier_token", "name_token"],
+            strings: &[
+                "string_literal",
+                "raw_string_literal",
+                "interpolated_string_literal_expression",
+                "interpolated_string_literal_token",
+            ],
+            calls: &["invocation_expression", "object_creation_expression"],
+            assignments: &[
+                "assignment_expression",
+                "variable_declarator",
+                "local_declaration_statement",
+                "field_declaration",
+                "event_field_declaration",
+            ],
+        },
+        Grammar::C | Grammar::Cpp => KindSets {
+            identifiers: &["identifier", "field_identifier", "type_identifier"],
+            strings: &["string_literal", "raw_string_literal"],
+            calls: &["call_expression"],
+            assignments: &["init_declarator", "assignment_expression", "declaration"],
+        },
+        Grammar::Php => KindSets {
+            identifiers: &["name"],
+            strings: &["string", "encapsed_string"],
+            calls: &[
+                "function_call_expression",
+                "object_creation_expression",
+                "member_call_expression",
+                "scoped_call_expression",
+            ],
+            assignments: &["assignment_expression", "const_declaration"],
+        },
+        Grammar::Ruby => KindSets {
+            identifiers: &["identifier", "constant", "method", "field_identifier"],
+            strings: &["string", "string_content"],
+            calls: &["call", "method_call"],
+            assignments: &["assignment"],
+        },
+    }
+}
+
+/// One call fact: the node's span, the callee text (from the node
+/// start to the first parenthesis) and the arguments text (from the
+/// first parenthesis to the node end).
+pub(crate) struct CallFact {
+    pub(crate) span: Range<usize>,
+    pub(crate) callee: String,
+    /// The offset of the first parenthesis within the call's text.
+    pub(crate) open: usize,
+    pub(crate) args: String,
+    /// The callee's tokens plus the tokens of the code-position
+    /// identifiers and strings inside the call: what the seeding and
+    /// key-size facts and the ambiguous-spelling signal read.
+    pub(crate) tokens: Vec<String>,
+}
+
+/// One assignment fact: the node's span and its whole text.
+pub(crate) struct AssignFact {
+    pub(crate) span: Range<usize>,
+    pub(crate) text: String,
+}
+
+/// One token occurrence: the span, its tokens, whether it comes
+/// from a string literal (the F1 gate reads this), and the index of
+/// the enclosing call fact (None at file scope).
+pub(crate) struct TokenSpan {
+    pub(crate) span: Range<usize>,
+    pub(crate) tokens: Vec<String>,
+    pub(crate) is_string: bool,
+    pub(crate) call: Option<usize>,
+}
+
+/// The raw facts of one parse.
+pub(crate) struct FileFacts {
+    pub(crate) calls: Vec<CallFact>,
+    pub(crate) assigns: Vec<AssignFact>,
+    pub(crate) tokens: Vec<TokenSpan>,
+    /// Every code-position token of the file, for the file-level
+    /// crypto-context signal.
+    pub(crate) all_tokens: HashSet<String>,
+}
+
+impl FileFacts {
+    /// The empty fact set, for value predicates that resolve
+    /// constants through the caller's map instead.
+    pub(crate) fn empty() -> Self {
+        Self {
+            calls: Vec::new(),
+            assigns: Vec::new(),
+            tokens: Vec::new(),
+            all_tokens: HashSet::new(),
+        }
+    }
+}
+
+/// Walk the parse tree and collect the facts. The call context
+/// tracks the innermost enclosing call of every token: the
+/// ambiguous-spelling signal and the string contribution to call
+/// token sets read it.
+pub(crate) fn walk(
+    grammar: Grammar,
+    tree: &Tree,
+    text: &str,
+    discrimination: &discriminate::Discrimination,
+) -> FileFacts {
+    let kinds = kind_sets(grammar);
+    let mut cursor = tree.root_node().walk();
+    let mut facts = FileFacts {
+        calls: Vec::new(),
+        assigns: Vec::new(),
+        tokens: Vec::new(),
+        all_tokens: HashSet::new(),
+    };
+    // The stack of enclosing call facts: (span of the call, index).
+    let mut call_stack: Vec<(Range<usize>, usize)> = Vec::new();
+    loop {
+        let node = cursor.node();
+        let span = Range {
+            start: node.start_byte(),
+            end: node.end_byte(),
+        };
+        let raw = text.get(span.start..span.end).unwrap_or("");
+        let enclosing = call_stack.last().map(|(_, index)| *index);
+        if kinds.calls.contains(&node.kind()) {
+            // The callee is the node text up to the first parenthesis;
+            // the arguments are the rest, without the outer parens.
+            if let Some(open) = raw.find('(') {
+                let args_raw = raw[open + 1..].trim();
+                let args = args_raw.strip_suffix(')').unwrap_or(args_raw);
+                let callee = raw[..open].trim().to_string();
+                let fact = CallFact {
+                    span: span.clone(),
+                    tokens: tokenize(&callee),
+                    open,
+                    callee,
+                    args: args.to_string(),
+                };
+                facts.calls.push(fact);
+                call_stack.push((span, facts.calls.len() - 1));
+            }
+        } else if kinds.assignments.contains(&node.kind()) {
+            facts.assigns.push(AssignFact {
+                span: span.clone(),
+                text: raw.to_string(),
+            });
+        } else if kinds.identifiers.contains(&node.kind()) {
+            let tokens = tokenize(raw);
+            if !tokens.is_empty() {
+                facts.all_tokens.extend(tokens.iter().cloned());
+                if let Some(index) = enclosing {
+                    facts.calls[index].tokens.extend(tokens.iter().cloned());
+                }
+                facts.tokens.push(TokenSpan {
+                    span,
+                    tokens,
+                    is_string: false,
+                    call: enclosing,
+                });
+            }
+        } else if kinds.strings.contains(&node.kind()) {
+            // Only code-position strings count: a prose string (a log
+            // or print argument, a standalone message) is the phase 2
+            // discrimination's business, reused here.
+            let context = discrimination.context(span.clone());
+            if matches!(
+                context,
+                discriminate::Context::Code | discriminate::Context::KeptString
+            ) {
+                let stripped = strip_quotes(raw);
+                let tokens = tokenize(&stripped);
+                if !tokens.is_empty() {
+                    facts.all_tokens.extend(tokens.iter().cloned());
+                    if let Some(index) = enclosing {
+                        facts.calls[index].tokens.extend(tokens.iter().cloned());
+                    }
+                    facts.tokens.push(TokenSpan {
+                        span,
+                        tokens,
+                        is_string: true,
+                        call: enclosing,
+                    });
+                }
+            }
+        }
+        // Descend, then move right, unwinding the call stack.
+        if cursor.goto_first_child() {
+            continue;
+        }
+        loop {
+            if cursor.goto_next_sibling() {
+                break;
+            }
+            if !cursor.goto_parent() {
+                return facts;
+            }
+            // The cursor now sits on the parent: every call on the
+            // stack that does not contain the parent is done (the
+            // parent is the call itself, or outside it). Containment
+            // is inclusive: a call and its callee share the start
+            // byte, so a strict test would pop the call before its
+            // arguments are walked.
+            let parent = cursor.node();
+            while let Some((top, _)) = call_stack.last() {
+                let contains = top.start <= parent.start_byte() && parent.end_byte() <= top.end;
+                let is_self = top.start == parent.start_byte() && parent.end_byte() == top.end;
+                if contains && !is_self {
+                    break;
+                }
+                call_stack.pop();
+            }
+        }
+    }
+}
+
+/// Split a raw identifier or string into normalized tokens: camelCase
+/// humps, digit runs stay attached to their letter run (`sha1`,
+/// `sha256`, `rs256`), and `_`, `::`, `.`, `-`, `/`, `:` and spaces
+/// separate. `HmacSHA1` -> [hmac, sha1]; `SHA1CryptoServiceProvider`
+/// -> [sha1, crypto, service, provider]; `SigningMethodRS256` ->
+/// [signing, method, rs256]; `seed_from_u64` -> [seed, from, u64].
+pub(crate) fn tokenize(raw: &str) -> Vec<String> {
+    let chars: Vec<char> = raw.chars().collect();
+    let mut tokens: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for (index, ch) in chars.iter().copied().enumerate() {
+        if ch.is_ascii_alphabetic() {
+            if ch.is_ascii_uppercase() && !current.is_empty() {
+                let last = current.chars().last().expect("checked non-empty");
+                let next = chars.get(index + 1).copied().unwrap_or(' ');
+                // A hump boundary (lowercase or digit before an
+                // uppercase), or an acronym boundary (uppercase
+                // before an uppercase that continues in lowercase:
+                // DESede, RSASign).
+                if last.is_ascii_lowercase()
+                    || last.is_ascii_digit()
+                    || (last.is_ascii_uppercase() && next.is_ascii_lowercase())
+                {
+                    tokens.push(fold(&current));
+                    current.clear();
+                }
+            }
+            current.push(ch);
+        } else if ch.is_ascii_digit() {
+            current.push(ch);
+        } else if !current.is_empty() {
+            tokens.push(fold(&current));
+            current.clear();
+        }
+    }
+    if !current.is_empty() {
+        tokens.push(fold(&current));
+    }
+    tokens
+}
+
+/// Strip the quotes of a string literal's raw text: single or double
+/// quotes, backticks, and Python's `b"..."`-style prefixes.
+pub(crate) fn strip_quotes(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let mut body = trimmed;
+    // A byte or raw prefix (b, r, f, u, rb...) before the quote.
+    while body.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && body
+            .chars()
+            .nth(1)
+            .is_some_and(|c| c == '"' || c == '\'' || c == '`')
+    {
+        body = &body[1..];
+    }
+    let open = ['"', '\'', '`'];
+    if body.starts_with(open) {
+        let quote = body.chars().next().expect("checked non-empty");
+        let inner = &body[1..];
+        if let Some(end) = inner.rfind(quote) {
+            return inner[..end].to_string();
+        }
+        return inner.to_string();
+    }
+    body.to_string()
+}
+
+/// The byte offset of every line of the text.
+pub(crate) fn line_starts(text: &str) -> Vec<usize> {
+    let mut starts = Vec::with_capacity(64);
+    let mut position = 0;
+    for line in text.split('\n') {
+        starts.push(position);
+        position += line.len() + 1;
+    }
+    starts
+}
+
+/// The 0-based line index of a byte offset.
+pub(crate) fn line_index(starts: &[usize], offset: usize) -> usize {
+    starts
+        .binary_search_by(|start| start.cmp(&offset))
+        .unwrap_or_else(|index| index.saturating_sub(1))
+}
+
+/// The 1-based column of a byte offset, in characters.
+pub(crate) fn column_of(text: &str, starts: &[usize], offset: usize) -> u32 {
+    let line = line_index(starts, offset);
+    let start = starts.get(line).copied().unwrap_or(0);
+    text.get(start..offset.min(text.len()))
+        .map(|prefix| prefix.chars().count() as u32 + 1)
+        .unwrap_or(1)
+}

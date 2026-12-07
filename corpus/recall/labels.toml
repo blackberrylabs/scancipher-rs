@@ -4280,9 +4280,16 @@ line = 26
 category = "weak-mode"
 algorithm = "EcbDecryptor::<aes::Aes128>"
 
-[[clean]]
+# Rules 2026-12.10, token union (docs/arbitration-token-semantics.md
+# section 4): line 19 was labeled clean, but the Dsa::generate call
+# is a classical DSA key generation the arbitration verdicted a
+# quantum-risk finding ("the label disagrees with both" engines);
+# the expectation follows the arbitration.
+[[expect]]
 file = "rs/openssl_legacy.rs"
 line = 19
+category = "quantum-risk"
+algorithm = "Dsa::generate 2048-bit keypair"
 
 
 # c/token_array.c (rules 2026-12.5: static const char token arrays)

@@ -892,11 +892,13 @@ fn int_literal(raw: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tree::analyze_file;
+    use crate::tree::analyze_file_full;
 
     /// The analysis of a sample, with the query on.
     fn analyzed(grammar: Grammar, text: &str) -> Discrimination {
-        analyze_file(grammar, text, true).expect("the sample parses")
+        analyze_file_full(grammar, text, true)
+            .and_then(|(_, discrimination)| discrimination)
+            .expect("the sample parses")
     }
 
     /// The byte range of the first occurrence of a needle.

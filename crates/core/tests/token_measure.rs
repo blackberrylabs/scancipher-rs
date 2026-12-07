@@ -1,20 +1,23 @@
-//! A/B/C measurement harness of the token-semantic arbitration
+//! Union-engine measurement harness of the token-semantic track
 //! (docs/arbitration-token-semantics.md). Ignored: it runs on demand
 //! over a corpus root, taking its configuration from the
 //! environment, and prints the arbitration's tables:
 //!
 //! ```text
-//! TOKEN_MEASURE_CORPUS=<dir>  measure A, B and C on the corpus
-//! TOKEN_MEASURE_LIST=1        list every item B or C adds, with excerpt
-//! TOKEN_MEASURE_PERF=<dir>    perf mode: best-of-3 wall time of A, B
-//!                             and the token pass of C, TOKEN_MEASURE_JOBS=n
+//! TOKEN_MEASURE_CORPUS=<dir>  measure A and C on the corpus
+//! TOKEN_MEASURE_LIST=1        list every item C adds over A, with excerpt
+//! TOKEN_MEASURE_PERF=<dir>    perf mode: best-of-3 wall time, TOKEN_MEASURE_JOBS=n
 //! ```
 //!
-//! A is the default engine (`scan_repo`), B is the token layer plus
-//! the secret regex rules (`token_proto::scan_root_b`), C is the
-//! union with A's findings standing on their (file, line, category)
-//! slots. Recall matches an expect when file, line and category
-//! agree; a finding on a clean line is a false positive.
+//! C is the default engine (`scan_repo`): the regex rules union the
+//! token layer. A is the same report restricted to its non-token
+//! items - the regex-plus-tree engine exactly, because the token
+//! layer never removes or moves an engine item: a token finding
+//! that lands on a line an engine item of the same category already
+//! reports collapses onto it, the engine item standing. So A here is
+//! what `--no-default-features` builds and what main measures.
+//! Recall matches an expect when file, line and category agree; a
+//! finding on a clean line is a false positive.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -23,7 +26,6 @@ use std::time::Instant;
 use scancipher_core::models::Location;
 use scancipher_core::rules::load_rules;
 use scancipher_core::scan::{ScanOptions, scan_repo};
-use scancipher_core::token_proto::{self, TokenFinding};
 use serde::Deserialize;
 
 const LANGUAGES: [&str; 10] = ["py", "js", "java", "kt", "go", "rs", "cs", "c", "php", "rb"];
@@ -78,44 +80,41 @@ impl Item {
     }
 }
 
-fn items_a(root: &Path) -> Vec<Item> {
-    let report = scan_repo(root, &ScanOptions::default()).expect("the corpus scans");
-    report
-        .items
-        .iter()
-        .filter_map(|item| match &item.location {
-            Location::Code { file, line, .. } => Some(Item {
-                file: file.clone(),
-                line: *line,
-                category: item.category.clone(),
-                algorithm: item.algorithm.clone(),
-                rule_id: item.rule_id.clone(),
-                excerpt: item
-                    .evidence
-                    .as_ref()
-                    .map(|e| match e {
-                        scancipher_core::models::Evidence::Pattern { excerpt } => excerpt.clone(),
-                        scancipher_core::models::Evidence::Secret { kind, .. } => kind.clone(),
-                    })
-                    .unwrap_or_default(),
-            }),
-            _ => None,
-        })
-        .collect()
-}
-
-fn items_b(root: &Path, jobs: usize) -> Vec<Item> {
-    token_proto::scan_root_b(root, jobs)
-        .into_iter()
-        .map(|finding: TokenFinding| Item {
-            file: finding.file,
-            line: finding.line,
-            category: finding.category,
-            algorithm: finding.algorithm,
-            rule_id: finding.rule_id,
-            excerpt: finding.excerpt,
-        })
-        .collect()
+/// The report items of one scan, split into A (engine) and C (all):
+/// a token finding's rule id starts with `TOK-`.
+fn items(root: &Path, jobs: usize) -> (Vec<Item>, Vec<Item>) {
+    let options = ScanOptions {
+        jobs,
+        progress: None,
+    };
+    let report = scan_repo(root, &options).expect("the corpus scans");
+    let mut a = Vec::new();
+    let mut c = Vec::new();
+    for item in &report.items {
+        let Location::Code { file, line, .. } = &item.location else {
+            continue;
+        };
+        let entry = Item {
+            file: file.clone(),
+            line: *line,
+            category: item.category.clone(),
+            algorithm: item.algorithm.clone(),
+            rule_id: item.rule_id.clone(),
+            excerpt: item
+                .evidence
+                .as_ref()
+                .map(|e| match e {
+                    scancipher_core::models::Evidence::Pattern { excerpt } => excerpt.clone(),
+                    scancipher_core::models::Evidence::Secret { kind, .. } => kind.clone(),
+                })
+                .unwrap_or_default(),
+        };
+        c.push(entry.clone());
+        if !item.rule_id.starts_with("TOK-") {
+            a.push(entry);
+        }
+    }
+    (a, c)
 }
 
 /// The category of a labeled-corpus expect: the labels file names
@@ -125,22 +124,15 @@ fn category_of_rule(rules: &BTreeMap<String, String>, rule: &str) -> String {
 }
 
 fn measure_corpus(root: &Path, list: bool) {
-    let a = items_a(root);
-    let b = items_b(root, 0);
-    // C: the union, A's findings standing on their slots.
+    let (a, c) = items(root, 0);
     let a_slots: BTreeSet<_> = a.iter().map(Item::slot).collect();
-    let c_added: Vec<&Item> = b
+    let added: Vec<&Item> = c
         .iter()
         .filter(|item| !a_slots.contains(&item.slot()))
         .collect();
-    let mut c: Vec<Item> = a.clone();
-    c.extend(c_added.iter().map(|item| (*item).clone()));
-    c.sort_by(|x, y| {
-        (&x.file, x.line, x.rule_id.as_str()).cmp(&(&y.file, y.line, y.rule_id.as_str()))
-    });
 
     println!("=== corpus {} ===", root.display());
-    println!("total items: A {}  B {}  C {}", a.len(), b.len(), c.len());
+    println!("total items: A {}  C {}", a.len(), c.len());
 
     // Labels, when the corpus has them.
     let labels_path = root.join("labels.toml");
@@ -175,7 +167,7 @@ fn measure_corpus(root: &Path, list: bool) {
                 )
             })
             .collect();
-        for (name, items) in [("A", &a), ("B", &b), ("C", &c)] {
+        for (name, items) in [("A", &a), ("C", &c)] {
             let slots: BTreeSet<_> = items.iter().map(Item::slot).collect();
             let mut by_category: BTreeMap<String, (usize, usize)> = BTreeMap::new();
             let mut by_language: BTreeMap<String, (usize, usize)> = BTreeMap::new();
@@ -249,8 +241,8 @@ fn measure_corpus(root: &Path, list: bool) {
     }
 
     if list {
-        println!("\nitems B adds over A ({}):", c_added.len());
-        for item in &c_added {
+        println!("\nitems C adds over A ({}):", added.len());
+        for item in &added {
             println!(
                 "    {}:{} [{}] {} ({}) -- {}",
                 item.file, item.line, item.category, item.algorithm, item.rule_id, item.excerpt
@@ -279,169 +271,18 @@ fn perf_mode(root: &Path, jobs: usize) {
     } else {
         jobs.to_string()
     };
-    println!(
-        "=== perf corpus {} (jobs {}) ===",
-        root.display(),
-        jobs_label
-    );
-    // A: the default engine, under the same job count.
-    let a = best_of_three(|| {
-        let options = ScanOptions {
-            jobs,
-            progress: None,
-        };
-        scan_repo(root, &options)
-            .expect("the corpus scans")
-            .items
-            .len()
-    });
-    println!("A (scan_repo): {:.3} s best of 3", a.as_secs_f64());
-    // B: the token layer plus the secret rules.
-    let b = best_of_three(|| items_b(root, jobs).len());
-    println!(
-        "B (token layer + secrets): {:.3} s best of 3",
-        b.as_secs_f64()
-    );
-    // C's marginal cost: the token pass alone over the files the
-    // union prefilter keeps (the A prefilter OR the token prefilter),
-    // inside one parallel walk - the shape C would run.
-    let table = token_proto::TokenTable::shared();
-    let engine = scancipher_core::rules::Engine::from_embedded().expect("engine builds");
-    let union_pass = best_of_three(|| {
-        let parsed = std::sync::atomic::AtomicUsize::new(0);
-        let mut walker = ignore::WalkBuilder::new(root);
-        if jobs > 0 {
-            walker.threads(jobs);
-        }
-        walker.hidden(false);
-        walker.build_parallel().run(|| {
-            let engine = &engine;
-            let parsed = &parsed;
-            Box::new(move |entry: Result<ignore::DirEntry, ignore::Error>| {
-                let Ok(entry) = entry else {
-                    return ignore::WalkState::Continue;
-                };
-                if !entry.file_type().is_some_and(|t| t.is_file()) {
-                    return ignore::WalkState::Continue;
-                }
-                let Ok(text) = std::fs::read_to_string(entry.path()) else {
-                    return ignore::WalkState::Continue;
-                };
-                let bucket = entry
-                    .path()
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(|ext| match ext {
-                        "py" => "py",
-                        "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" => "js",
-                        "java" => "java",
-                        "go" => "go",
-                        "rs" => "rs",
-                        "cs" => "cs",
-                        "c" | "h" | "cpp" | "hpp" | "cc" => "c",
-                        "php" => "php",
-                        "rb" => "rb",
-                        "kt" => "kt",
-                        _ => "",
-                    })
-                    .unwrap_or("");
-                let a_gate = !bucket.is_empty() && engine.may_match(bucket, &text);
-                let b_gate = table.may_match(&text);
-                if a_gate || b_gate {
-                    parsed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                }
-                ignore::WalkState::Continue
-            })
-        });
-        parsed.load(std::sync::atomic::Ordering::Relaxed)
-    });
-    println!(
-        "C's token-pass gate: union-gated files {}, gate walk {:.3} s best of 3",
-        union_pass_count(root, jobs, &engine, table),
-        union_pass.as_secs_f64()
-    );
-}
-
-/// The count of union-gated files (printed separately from the timing
-/// because the timed closure only returns a proxy count).
-fn union_pass_count(
-    root: &Path,
-    jobs: usize,
-    engine: &scancipher_core::rules::Engine,
-    table: &token_proto::TokenTable,
-) -> usize {
-    let mut walker = ignore::WalkBuilder::new(root);
-    if jobs > 0 {
-        walker.threads(jobs);
-    }
-    walker.hidden(false);
-    let mut count = 0usize;
-    for entry in walker.build() {
-        let Ok(entry) = entry else { continue };
-        if !entry.file_type().is_some_and(|t| t.is_file()) {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(entry.path()) else {
-            continue;
-        };
-        let bucket = entry
-            .path()
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|ext| match ext {
-                "py" => "py",
-                "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" => "js",
-                "java" => "java",
-                "go" => "go",
-                "rs" => "rs",
-                "cs" => "cs",
-                "c" | "h" | "cpp" | "hpp" | "cc" => "c",
-                "php" => "php",
-                "rb" => "rb",
-                "kt" => "kt",
-                _ => "",
-            })
-            .unwrap_or("");
-        let a_gate = !bucket.is_empty() && engine.may_match(bucket, &text);
-        let b_gate = table.may_match(&text);
-        if a_gate || b_gate {
-            count += 1;
-        }
-    }
-    count
-}
-
-/// Per-rule coverage of B over A's catches: for every rule id A
-/// fires, how many of its findings B also produces on the same
-/// (file, line, category) slot. Ignored, env-driven like `measure`.
-#[test]
-#[ignore = "per-rule coverage of the token layer over the regex rules"]
-fn rule_coverage() {
-    let Ok(root) = std::env::var("TOKEN_MEASURE_CORPUS") else {
-        println!("set TOKEN_MEASURE_CORPUS");
-        return;
-    };
-    let root = PathBuf::from(&root)
-        .canonicalize()
-        .expect("the corpus exists");
-    let a = items_a(&root);
-    let b: BTreeSet<_> = items_b(&root, 0).iter().map(Item::slot).collect();
-    let mut by_rule: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    for item in &a {
-        let entry = by_rule.entry(item.rule_id.clone()).or_insert((0, 0));
-        entry.0 += 1;
-        if b.contains(&item.slot()) {
-            entry.1 += 1;
-        }
-    }
-    println!("rule coverage on {}:", root.display());
-    for (rule, (total, covered)) in &by_rule {
-        println!("    {rule}: {covered}/{total}");
-    }
+    println!("=== perf corpus {} (jobs {}) ===", root.display(), jobs_label);
+    // C: the union engine, under the requested job count.
+    let c = best_of_three(|| items(root, jobs).1.len());
+    println!("C (union scan_repo): {:.3} s best of 3", c.as_secs_f64());
+    // A: the same report restricted to its engine items, timed the
+    // same way for comparison.
+    let a = best_of_three(|| items(root, jobs).0.len());
+    println!("A (engine items): {:.3} s best of 3", a.as_secs_f64());
 }
 
 #[test]
-#[ignore = "the A/B/C measurement of the token arbitration, run on demand"]
+#[ignore = "the A/C measurement of the token union, run on demand"]
 fn measure() {
     if let Ok(root) = std::env::var("TOKEN_MEASURE_PERF") {
         let jobs = std::env::var("TOKEN_MEASURE_JOBS")
