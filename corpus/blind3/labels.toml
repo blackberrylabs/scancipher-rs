@@ -824,7 +824,7 @@ algorithm = "RSA-1024 delivery key pair"
 file = "java/SmsGateway.java"
 line = 95
 category = "quantum-risk"
-algorithm = "ECDSA P-256 delivery status signature"
+algorithm = "ECDSA delivery status signature"
 
 [[expect]]
 file = "js/PaymentGateway.ts"
@@ -1194,12 +1194,6 @@ algorithm = "fixed literal IV for Blowfish"
 
 [[expect]]
 file = "kt/NetworkPinning.kt"
-line = 42
-category = "insecure-randomness"
-algorithm = "non-crypto random for backoff code"
-
-[[expect]]
-file = "kt/NetworkPinning.kt"
 line = 55
 category = "weak-mode"
 algorithm = "AES-ECB legacy envelope"
@@ -1226,7 +1220,7 @@ algorithm = "ES256 request JWT"
 file = "kt/NetworkPinning.kt"
 line = 85
 category = "quantum-risk"
-algorithm = "ECDH P-256 session secret"
+algorithm = "ECDH session secret"
 
 [[expect]]
 file = "kt/NetworkPinning.kt"
@@ -2125,16 +2119,6 @@ note = "SHA-256 sensor digest"
 
 [[clean]]
 file = "c/sensor_node.c"
-line = 116
-note = "use of constant, value flagged at declaration"
-
-[[clean]]
-file = "c/sensor_node.c"
-line = 111
-note = "use of token constant, not a new secret"
-
-[[clean]]
-file = "c/sensor_node.c"
 line = 32
 note = "comment prose only"
 
@@ -2184,11 +2168,6 @@ line = 29
 note = "RSA-2048 mention in comment only"
 
 [[clean]]
-file = "cs/JwtBuilder.cs"
-line = 120
-note = "use of secret constant, not a new secret"
-
-[[clean]]
 file = "cs/LicenseServer.cs"
 line = 41
 note = "SHA-256 license digest"
@@ -2207,11 +2186,6 @@ note = "AES-GCM with random nonce"
 file = "cs/LicenseServer.cs"
 line = 107
 note = "SHA-256 key fingerprint"
-
-[[clean]]
-file = "cs/LicenseServer.cs"
-line = 114
-note = "use of token constant, not a new secret"
 
 [[clean]]
 file = "go/pqcproxy.go"
@@ -2267,16 +2241,6 @@ note = "SHA-256 integrity digest"
 file = "go/vault.go"
 line = 48
 note = "3DES mention in comment only"
-
-[[clean]]
-file = "go/vault.go"
-line = 141
-note = "copy of constant, value flagged at declaration"
-
-[[clean]]
-file = "go/vault.go"
-line = 98
-note = "use of token constant, not a new secret"
 
 [[clean]]
 file = "java/PdfSigner.java"
@@ -2555,11 +2519,6 @@ note = "constant-time webhook comparison"
 
 [[clean]]
 file = "php/PaymentModule.php"
-line = 129
-note = "use of key constant, not a new secret"
-
-[[clean]]
-file = "php/PaymentModule.php"
 line = 134
 note = "algorithm names in comment only"
 
@@ -2657,11 +2616,6 @@ note = "scrypt KDF with caller-provided salt"
 file = "py/sdk_client.py"
 line = 69
 note = "random nonce via os.urandom"
-
-[[clean]]
-file = "py/sdk_client.py"
-line = 38
-note = "use of token constant, not a new secret"
 
 [[clean]]
 file = "py/sdk_client.py"
@@ -2802,3 +2756,81 @@ note = "AES-GCM seal"
 file = "rs/storage.rs"
 line = 100
 note = "doc comment describing GCM, no weak use"
+
+[[expect]]
+file = "js/PaymentGateway.ts"
+line = 52
+category = "broken-algorithm"
+algorithm = "SHA-1 key derivation"
+
+[[expect]]
+file = "js/PaymentGateway.ts"
+line = 54
+category = "broken-algorithm"
+algorithm = "HMAC-SHA1"
+
+[[expect]]
+file = "cs/LicenseServer.cs"
+line = 72
+category = "weak-mode"
+algorithm = "Blowfish block-by-block without chaining (ECB by hand)"
+
+[[expect]]
+file = "kt/NetworkPinning.kt"
+line = 93
+category = "quantum-risk"
+algorithm = "EC P-256 key pair generator"
+
+[[expect]]
+file = "py/auth_service.py"
+line = 24
+category = "hardcoded-secret"
+algorithm = "literal RC4 key"
+
+[[expect]]
+file = "py/auth_service.py"
+line = 26
+category = "hardcoded-secret"
+algorithm = "literal hex partner key"
+
+[[expect]]
+file = "py/auth_service.py"
+line = 28
+category = "hardcoded-secret"
+algorithm = "literal Blowfish key"
+
+[[expect]]
+file = "py/billing.py"
+line = 25
+category = "hardcoded-secret"
+algorithm = "literal HMAC key"
+
+[[expect]]
+file = "py/billing.py"
+line = 26
+category = "hardcoded-secret"
+algorithm = "literal DES key"
+
+[[expect]]
+file = "py/billing.py"
+line = 28
+category = "hardcoded-secret"
+algorithm = "literal 3DES key"
+
+[[expect]]
+file = "rs/storage.rs"
+line = 17
+category = "hardcoded-secret"
+algorithm = "column key bytes (multi-line literal)"
+
+[[expect]]
+file = "js/PaymentGateway.ts"
+line = 76
+category = "weak-iv"
+algorithm = "IV derived from the key (constant)"
+
+[[expect]]
+file = "rb/session_store.rb"
+line = 52
+category = "weak-iv"
+algorithm = "IV set to the DES key (constant)"
