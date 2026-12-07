@@ -363,6 +363,12 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     };
 
     let mut items = Vec::new();
+    // Whole-file prefilter: the file sets are a superset of the
+    // per-line matches, so a file no rule of its buckets can match
+    // is dismissed with one pass instead of one pass per line.
+    if !engine.may_match(language, &text) {
+        return FileOutcome::Scanned(items);
+    }
     for (index, line) in text.lines().enumerate() {
         let line_number = index as u32 + 1;
         if is_comment(language, line) {
