@@ -62,3 +62,12 @@
 
 (method_declaration name: (identifier) @getter.name (arrow_expression_clause (_) @getter.return))
 (method_declaration name: (identifier) @getter.name body: (block (return_statement (_) @getter.return)))
+
+;; --- Secret-binding captures (analysis `secret_binding`): the
+;; declarations and assignments whose target name and value
+;; expression the secret-binding analysis reads. The node kinds are
+;; frozen by the pinned grammar version; the query tests pin the
+;; shapes.
+
+(variable_declarator name: (identifier) @bind.name (_) @bind.value)
+(assignment_expression left: (identifier) @bind.name right: (_) @bind.value)

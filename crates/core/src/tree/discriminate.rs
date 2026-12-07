@@ -95,6 +95,10 @@ pub struct Discrimination {
     /// Getter facts: functions returning an expression that holds a
     /// string literal (phase 3b).
     getters: Vec<Getter>,
+    /// Secret-binding facts: declarations and assignments whose
+    /// target name and value expression the query captured
+    /// (analysis `secret_binding`).
+    bindings: Vec<Binding>,
 }
 
 /// One variable declaration the query captured: the whole
@@ -233,6 +237,18 @@ pub(crate) struct Getter {
     pub name: Range<usize>,
     /// The returned expression.
     pub expr: Range<usize>,
+}
+
+/// One secret-binding fact (analysis `secret_binding`): a
+/// declaration or assignment whose target name and value
+/// expression the query captured. The value decides its own
+/// literals; the rule data decides what the name and the value
+/// mean.
+pub(crate) struct Binding {
+    /// The bound target name's byte range.
+    pub name: Range<usize>,
+    /// The bound value expression's byte range.
+    pub value: Range<usize>,
 }
 
 impl Discrimination {
@@ -504,6 +520,45 @@ impl Discrimination {
     pub(crate) fn getters(&self) -> &[Getter] {
         &self.getters
     }
+
+    /// The secret-binding facts (analysis `secret_binding`).
+    pub(crate) fn bindings(&self) -> &[Binding] {
+        &self.bindings
+    }
+
+    /// The contents of the captured string literals fully inside a
+    /// byte range, in position order: the literal candidates of a
+    /// binding's value expression. The quotes and the byte-string
+    /// prefix are stripped; an adjacent-literal concatenation stays
+    /// one node and yields one candidate with its inner quotes
+    /// intact, which the value gate reads as symbols.
+    pub(crate) fn string_literals_in(
+        &self,
+        text: &str,
+        value: &Range<usize>,
+    ) -> Vec<(String, Range<usize>)> {
+        let mut out = Vec::new();
+        for string in &self.strings {
+            if value.start <= string.start
+                && string.end <= value.end
+                && let Some(content) = unquote_node(text.get(string.clone()).unwrap_or(""))
+            {
+                out.push((content, string.clone()));
+            }
+        }
+        out
+    }
+
+    /// The number of call argument containers - prose or not -
+    /// fully containing the span: the nesting depth of a string
+    /// literal inside calls.
+    pub(crate) fn call_depth(&self, span: &Range<usize>) -> usize {
+        self.call_args
+            .iter()
+            .chain(self.prose_args.iter())
+            .filter(|args| args.start <= span.start && span.end <= args.end)
+            .count()
+    }
 }
 
 /// A text slice by node range, None when the range is not a char
@@ -540,6 +595,7 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     let mut funcs = Vec::new();
     let mut kwargs = Vec::new();
     let mut getters = Vec::new();
+    let mut bindings = Vec::new();
     let mut matches = cursor.matches(query, tree.root_node(), text.as_bytes());
     while let Some(match_) = matches.next() {
         // The phase 3 facts pair captures within one match (a call
@@ -575,6 +631,11 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
         let mut kwarg_value: Option<Range<usize>> = None;
         let mut getter_name: Option<Range<usize>> = None;
         let mut getter_return: Option<Range<usize>> = None;
+        // The secret-binding captures pair the same way: a
+        // declaration or assignment target with its value
+        // expression (analysis `secret_binding`).
+        let mut bind_name: Option<Range<usize>> = None;
+        let mut bind_value: Option<Range<usize>> = None;
         for capture in match_.captures() {
             let name = query.capture_names()[capture.index as usize];
             let node = capture.node;
@@ -620,6 +681,8 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
                 "prop.kwarg.value" => kwarg_value = Some(range),
                 "getter.name" => getter_name = Some(range),
                 "getter.return" => getter_return = Some(range),
+                "bind.name" => bind_name = Some(range),
+                "bind.value" => bind_value = Some(range),
                 _ => {}
             }
         }
@@ -733,6 +796,13 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
         if let (Some(name), Some(expr)) = (getter_name, getter_return) {
             getters.push(Getter { name, expr });
         }
+        // One secret binding (analysis `secret_binding`): the
+        // bound name and its value expression. The value decides
+        // its own literals later; the rule data decides what they
+        // mean.
+        if let (Some(name), Some(value)) = (bind_name, bind_value) {
+            bindings.push(Binding { name, value });
+        }
     }
     // A declared name belongs to the smallest declaration range
     // containing it: the query may capture the declaration and the
@@ -817,6 +887,8 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     });
     getters.sort_by_key(|getter| (getter.name.start, getter.expr.start));
     getters.dedup_by(|a, b| a.name == b.name && a.expr == b.expr);
+    bindings.sort_by_key(|binding| (binding.name.start, binding.value.start));
+    bindings.dedup_by(|a, b| a.name == b.name && a.value == b.value);
     Discrimination {
         comments,
         strings,
@@ -836,6 +908,7 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
         funcs,
         kwargs,
         getters,
+        bindings,
     }
 }
 
@@ -876,6 +949,23 @@ fn unquote(raw: Option<&str>) -> Option<&str> {
                 .and_then(|inner| inner.strip_suffix('\''))
         })
         .or(Some(raw))
+}
+
+/// The content of a captured string-literal node: the optional
+/// byte-string or raw-string prefix and the surrounding quotes are
+/// stripped. None when the node carries no quoted literal. An
+/// adjacent-literal concatenation (one node, several quoted
+/// segments) keeps its inner quotes; the value gate reads them as
+/// symbols, not as content.
+fn unquote_node(raw: &str) -> Option<String> {
+    let trimmed = raw.trim_start_matches(['b', 'B', 'r', 'R']).trim();
+    let first = trimmed.chars().next()?;
+    let last = trimmed.chars().last()?;
+    if trimmed.chars().count() >= 2 && first == last && (first == '"' || first == '\'') {
+        Some(trimmed[first.len_utf8()..trimmed.len() - last.len_utf8()].to_string())
+    } else {
+        None
+    }
 }
 
 /// An integer literal argument, decimal or 0x-prefixed: the values

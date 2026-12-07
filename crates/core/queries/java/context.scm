@@ -70,3 +70,12 @@
 (method_declaration) @func.scope
 (method_declaration name: (identifier) @getter.name body: (block (return_statement (_) @getter.return)))
 (assignment_expression left: (identifier) @prop.decl.name right: (method_invocation object: (identifier)? @prop.decl.object name: (identifier) @prop.decl.method arguments: (argument_list) @prop.decl.args))
+
+;; --- Secret-binding captures (analysis `secret_binding`): the
+;; declarations and assignments whose target name and value
+;; expression the secret-binding analysis reads. The node kinds are
+;; frozen by the pinned grammar version; the query tests pin the
+;; shapes.
+
+(variable_declarator name: (identifier) @bind.name value: (_) @bind.value)
+(assignment_expression left: (identifier) @bind.name right: (_) @bind.value)

@@ -78,3 +78,12 @@
 (property_declaration (variable_declaration (identifier) @prop.const.name) (string_literal) @prop.const.value)
 (function_declaration) @func.scope
 (function_declaration name: (identifier) @getter.name (function_body (block (return_expression (_) @getter.return))))
+
+;; --- Secret-binding captures (analysis `secret_binding`): the
+;; declarations and assignments whose target name and value
+;; expression the secret-binding analysis reads. The node kinds are
+;; frozen by the pinned grammar version; the query tests pin the
+;; shapes.
+
+(property_declaration (variable_declaration (identifier) @bind.name) (_) @bind.value)
+(assignment left: (identifier) @bind.name right: (_) @bind.value)

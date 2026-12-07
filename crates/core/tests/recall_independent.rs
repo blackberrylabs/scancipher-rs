@@ -31,11 +31,17 @@ fn corpus_path() -> PathBuf {
 const RECALL_THRESHOLD: f64 = 0.9;
 const CLEAN_FLAGGED_MAX: usize = 2;
 
-/// Labels a line-oriented engine cannot reach soundly, excluded
-/// from the recall denominators pending arbitration: (file, line,
-/// reason). No rule may exist that fires on these lines without
-/// also firing on correct code, so they are measured out rather
-/// than chased.
+/// Labels the engine cannot reach soundly, excluded from the
+/// recall denominators pending arbitration: (file, line, reason).
+/// No rule may exist that fires on these lines without also firing
+/// on correct code, so they are measured out rather than chased.
+/// The low-entropy secret literals this list once carried were
+/// closed by the secret-binding analysis of the tree pass (a
+/// strong name bound to a human-readable literal is a finding
+/// whatever its entropy) and left the list; what remains are the
+/// two properties that analysis cannot establish either: which
+/// import a bare name binds to, and the type of a generator behind
+/// a use site.
 const OUT_OF_SCOPE: &[(&str, u32, &str)] = &[
     (
         "go/tokens.go",
@@ -47,6 +53,15 @@ const OUT_OF_SCOPE: &[(&str, u32, &str)] = &[
         21,
         "the mt19937 generator type lives on the declaration line; the use site names only the variable, and flagging every generator() call is not a rule",
     ),
+];
+
+/// Labels only the syntax-tree pass reaches: a strong name bound to
+/// a human-readable literal is a finding whatever its entropy, so
+/// the secret-binding analysis closes them - but the regex-only
+/// line engine of a `--no-default-features` build still cannot, and
+/// they stay excluded there.
+#[cfg(not(feature = "tree"))]
+const OUT_OF_SCOPE_WITHOUT_TREE: &[(&str, u32, &str)] = &[
     (
         "py/app_secrets.py",
         5,
@@ -114,6 +129,27 @@ const OUT_OF_SCOPE: &[(&str, u32, &str)] = &[
     ),
 ];
 
+/// The effective out-of-scope entries: the permanent list, plus
+/// the labels only the tree pass closes when it is not compiled in.
+fn out_of_scope_entries() -> &'static [(&'static str, u32, &'static str)] {
+    #[cfg(not(feature = "tree"))]
+    {
+        OUT_OF_SCOPE_WITHOUT_TREE
+    }
+    #[cfg(feature = "tree")]
+    {
+        &[]
+    }
+}
+
+/// True when the expect is declared out of scope.
+fn is_out_of_scope(expect: &Expect) -> bool {
+    OUT_OF_SCOPE
+        .iter()
+        .chain(out_of_scope_entries().iter())
+        .any(|(file, line, _)| *file == expect.file && *line == expect.line)
+}
+
 #[derive(Deserialize)]
 struct Labels {
     expect: Vec<Expect>,
@@ -144,13 +180,6 @@ fn language_of(file: &str) -> Option<&'static str> {
         .iter()
         .find(|language| **language == first)
         .copied()
-}
-
-/// True when the expect is declared out of scope.
-fn is_out_of_scope(expect: &Expect) -> bool {
-    OUT_OF_SCOPE
-        .iter()
-        .any(|(file, line, _)| *file == expect.file && *line == expect.line)
 }
 
 #[test]
@@ -359,7 +388,7 @@ fn recall_on_the_independent_corpus() {
     // real label, and none of them may silently start matching.
     assert_eq!(
         skipped.len(),
-        OUT_OF_SCOPE.len(),
+        OUT_OF_SCOPE.len() + out_of_scope_entries().len(),
         "the out-of-scope list and the labels it names have drifted"
     );
     for expect in &skipped {

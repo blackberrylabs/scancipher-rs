@@ -21,8 +21,10 @@ use crate::models::{PqcState, Severity};
 /// duplicate collapse) changes report content without touching a
 /// rule, and the version rides along: the report id derives from
 /// it, so a baseline sees the collapsed duplicates as removed
-/// findings, not as a silent drift.
-pub const RULES_VERSION: &str = "2026-12.9";
+/// findings, not as a silent drift. The secret-binding analysis
+/// (a strong name bound to a low-entropy literal) grows the
+/// hardcoded-secret recall and rides along for the same reason.
+pub const RULES_VERSION: &str = "2026-12.10";
 
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
@@ -102,6 +104,14 @@ pub struct TreeSpec {
     /// for the candidate call to be a finding.
     #[serde(default)]
     pub receiver_factory: Option<ReceiverFactory>,
+    /// Secret-binding fact (analysis `secret_binding` only): the
+    /// name classes, exclusions and value gate a declaration or
+    /// assignment binding is decided against. The tree pass finds
+    /// the bindings and extracts the literal; this data decides
+    /// what the name and the value mean, so the engine names
+    /// nothing.
+    #[serde(default)]
+    pub secret_binding: Option<SecretBinding>,
 }
 
 /// A positional size fact: the allowlist of call names whose
@@ -194,6 +204,310 @@ pub struct ReceiverFactory {
     pub sources: Vec<String>,
 }
 
+/// A secret-binding fact (analysis `secret_binding`): the data a
+/// declaration or assignment binding is decided against after the
+/// tree pass extracted its target name and its literal value. A
+/// human-readable secret bound to an unmistakable name is a
+/// hardcoded secret whatever its entropy - the entropy gate stays
+/// the path for unnamed literals - so the name carries the finding
+/// and the value gate rejects what is not a secret: placeholders,
+/// lookup keys, URLs, paths and format strings. All data of the
+/// rule file; the engine names nothing.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SecretBinding {
+    /// Name tokens that make the target a secret name, matched
+    /// against the identifier's tokens (camelCase, snake_case and
+    /// kebab-case split the same way), case-insensitively.
+    pub names: Vec<String>,
+    /// Token sequences that exclude the binding even when a name
+    /// token matches: an identifier reference, not a secret slot.
+    /// Each entry is a token sequence; a contiguous occurrence in
+    /// the target's tokens excludes the binding.
+    #[serde(default)]
+    pub exclusions: Vec<String>,
+    /// Whole names that never name a secret slot: a cache key, a
+    /// map key, a sort key hold identifiers, not material. An entry
+    /// matches only when it is the target's entire token sequence,
+    /// so a qualified name (`local cache key`) keeps its finding.
+    #[serde(default)]
+    pub weak_names: Vec<String>,
+    /// Minimum character count (byte count for a byte array) a
+    /// value must carry to be a secret.
+    pub min_value_length: usize,
+    /// Value tokens that mark a placeholder when every token of the
+    /// value is one of them, case-insensitively.
+    #[serde(default)]
+    pub placeholders: Vec<String>,
+    /// Value tokens that name a credential concept - a value whose
+    /// every token is a placeholder or one of these is a reference
+    /// to a name, not a secret.
+    #[serde(default)]
+    pub value_words: Vec<String>,
+    /// Substrings that mark a getter's returned expression as a
+    /// lookup with a fallback: the analysis then reads the
+    /// expression's literals (the lookup key and the fallback), and
+    /// the value gate decides which one is the secret. A returned
+    /// expression without a marker carries material only when it
+    /// is the literal itself: an argument of a returned call is a
+    /// parameter of the operation (an algorithm or encoding name),
+    /// not the returned secret.
+    #[serde(default)]
+    pub getter_fallbacks: Vec<String>,
+    /// Name tokens that may bind a plain word-chain value - a
+    /// passphrase reads as words, so a password- or
+    /// credential-named slot accepts one; every other name does
+    /// not, because a chain of dictionary words is then a label or
+    /// a lookup name, not material.
+    #[serde(default)]
+    pub word_chain_names: Vec<String>,
+    /// Maximum number of call argument containers a string literal
+    /// may sit in: a conversion or encoding call holds the secret
+    /// as its payload, but a literal nested deeper is a parameter
+    /// of an inner operation (a widget attribute, an autocomplete
+    /// hint) passed through an outer constructor.
+    #[serde(default = "default_call_depth")]
+    pub max_call_depth: usize,
+}
+
+impl SecretBinding {
+    /// True when the target name is a secret name: one of its
+    /// tokens is a name token, no exclusion sequence occurs in the
+    /// tokens, and the whole name is not one of the structural
+    /// weak names.
+    pub fn is_strong_name(&self, name: &str) -> bool {
+        let tokens = identifier_tokens(name);
+        if tokens.is_empty()
+            || !tokens
+                .iter()
+                .any(|token| self.names.iter().any(|word| word == token))
+        {
+            return false;
+        }
+        if self
+            .weak_names
+            .iter()
+            .any(|weak| identifier_tokens(weak) == tokens)
+        {
+            return false;
+        }
+        !self.exclusions.iter().any(|exclusion| {
+            let sequence = identifier_tokens(exclusion);
+            !sequence.is_empty() && contains_sequence(&tokens, &sequence)
+        })
+    }
+
+    /// True when the extracted value is secret material and not a
+    /// placeholder, a lookup key, a URL, a path, a format string,
+    /// prose or a name. The gate is deliberately blind to entropy:
+    /// a human-readable secret is a secret, and every rejection
+    /// names a shape that is not one. `name` is the bound target,
+    /// because two shapes read the name: a plain word-chain value
+    /// (a passphrase) and nothing else, and a value that echoes its
+    /// own binding (a lookup key that names the slot).
+    pub fn accepts_value(&self, value: &str, name: &str) -> bool {
+        let chars: Vec<char> = value.chars().collect();
+        if chars.len() < self.min_value_length || chars.iter().all(|c| *c == chars[0]) {
+            return false;
+        }
+        // A secret carries a digit or a symbol; a bare word - an
+        // API name, a dictionary word - is never one.
+        let digit = chars.iter().any(|c| c.is_ascii_digit());
+        let symbol = chars
+            .iter()
+            .any(|c| !c.is_alphanumeric() && !c.is_whitespace());
+        if !digit && !symbol {
+            return false;
+        }
+        // An environment-variable or enum-constant shape is a
+        // lookup key, not a secret; a long hexadecimal value is a
+        // key even when it happens to be uppercase.
+        if is_uppercase_identifier(&chars)
+            && !(chars.len() >= 16 && chars.iter().all(|c| c.is_ascii_hexdigit() || *c == '_'))
+        {
+            return false;
+        }
+        // Templates, URLs, paths, format strings, regex classes,
+        // prompts and SQL templates are references, not material.
+        if value.contains("://")
+            || value.contains('<')
+            || value.contains('>')
+            || value.contains('{')
+            || value.contains('}')
+            || value.contains("${")
+            || value.contains("%s")
+            || value.contains("%d")
+            || value.contains('[')
+            || value.contains(']')
+            || value.contains('(')
+            || value.contains(')')
+            || value.starts_with('/')
+            || value.starts_with("./")
+            || value.starts_with('~')
+        {
+            return false;
+        }
+        // Prose is not material; a PEM block is, marker first.
+        if value.contains(|c: char| c.is_whitespace()) && !value.contains("-----") {
+            return false;
+        }
+        // A value that repeats its slot's own identifier - a lookup
+        // key that names the binding - is not material. A secret
+        // can restate its slot's words around a real symbol, so
+        // only the identifier-like spelling of the name echoes.
+        if value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            && normalize(value) == normalize(name)
+        {
+            return false;
+        }
+        // A lowercase namespace path - segments of a package, an
+        // annotation or an API group joined by dots or slashes - is
+        // a name, not material.
+        if is_namespace_path(value) {
+            return false;
+        }
+        // A chain of plain dictionary words - a label, a cookie or
+        // session slot name - is material only in a password- or
+        // credential-named slot: a passphrase reads as words.
+        if is_word_chain(value)
+            && !identifier_tokens(name)
+                .iter()
+                .any(|token| self.word_chain_names.iter().any(|word| word == token))
+        {
+            return false;
+        }
+        // Every token a placeholder or a credential word: the
+        // value names a credential, it is not one. A single token
+        // is judged by the shape checks above already - a bare word
+        // carries no digit and no symbol - so the token reading only
+        // adds its verdict to compound values.
+        let tokens: Vec<String> = value
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|token| !token.is_empty())
+            .map(str::to_lowercase)
+            .collect();
+        if tokens.len() >= 2
+            && tokens.iter().all(|token| {
+                self.placeholders.iter().any(|word| word == token)
+                    || self.value_words.iter().any(|word| word == token)
+            })
+        {
+            return false;
+        }
+        true
+    }
+}
+
+/// The tokens of an identifier: non-alphanumeric characters and
+/// camelCase boundaries split it, everything is lowercased. The
+/// same split runs on the data of the rule file, so a name token
+/// and an exclusion entry always tokenize the same way.
+fn identifier_tokens(name: &str) -> Vec<String> {
+    let mut tokens: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut previous: Option<char> = None;
+    for c in name.chars() {
+        if !c.is_alphanumeric() {
+            if !current.is_empty() {
+                tokens.push(current.clone());
+                current.clear();
+            }
+            previous = None;
+            continue;
+        }
+        let boundary = match previous {
+            None => false,
+            Some(previous) => {
+                // lower→Upper starts a word, digit→letter and
+                // letter→digit split a versioned prefix.
+                (previous.is_lowercase() && c.is_uppercase())
+                    || (previous.is_ascii_digit() && c.is_alphabetic())
+                    || (previous.is_alphabetic() && c.is_ascii_digit())
+            }
+        };
+        if boundary && !current.is_empty() {
+            tokens.push(current.clone());
+            current.clear();
+        }
+        current.extend(c.to_lowercase());
+        previous = Some(c);
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+/// True when `sequence` occurs in `tokens` as a contiguous run.
+fn contains_sequence(tokens: &[String], sequence: &[String]) -> bool {
+    tokens
+        .windows(sequence.len())
+        .any(|window| window == sequence)
+}
+
+/// True when the value is all uppercase letters, digits and
+/// underscores with at least one letter: an environment-variable
+/// or enum-constant shape.
+fn is_uppercase_identifier(chars: &[char]) -> bool {
+    let mut letters = false;
+    for &c in chars {
+        if c.is_ascii_uppercase() {
+            letters = true;
+        } else if !c.is_ascii_digit() && c != '_' {
+            return false;
+        }
+    }
+    letters
+}
+
+/// Default call-depth bound of a secret literal candidate.
+fn default_call_depth() -> usize {
+    1
+}
+
+/// True when the value is a namespace path: segments of letters
+/// and digits joined by dots or slashes, optionally dashed or
+/// underscored inside a segment - a package, an annotation, an API
+/// group, a dotted config path, a module chain. The separator
+/// carries the shape: no secret formats itself as a path.
+fn is_namespace_path(value: &str) -> bool {
+    let separator = value.contains('.') || value.contains('/');
+    let alphabet = value
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'/' || b == b'-' || b == b'_');
+    let head = value
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '.');
+    separator && alphabet && head
+}
+
+/// True when the value is a chain of plain lowercase words joined
+/// by dashes or underscores, with no digit anywhere: a label, a
+/// cookie slot, a lookup name. A passphrase is the one secret that
+/// reads this way.
+fn is_word_chain(value: &str) -> bool {
+    if !value.contains('-') && !value.contains('_') {
+        return false;
+    }
+    value
+        .split(['-', '_'])
+        .filter(|segment| !segment.is_empty())
+        .all(|segment| segment.chars().all(|c| c.is_ascii_lowercase()))
+}
+
+/// The value folded to its letters and digits, lowercased: two
+/// spellings of one name (a value and the slot it names) compare
+/// equal whatever their separators are.
+fn normalize(value: &str) -> String {
+    value
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
 /// Analyses a rule may name in `[rule.tree]`.
 pub const KNOWN_TREE_ANALYSES: &[&str] = &[
     "discrimination",
@@ -205,6 +519,7 @@ pub const KNOWN_TREE_ANALYSES: &[&str] = &[
     "receiver_factory",
     "param_size",
     "getter",
+    "secret_binding",
 ];
 
 /// Analyses that confirm or add findings on their own and therefore
@@ -217,6 +532,7 @@ pub const ACTIVE_TREE_ANALYSES: &[&str] = &[
     "range_draw",
     "param_size",
     "getter",
+    "secret_binding",
 ];
 
 /// Analyses whose regex candidates are findings only once the tree
@@ -234,7 +550,7 @@ pub const CONFIRMING_TREE_ANALYSES: &[&str] = &[
 /// only against text the tree pass synthesizes, so the engine keeps
 /// them out of the line-scan buckets (and out of the prefilter) and
 /// runs them only through [`Engine::scan_line_synthetic`].
-pub const SYNTHETIC_TREE_ANALYSES: &[&str] = &["getter"];
+pub const SYNTHETIC_TREE_ANALYSES: &[&str] = &["getter", "secret_binding"];
 
 /// Node contexts the tree classifies a finding into
 /// (docs/arbitration-syntax-tree.md, section 5a); the only values
@@ -505,6 +821,26 @@ fn validate_tree(rule: &Rule) -> Result<(), RuleError> {
                 });
             };
             if factory.sources.is_empty() {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            }
+        }
+        "secret_binding" => {
+            let Some(binding) = &spec.secret_binding else {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            };
+            if binding.names.is_empty()
+                || binding.min_value_length == 0
+                || binding
+                    .exclusions
+                    .iter()
+                    .any(|exclusion| exclusion.chars().all(|c| !c.is_alphanumeric()))
+            {
                 return Err(RuleError::MissingTreeData {
                     id: rule.id.clone(),
                     analysis: spec.analysis.clone(),
@@ -1623,6 +1959,9 @@ replacement = "test"
             "QUANTUM-JWT-ES-NET",
         ];
         let import_alias = ["RND-GO", "RND-PY", "RC4-JS", "RND-JAVA"];
+        // The secret-binding analysis: one synthetic-only rule
+        // whose pattern runs on the tree-synthesized binding form.
+        let secret_binding = ["SECRET-NAME-BINDING"];
         // The phase 3b propagation rules: the receiver, wrapper and
         // getter analyses of section 5b, plus the widened positional
         // size rules (section 4 of the task: ranges instead of
@@ -1644,8 +1983,15 @@ replacement = "test"
             seen.insert(rule.id.clone(), tree.analysis.clone());
             // A rule whose evidence is the literal itself must never
             // be suppressed by context: the finding IS the string.
+            // The synthetic-only analyses are exempt: their patterns
+            // never run on a real line, so the arbitration that
+            // suppresses by context never sees them - a synthetic
+            // secret rule (the name-bound literal of the
+            // secret-binding analysis) carries its redacted evidence
+            // with no suppression path to avoid.
+            let synthetic_only = SYNTHETIC_TREE_ANALYSES.contains(&tree.analysis.as_str());
             assert!(
-                !rule.secret && rule.min_entropy.is_none(),
+                synthetic_only || (!rule.secret && rule.min_entropy.is_none()),
                 "rule {} carries secret or entropy evidence",
                 rule.id
             );
@@ -1689,6 +2035,8 @@ replacement = "test"
                 }
             } else if import_alias.contains(&id.as_str()) {
                 "import_alias"
+            } else if secret_binding.contains(&id.as_str()) {
+                "secret_binding"
             } else if propagation.contains(&id.as_str()) {
                 match id.as_str() {
                     "SHORTKEY-JCA-RECEIVER" | "QUANTUM-JCA-KEYSIZE" => "receiver_size",
@@ -1885,6 +2233,102 @@ replacement = "test"
         );
     }
 
+    /// The secret-binding gate: the strong names a human-readable
+    /// secret may hang on, the structural names it may not, and the
+    /// value shapes that are material and the ones that are
+    /// references, placeholders or prose. Every case names a shape
+    /// the corpora measured, not a line of them.
+    #[test]
+    fn the_secret_binding_gate_decides_names_and_values() {
+        let rule = load_rules()
+            .expect("embedded rules load")
+            .into_iter()
+            .find(|rule| rule.id == "SECRET-NAME-BINDING")
+            .expect("the secret-binding rule is embedded");
+        let spec = rule
+            .tree
+            .as_ref()
+            .and_then(|tree| tree.secret_binding.as_ref())
+            .expect("the rule declares its secret-binding fact");
+        // A strong name: the token split carries the decision.
+        for name in [
+            "SESSION_SECRET",
+            "VaultApiKey",
+            "hmacKey",
+            "http_token",
+            "SIGNER_KEY_BYTES",
+            "gateway_pem",
+            "signingSalt",
+            "MASTER_LICENSE_KEY",
+        ] {
+            assert!(spec.is_strong_name(name), "{name} is a secret name");
+        }
+        // An identifier reference, a lookup or a structural name.
+        for name in [
+            "API_KEY_ID",
+            "public_key_path",
+            "token_url",
+            "password_field",
+            "SECRET_KEY_ENV",
+            "hotkey",
+            "session_key",
+            "KEY_NAME",
+            "SECRET_TYPE",
+            "ANNOTATION_KEY",
+            "CACHE_KEY",
+        ] {
+            assert!(!spec.is_strong_name(name), "{name} is not a secret name");
+        }
+        // A qualified name keeps its finding where the whole name
+        // would not: the weak list matches the full token sequence.
+        assert!(spec.is_strong_name("LOCAL_CACHE_KEY"));
+        // A human-readable secret is material: the gate is blind to
+        // entropy by design.
+        for value in [
+            "portal-session-secret-2018",
+            "deskey!!",
+            "V4ultK3y",
+            "vault_live_83ba1f7d",
+            "salt-string-v1",
+        ] {
+            assert!(
+                spec.accepts_value(value, "signing_key"),
+                "{value} is secret material"
+            );
+        }
+        // A placeholder, a lookup key, a reference or prose is not.
+        for value in [
+            "changeme",
+            "your-key-here",
+            "SESSION_ENC_KEY",
+            "ANALYTICS_API_TOKEN",
+            "https://api.internal.example/v1",
+            "./keys/server.key",
+            "Bearer ${token}",
+            "controller-revision-hash",
+            "account.api.key",
+            "django.contrib.auth.tokens",
+            "The quick brown fox jumps over the lazy dog.",
+            "[A-Za-z0-9]",
+            "ALTER USER %(user)s",
+            "X-Api-Key",
+        ] {
+            assert!(
+                !spec.accepts_value(value, "session_key"),
+                "{value} is not secret material"
+            );
+        }
+        // A word chain is material only in a password-named slot,
+        // and a value that echoes its own binding is a lookup key.
+        // (A versioned word chain in a structural whole name - the
+        // cache slot - is rejected by the weak-name list, asserted
+        // above.)
+        assert!(spec.accepts_value("pdf-signer-vault-passphrase", "SIGNING_PASSWORD"));
+        assert!(!spec.accepts_value("set-password", "reset_url_token"));
+        assert!(!spec.accepts_value("password_changed", "password_changed"));
+        assert!(spec.accepts_value("local-cache-key!", "LOCAL_CACHE_KEY"));
+    }
+
     /// Every embedded rule must be prefilterable: at least one of
     /// its branches must hold a mandatory-literal clause, so the
     /// prefilter can reject a text no rule can match. A rule whose
@@ -1895,6 +2339,17 @@ replacement = "test"
     fn every_embedded_rule_holds_a_mandatory_literal() {
         let rules = load_rules().expect("embedded rules load");
         for rule in &rules {
+            // The synthetic-only analyses never sit in a scan bucket:
+            // the prefilter cannot dismiss their text (the tree pass
+            // synthesizes it), so the mandatory-literal invariant
+            // does not apply to them.
+            let synthetic_only = rule
+                .tree
+                .as_ref()
+                .is_some_and(|tree| SYNTHETIC_TREE_ANALYSES.contains(&tree.analysis.as_str()));
+            if synthetic_only {
+                continue;
+            }
             let prefilterable = required_clauses(&rule.pattern)
                 .iter()
                 .any(|branch| !branch.is_empty());

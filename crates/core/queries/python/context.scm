@@ -79,3 +79,11 @@
 (function_definition name: (identifier) @func.name parameters: (parameters [(identifier) @func.param (default_parameter (identifier) @func.param)])) @func.node
 (call arguments: (argument_list (keyword_argument value: (identifier) @prop.kwarg.value))) @prop.kwarg.call
 (function_definition name: (identifier) @getter.name body: (block (return_statement (_) @getter.return)))
+
+;; --- Secret-binding captures (analysis `secret_binding`): the
+;; declarations and assignments whose target name and value
+;; expression the secret-binding analysis reads. The node kinds are
+;; frozen by the pinned grammar version; the query tests pin the
+;; shapes.
+
+(expression_statement (assignment left: (identifier) @bind.name right: (_) @bind.value))
