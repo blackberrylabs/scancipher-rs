@@ -145,8 +145,12 @@ workspace (`opt-level = 3`, `lto = "thin"`, `strip = true`):
 | Binary size | 436,192 B | 339,000 B | 22,421,040 B |
 | Clean build time | 0.06 s | 5.7 s | 6.2 s |
 
-- **Binary size: +22.0 MB** on the release binary (the current CLI
-  binary is in the same size class as the empty crate baseline). This
+- **Binary size: +22.0 MB** on the release binary. The current CLI
+  release binary is 11.3 MB (11,309,928 B, `target/release/scancipher-rs`
+  at ad37663), so the CLI would grow to about 33 MB, three times its
+  size today. (The "core only" column is smaller than the empty crate
+  because the two scratch crates differ in their `main`; only the
+  difference with the twelve grammars is meaningful.) This
   is the dominant cost: the parser tables are generated C. Solo-build
   attribution per grammar (solo binary minus the 331 KiB core baseline):
   go 299 KiB, javascript 492 KiB, java 494 KiB, python 543 KiB, c 682
@@ -237,6 +241,14 @@ suppress_in = ["string", "comment"]  # (a); default for every rule
 No existing rule changes behavior unless it opts in; the regex engine
 stays the prefilter and the default detector. The tree pass runs only
 on files where the prefilter produced at least one candidate line.
+The projection in section 4 counted files with a finding (1,031); the
+literal prefilter passes a broader set, and analyses (c) and (d) need
+files where no regex finding exists yet (an aliased `mrand.Intn`, an
+IV array whose bytes sit on the next line). Phase 1 must measure the
+real count of prefilter-passing files on the perf corpus and confirm
+that each miss of families 2 and 3 passes the prefilter; the phase 4
+budget (<= 1.0 s) holds even if that set is ten times larger
+(10 x 0.79 s spread over the walk's cores).
 
 **The analyses, each mapped to the measured misses:**
 
@@ -332,7 +344,14 @@ unparsable inputs.
 5. **Fresh blind corpus** (blind3), written independently of the rules
    and of this document, same labeling discipline. Exit: recall >= 95%
    with clean-line precision >= 98% on blind3; the number is published
-   as the engine's recall claim, replacing blind2's 86.0%.
+   as the engine's recall claim, replacing blind2's 86.0%. If blind3
+   lands below 95%, the measured figure is published as it is, the
+   misses are classified as in section 1, and 0.1.0 ships with that
+   number stated; blind3 is not tuned against and rerun.
+
+Blind2 stops being a blind corpus at phase 2: phases 2 and 3 tune
+against it, so from then on it is a development set like blind and
+the holdouts, and only blind3 measures.
 
 **Risks.** Grammar maintenance: four crates unreleased for two years;
 mitigated by exact version pins and query tests in table (a grammar
