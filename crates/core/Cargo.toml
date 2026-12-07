@@ -22,6 +22,8 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 ignore = { workspace = true }
 regex = { workspace = true }
+regex-syntax = { workspace = true }
+aho-corasick = { workspace = true }
 toml = { workspace = true }
 sha2 = { workspace = true }
 uuid = { workspace = true }

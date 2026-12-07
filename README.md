@@ -2,7 +2,7 @@
 
 You point scancipher-rs at a code base, or at a TLS endpoint, and it tells you which cryptography is in use, which of it a quantum computer would break, and what to replace each piece with. The scan runs on the machine it is installed on: no telemetry, no remote API, no report uploaded anywhere.
 
-The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in under half a second while holding about 11 MB of memory (measured numbers and method below).
+The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in under half a second while holding about 12 MB of memory (measured numbers and method below).
 
 ![Report view of the desktop application](docs/screenshots/report.png)
 
@@ -172,10 +172,10 @@ Measured, not claimed. Release build, 100,000 files of about 1.0 GB of Python so
 
 | Measure | Value |
 |---|---|
-| Wall time, 3 runs | 0.32 s, 0.32 s, 0.34 s |
-| Throughput | about 300,000 files/s, about 3.5 GB/s |
-| Peak memory, default threads | 10.6 to 11.2 MB |
-| Peak memory, `--jobs 1` | 10.6 MB, 3.2 s |
+| Wall time, 3 runs | 0.39 s, 0.38 s, 0.39 s |
+| Throughput | about 260,000 files/s, about 2.7 GB/s |
+| Peak memory, default threads | 12.1 to 12.4 MB |
+| Peak memory, `--jobs 1` | 11.2 to 11.7 MB, 3.7 to 3.9 s |
 | Cold start (`--version`) | 1.0 ms median over 20 runs |
 | Release binary | 10.7 MB |
 | `unsafe` blocks in the source | none |
