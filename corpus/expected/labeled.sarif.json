@@ -59,7 +59,7 @@
             }
           ],
           "message": {
-            "text": "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom()."
+            "text": "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom(). Seeding a Random from the clock does not make it cryptographic."
           },
           "ruleId": "RND-JAVA"
         },
@@ -974,7 +974,7 @@
                 "level": "warning"
               },
               "fullDescription": {
-                "text": "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom()."
+                "text": "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom(). Seeding a Random from the clock does not make it cryptographic."
               },
               "id": "RND-JAVA",
               "name": "RND_JAVA",

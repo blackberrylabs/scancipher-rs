@@ -15,7 +15,7 @@ severity = "high"
 algorithm = "RSA"
 pqc = "vulnerable"
 breakable_today = true
-pattern = "(?i)\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.(?:generate\\w*)\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:RSA|DSA|DH|EC|ECDSA|ECDH)_generate_key\\w*\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa)\\w*::(?:new|generate)\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:key_size|modulus[_]?length)\\s*[:=]>?\\s*(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.KeySize\\s*=\\s*(?:512|768|1024|1536)\\b|\\w*(?:generator|kpg|keygen|keypair)\\w*\\.initialize\\s*\\(\\s*(?:512|768|1024|1536)\\b|private_key_bits[\"']?\\s*=>\\s*(?:512|768|1024|1536)\\b|\\bPKey::(?:RSA|DSA|DH)\\.new\\s*\\(\\s*(?:512|768|1024|1536)\\b"
+pattern = "(?i)\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.(?:generate\\w*)\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:RSA|DSA|DH|EC|ECDSA|ECDH)_generate_key\\w*\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa)\\w*::(?:new|generate)\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:key_size|modulus[_]?length)\\s*[:=]>?\\s*(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.KeySize\\s*=\\s*(?:512|768|1024|1536)\\b|\\w*(?:generator|kpg|keygen|keypair)\\w*\\.initialize\\s*\\(\\s*(?:512|768|1024|1536)\\b|private_key_bits[\\\"']?\\s*=>\\s*(?:512|768|1024|1536)\\b|\\bPKey::(?:RSA|DSA|DH)\\.new\\s*\\(\\s*(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.create\\s*\\(\\s*(?:512|768|1024|1536)\\b|\\bnew\\s+rsa\\w*\\s*\\(\\s*(?:512|768|1024|1536)\\b"
 title = "Undersized asymmetric key"
 recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
 replacement = "RSA >= 3072"
@@ -87,3 +87,35 @@ replacement = "RSA >= 3072"
 cwe = "CWE-326"
 referential = "RGS"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "SHORTKEY-EVP-RSA"
+category = "short-key"
+severity = "high"
+algorithm = "RSA"
+pqc = "vulnerable"
+breakable_today = true
+languages = ["c"]
+pattern = "(?i)\\bEVP_PKEY_CTX_set_rsa_keygen_bits\\s*\\(\\s*[^,()\\n]{0,60},\\s*(?:512|768|1024|1536)\\b"
+title = "Undersized RSA key generated through the OpenSSL EVP API"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
+replacement = "RSA >= 3072"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "GO-WEAK-CURVE"
+category = "short-key"
+severity = "high"
+algorithm = "ECC"
+pqc = "vulnerable"
+breakable_today = true
+languages = ["go"]
+pattern = "\\belliptic\\.P(?:192|224)\\b"
+title = "Weak or short elliptic curve (Go elliptic.P192/P224)"
+recommendation = "P-192 offers under 100 bits of security and is breakable today; P-224 sits at the 112-bit floor. Move to P-256 or X25519, and plan the post-quantum migration."
+replacement = "P-256 or X25519"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (key exchange)"

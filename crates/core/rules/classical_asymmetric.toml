@@ -66,7 +66,7 @@ category = "quantum-risk"
 severity = "info"
 algorithm = "ECC"
 pqc = "vulnerable"
-pattern = "(?i)\\becdsa\\s*\\.\\s*(?:sign|verify|new|generate|derive)|(?:\\b|_)(?:secp256[kr]1|prime256v1|nistp256)(?:\\b|_)|\\bES256\\b|namedCurve\\s*[:=]\\s*[\"']P-\\d+[\"']|\\w*(?:SigningKey|VerifyingKey)::\\w+|\\bcurve\\.GenerateKey\\b|KeyPairGenerator\\.getInstance\\s*\\(\\s*[\"']EC[\"']"
+pattern = "(?i)\\becdsa\\s*\\.\\s*(?:sign|verify|new|generate|derive)|(?:\\b|_)(?:secp256[kr]1|prime256v1|nistp256)(?:\\b|_)|\\bES256\\b|namedCurve\\s*[:=]\\s*[\\\"']P-\\d+[\\\"']|\\w*(?:SigningKey|VerifyingKey)::\\w+|\\bcurve\\.GenerateKey\\b|KeyPairGenerator\\.getInstance\\s*\\(\\s*[\\\"']EC[\\\"']|\\.\\s*ECDSA\\s*\\("
 title = "Elliptic curve cryptography"
 recommendation = "ECC falls to a quantum adversary. Plan the migration: ML-DSA for signatures, ML-KEM hybrid for key exchange."
 replacement = "ML-DSA-65"
@@ -175,3 +175,129 @@ recommendation = "An elliptic-curve or DSA signature scheme falls to a quantum a
 replacement = "ML-DSA-65"
 cwe = "CWE-328"
 migration = "ML-DSA-65"
+
+[[rule]]
+id = "QUANTUM-EVP-RSA"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["c"]
+pattern = "(?i)\\bEVP_PKEY_CTX_set_rsa_keygen_bits\\s*\\(\\s*[^,()\\n]{0,60},\\s*(?:2048|3072|4096|7680|15360)\\b"
+title = "Classical RSA key generated through the OpenSSL EVP API"
+recommendation = "RSA generated at a quantum-vulnerable size still falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "QUANTUM-EVP-ECKEY"
+category = "quantum-risk"
+severity = "info"
+algorithm = "ECC"
+pqc = "vulnerable"
+languages = ["c"]
+pattern = "(?i)\\bEVP_PKEY_CTX_set_ec_paramgen_curve_nid\\s*\\(|\\bEVP_PKEY_CTX_new_id\\s*\\(\\s*(?:EVP_PKEY_RSA|EVP_PKEY_EC|EVP_PKEY_DSA|EVP_PKEY_DH)\\b"
+title = "Classical key generation context through the OpenSSL EVP API"
+recommendation = "An RSA or EC key generated through EVP_PKEY falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[[rule]]
+id = "QUANTUM-GO-CURVE"
+category = "quantum-risk"
+severity = "info"
+algorithm = "ECC"
+pqc = "vulnerable"
+languages = ["go"]
+pattern = "\\belliptic\\.(?:P256|P384|P521)\\b"
+title = "Elliptic curve key generation through Go elliptic.P256+"
+recommendation = "P-256 and beyond resist classical adversaries and still fall to a quantum one. Plan the migration: ML-DSA for signatures, ML-KEM hybrid for key exchange."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[[rule]]
+id = "QUANTUM-RING-CONST"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["rs"]
+pattern = "\\b(?:RSA_PKCS1|ECDSA_P256)[A-Z0-9_]*\\b|\\bED25519\\b"
+title = "Classical signature or verification constant selected through ring"
+recommendation = "ring's RSA_PKCS1, ECDSA_P256 and ED25519 constants select classical schemes that fall to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65"
+
+[[rule]]
+id = "QUANTUM-CS-RSAPADDING"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["cs"]
+pattern = "\\bRSASignaturePadding\\.(?:Pkcs1|Pss)\\b"
+title = "RSA signature padding selected through .NET RSASignaturePadding"
+recommendation = "An RSA signature scheme falls to a quantum adversary regardless of padding. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65"
+
+[[rule]]
+id = "QUANTUM-RB-PKEY"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["rb"]
+pattern = "\\bOpenSSL::PKey::(?:RSA|EC|DSA|DH)\\b"
+title = "Classical asymmetric key through Ruby OpenSSL::PKey"
+recommendation = "RSA, EC, DSA or DH keys built through OpenSSL::PKey fall to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "QUANTUM-WEBCRYPTO"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["js"]
+pattern = "(?i)\\b(?:name|alg)\\s*:\\s*[\"'](?:RSASSA-PKCS1-v1_5|RSA-OAEP|ECDSA|ECDH)[\"']"
+title = "Classical asymmetric scheme selected through WebCrypto"
+recommendation = "RSASSA-PKCS1-v1_5, RSA-OAEP, ECDSA and ECDH all fall to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "QUANTUM-JCA-RSA-CIPHER"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["java", "kt"]
+pattern = "Cipher\\.getInstance\\s*\\(\\s*[\"']RSA"
+title = "RSA cipher selected through the JCA"
+recommendation = "An RSA cipher transformation falls to a quantum adversary. Plan the move to ML-KEM for encryption and ML-DSA for signatures."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[[rule]]
+id = "QUANTUM-PHP-RSA"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["php"]
+pattern = "(?i)\\bnew\\s+RSA\\s*\\(|\\bRSA::create(?:Key|Signer)\\b|openssl_sign\\s*\\(|\\bopenssl_pkey_new\\s*\\("
+title = "Classical asymmetric cryptography through PHP OpenSSL or phpseclib RSA"
+recommendation = "RSA signatures and openssl_pkey_new keys fall to a quantum adversary; older PHP releases also default openssl_pkey_new to 1024 bits. Plan the move to ML-DSA for signatures, ML-KEM hybrid for exchange."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"

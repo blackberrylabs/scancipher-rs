@@ -2005,3 +2005,771 @@ line = 19
 file = "rb/secrets.rb"
 line = 5
 
+
+
+# c/openssl_lowlevel.c (round 2: OpenSSL low-level and EVP_PKEY APIs)
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 5
+category = "broken-algorithm"
+algorithm = "rc4"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 9
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 12
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 13
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 14
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 17
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 20
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 21
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 22
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 36
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 37
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 37
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 43
+category = "broken-algorithm"
+algorithm = "rc4"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 44
+category = "broken-algorithm"
+algorithm = "rc4"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 50
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 55
+category = "quantum-risk"
+algorithm = "rsa"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 57
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 66
+category = "quantum-risk"
+algorithm = "rsa"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 68
+category = "quantum-risk"
+algorithm = "rsa-3072"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 77
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+[[expect]]
+file = "c/openssl_lowlevel.c"
+line = 79
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+# c/static_iv.c (round 2: named IV constants across C forms)
+[[expect]]
+file = "c/static_iv.c"
+line = 4
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "c/static_iv.c"
+line = 5
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "c/static_iv.c"
+line = 6
+category = "weak-iv"
+algorithm = "static-iv"
+
+# py/static_iv.py (round 2: named IV constants across Python forms)
+[[expect]]
+file = "py/static_iv.py"
+line = 7
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "py/static_iv.py"
+line = 8
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "py/static_iv.py"
+line = 9
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "py/static_iv.py"
+line = 10
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "py/static_iv.py"
+line = 11
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "py/static_iv.py"
+line = 12
+category = "weak-iv"
+algorithm = "static-iv"
+
+# py/algo_const.py (round 2: algorithm name held in a constant)
+[[expect]]
+file = "py/algo_const.py"
+line = 1
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "py/algo_const.py"
+line = 2
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "py/algo_const.py"
+line = 3
+category = "deprecated-algorithm"
+algorithm = "des-ede3-cbc"
+
+[[expect]]
+file = "py/algo_const.py"
+line = 4
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "py/algo_const.py"
+line = 5
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "py/algo_const.py"
+line = 6
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "py/algo_const.py"
+line = 7
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+# go/static_iv.go (round 2: named IV constants in Go)
+[[expect]]
+file = "go/static_iv.go"
+line = 10
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "go/static_iv.go"
+line = 11
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "go/static_iv.go"
+line = 13
+category = "weak-iv"
+algorithm = "static-iv"
+
+# go/legacy_algo.go (round 2: curves, x/crypto, clock seeding)
+[[expect]]
+file = "go/legacy_algo.go"
+line = 11
+category = "deprecated-algorithm"
+algorithm = "cast5"
+
+[[expect]]
+file = "go/legacy_algo.go"
+line = 12
+category = "broken-algorithm"
+algorithm = "md4"
+
+[[expect]]
+file = "go/legacy_algo.go"
+line = 13
+category = "deprecated-algorithm"
+algorithm = "ripemd160"
+
+[[expect]]
+file = "go/legacy_algo.go"
+line = 17
+category = "insecure-randomness"
+algorithm = "math-rand"
+
+[[expect]]
+file = "go/legacy_algo.go"
+line = 21
+category = "short-key"
+algorithm = "p192"
+
+[[expect]]
+file = "go/legacy_algo.go"
+line = 31
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+[[expect]]
+file = "go/legacy_algo.go"
+line = 41
+category = "broken-algorithm"
+algorithm = "md4"
+
+[[expect]]
+file = "go/legacy_algo.go"
+line = 47
+category = "deprecated-algorithm"
+algorithm = "ripemd160"
+
+[[expect]]
+file = "go/legacy_algo.go"
+line = 53
+category = "deprecated-algorithm"
+algorithm = "cast5"
+
+[[expect]]
+file = "go/legacy_algo.go"
+line = 58
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+# go/oqs_lib.go (round 2: liboqs-go)
+[[expect]]
+file = "go/oqs_lib.go"
+line = 4
+category = "pqc-detected"
+algorithm = "liboqs"
+
+[[expect]]
+file = "go/oqs_lib.go"
+line = 8
+category = "pqc-detected"
+algorithm = "liboqs"
+
+[[expect]]
+file = "go/oqs_lib.go"
+line = 9
+category = "pqc-detected"
+algorithm = "kyber768"
+
+[[expect]]
+file = "go/oqs_lib.go"
+line = 20
+category = "pqc-detected"
+algorithm = "liboqs"
+
+[[expect]]
+file = "go/oqs_lib.go"
+line = 21
+category = "pqc-detected"
+algorithm = "dilithium2"
+
+# go/manual_ecb.go (round 2: manual ECB widened)
+[[expect]]
+file = "go/manual_ecb.go"
+line = 15
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "go/manual_ecb.go"
+line = 27
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+# go/pqc.go (round 2: circl)
+[[expect]]
+file = "go/pqc.go"
+line = 6
+category = "pqc-detected"
+algorithm = "circl"
+
+# rs/manual_ecb.rs (round 2: manual ECB widened)
+[[expect]]
+file = "rs/manual_ecb.rs"
+line = 4
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "rs/manual_ecb.rs"
+line = 7
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "rs/manual_ecb.rs"
+line = 11
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "rs/manual_ecb.rs"
+line = 14
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "rs/manual_ecb.rs"
+line = 21
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+# java/LegacyCrypto.java (round 2: constants and clock randomness)
+[[expect]]
+file = "java/LegacyCrypto.java"
+line = 7
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "java/LegacyCrypto.java"
+line = 8
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "java/LegacyCrypto.java"
+line = 9
+category = "broken-algorithm"
+algorithm = "des-cbc"
+
+[[expect]]
+file = "java/LegacyCrypto.java"
+line = 10
+category = "deprecated-algorithm"
+algorithm = "des-ede3-cbc"
+
+[[expect]]
+file = "java/LegacyCrypto.java"
+line = 11
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "java/LegacyCrypto.java"
+line = 13
+category = "insecure-randomness"
+algorithm = "java-util-random"
+
+[[expect]]
+file = "java/LegacyCrypto.java"
+line = 14
+category = "insecure-randomness"
+algorithm = "java-util-random"
+
+[[expect]]
+file = "java/LegacyCrypto.java"
+line = 20
+category = "insecure-randomness"
+algorithm = "system-clock"
+
+[[expect]]
+file = "java/LegacyCrypto.java"
+line = 25
+category = "insecure-randomness"
+algorithm = "java-util-random"
+
+# java/PqcBouncy.java (round 2: Bouncy Castle PQC classes)
+[[expect]]
+file = "java/PqcBouncy.java"
+line = 5
+category = "pqc-detected"
+algorithm = "dilithium"
+
+[[expect]]
+file = "java/PqcBouncy.java"
+line = 6
+category = "pqc-detected"
+algorithm = "kyber"
+
+[[expect]]
+file = "java/PqcBouncy.java"
+line = 7
+category = "pqc-detected"
+algorithm = "mlkem"
+
+[[expect]]
+file = "java/PqcBouncy.java"
+line = 8
+category = "pqc-detected"
+algorithm = "sphincsplus"
+
+[[expect]]
+file = "java/PqcBouncy.java"
+line = 15
+category = "pqc-detected"
+algorithm = "kyber768"
+
+[[expect]]
+file = "java/PqcBouncy.java"
+line = 20
+category = "pqc-detected"
+algorithm = "dilithium3"
+
+[[expect]]
+file = "java/PqcBouncy.java"
+line = 25
+category = "pqc-detected"
+algorithm = "ml-kem-768"
+
+[[expect]]
+file = "java/PqcBouncy.java"
+line = 30
+category = "pqc-detected"
+algorithm = "sphincsplus"
+
+# cs/LegacySigning.cs (round 2: .NET constant selection)
+[[expect]]
+file = "cs/LegacySigning.cs"
+line = 8
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "cs/LegacySigning.cs"
+line = 12
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "cs/LegacySigning.cs"
+line = 12
+category = "quantum-risk"
+algorithm = "rsa"
+
+[[expect]]
+file = "cs/LegacySigning.cs"
+line = 17
+category = "quantum-risk"
+algorithm = "rsa"
+
+[[expect]]
+file = "cs/LegacySigning.cs"
+line = 22
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "cs/LegacySigning.cs"
+line = 33
+category = "insecure-randomness"
+algorithm = "system-random"
+
+# js/webcrypto_legacy.ts (round 2: WebCrypto selection and parsed IVs)
+[[expect]]
+file = "js/webcrypto_legacy.ts"
+line = 1
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "js/webcrypto_legacy.ts"
+line = 2
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "js/webcrypto_legacy.ts"
+line = 6
+category = "quantum-risk"
+algorithm = "rsa-oaep"
+
+[[expect]]
+file = "js/webcrypto_legacy.ts"
+line = 10
+category = "quantum-risk"
+algorithm = "ecdh"
+
+[[expect]]
+file = "js/webcrypto_legacy.ts"
+line = 14
+category = "quantum-risk"
+algorithm = "rsassa-pkcs1"
+
+[[expect]]
+file = "js/webcrypto_legacy.ts"
+line = 14
+category = "broken-algorithm"
+algorithm = "sha1"
+
+# php/LegacyCrypto.php (round 2: PHP constant selection and token randomness)
+[[expect]]
+file = "php/LegacyCrypto.php"
+line = 7
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "php/LegacyCrypto.php"
+line = 8
+category = "deprecated-algorithm"
+algorithm = "des-ede3-cbc"
+
+[[expect]]
+file = "php/LegacyCrypto.php"
+line = 12
+category = "quantum-risk"
+algorithm = "rsa"
+
+[[expect]]
+file = "php/LegacyCrypto.php"
+line = 12
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "php/LegacyCrypto.php"
+line = 18
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "php/LegacyCrypto.php"
+line = 24
+category = "insecure-randomness"
+algorithm = "str_shuffle"
+
+[[expect]]
+file = "php/LegacyCrypto.php"
+line = 29
+category = "insecure-randomness"
+algorithm = "array_rand"
+
+[[expect]]
+file = "php/LegacyCrypto.php"
+line = 34
+category = "insecure-randomness"
+algorithm = "rand"
+
+# rb/openssl_legacy.rb (round 2: Ruby OpenSSL selection)
+[[expect]]
+file = "rb/openssl_legacy.rb"
+line = 6
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "rb/openssl_legacy.rb"
+line = 10
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "rb/openssl_legacy.rb"
+line = 14
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "rb/openssl_legacy.rb"
+line = 14
+category = "quantum-risk"
+algorithm = "rsa"
+
+[[expect]]
+file = "rb/openssl_legacy.rb"
+line = 18
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+
+# c/openssl_lowlevel.c (clean)
+[[clean]]
+file = "c/openssl_lowlevel.c"
+line = 28
+
+[[clean]]
+file = "c/openssl_lowlevel.c"
+line = 88
+
+[[clean]]
+file = "c/openssl_lowlevel.c"
+line = 95
+
+# c/static_iv.c (clean)
+[[clean]]
+file = "c/static_iv.c"
+line = 11
+
+# py/static_iv.py (clean)
+[[clean]]
+file = "py/static_iv.py"
+line = 21
+
+[[clean]]
+file = "py/static_iv.py"
+line = 22
+
+[[clean]]
+file = "py/static_iv.py"
+line = 27
+
+# py/algo_const.py (clean)
+[[clean]]
+file = "py/algo_const.py"
+line = 9
+
+[[clean]]
+file = "py/algo_const.py"
+line = 10
+
+[[clean]]
+file = "py/algo_const.py"
+line = 13
+
+# go/static_iv.go (clean)
+[[clean]]
+file = "go/static_iv.go"
+line = 16
+
+[[clean]]
+file = "go/static_iv.go"
+line = 17
+
+# go/legacy_algo.go (clean)
+[[clean]]
+file = "go/legacy_algo.go"
+line = 63
+
+[[clean]]
+file = "go/legacy_algo.go"
+line = 64
+
+# go/manual_ecb.go (clean)
+[[clean]]
+file = "go/manual_ecb.go"
+line = 41
+
+[[clean]]
+file = "go/manual_ecb.go"
+line = 42
+
+# java/LegacyCrypto.java (clean)
+[[clean]]
+file = "java/LegacyCrypto.java"
+line = 12
+
+[[clean]]
+file = "java/LegacyCrypto.java"
+line = 30
+
+[[clean]]
+file = "java/LegacyCrypto.java"
+line = 31
+
+# cs/LegacySigning.cs (clean)
+[[clean]]
+file = "cs/LegacySigning.cs"
+line = 28
+
+# js/webcrypto_legacy.ts (clean)
+[[clean]]
+file = "js/webcrypto_legacy.ts"
+line = 18
+
+[[clean]]
+file = "js/webcrypto_legacy.ts"
+line = 19
+
+[[clean]]
+file = "js/webcrypto_legacy.ts"
+line = 23
+
+# php/LegacyCrypto.php (clean)
+[[clean]]
+file = "php/LegacyCrypto.php"
+line = 39
+
+[[clean]]
+file = "php/LegacyCrypto.php"
+line = 44
+
+# rb/openssl_legacy.rb (clean)
+[[clean]]
+file = "rb/openssl_legacy.rb"
+line = 22
+
+[[clean]]
+file = "rb/openssl_legacy.rb"
+line = 26

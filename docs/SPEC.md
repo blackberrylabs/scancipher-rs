@@ -85,9 +85,9 @@ Selected dependencies, to be pinned during the relevant phase:
 | Broken algorithm | MD5, SHA-1, DES, RC4 | High |
 | Deprecated algorithm | 3DES, Blowfish | Medium |
 | Key too short | RSA < 2048 bits (RGS profile: 3072), ECC < 224 bits, weak curves (secp112r1, secp128r1, secp160r1, secp192r1, brainpoolP160r1) | High |
-| Weak mode | AES-ECB | High |
-| Nonce or IV | Fixed or reused IV on authenticated encryption (AEAD, GCM): Critical; "CBC without MAC" or "reused IV" hints across files: Low, marked as to-confirm | case by case |
-| Non-cryptographic randomness | `Math.random`, `random.random`, `java.util.Random`, `rand.Intn`, `System.Random`, `rand(time(NULL))`: one rule per language | Medium |
+| Weak mode | AES-ECB, including manual block-by-block encryption (a raw `Encrypt`/`encrypt_block` loop over fixed chunks is ECB built by hand, emitted as a to-confirm hint when the loop is not visible on the line) | High |
+| Nonce or IV | Fixed or reused IV on authenticated encryption (AEAD, GCM): Critical; an IV or nonce assigned from a literal or a fixed byte initializer through a named constant (`STATIC_IV`, `fixedIv`, `legacyNonce`, any language form): High; "CBC without MAC" or "reused IV" hints across files: Low, marked as to-confirm | case by case |
+| Non-cryptographic randomness | `Math.random`, `random.random`, `java.util.Random`, `rand.Intn`, `System.Random`, `rand(time(NULL))`: one rule per language; a PRNG seeded with any fixed value, a token or identifier derived from the clock (`SystemTime`, `Instant`, `currentTimeMillis`), and PHP's `str_shuffle`/`array_rand` for tokens | Medium |
 | Quantum risk | RSA, ECC, ECDSA, ECDH, DH, EdDSA | Info (`quantum` profile: Medium) |
 | PQC detected | ML-KEM, ML-DSA, SLH-DSA (states `pqc-ready`, `pqc-hybrid`), round-3 names still present in real code: `kyber`, `dilithium`, `falcon`, `sphincs`, `liboqs`, `oqs` (state `pqc-legacy-name`, Info) | Info, positive mention |
 | Hardcoded secret | private key files, `BEGIN PRIVATE KEY` blocks, literal symmetric key (entropy heuristic) | Critical |
