@@ -15,7 +15,7 @@ severity = "high"
 algorithm = "RSA"
 pqc = "vulnerable"
 breakable_today = true
-pattern = "(?i)\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.(?:generate\\w*)\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:RSA|DSA|DH|EC|ECDSA|ECDH)_generate_key\\w*\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa)\\w*::(?:new|generate)\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:key_size|modulus[_]?length)\\s*[:=]>?\\s*(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.KeySize\\s*=\\s*(?:512|768|1024|1536)\\b|\\w*(?:generator|kpg|keygen|keypair)\\w*\\.initialize\\s*\\(\\s*(?:512|768|1024|1536)\\b|private_key_bits[\\\"']?\\s*=>\\s*(?:512|768|1024|1536)\\b|\\bPKey::(?:RSA|DSA|DH)\\.new\\s*\\(\\s*(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.create\\s*\\(\\s*(?:512|768|1024|1536)\\b|\\bnew\\s+rsa\\w*\\s*\\(\\s*(?:512|768|1024|1536)\\b|[A-Za-z0-9_]+::createKey[ \\t]*\\([ \\t]*(?:512|768|1024|1536)\\b|\\bnew[ \\t]+(?:RSA|DSA)CryptoServiceProvider[ \\t]*\\([ \\t]*(?:512|768|1024|1536)\\b|\\bmbedtls_rsa_gen_key[ \\t]*\\([^)\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\bKeySize::DSA_1024_160\\b"
+pattern = "(?i)\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.(?:generate\\w*)\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:RSA|DSA|DH|EC|ECDSA|ECDH)_generate_key\\w*\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa)\\w*::(?:new|generate)\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:key_size|modulus[_]?length)\\s*[:=]>?\\s*(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.KeySize\\s*=\\s*(?:512|768|1024|1536)\\b|\\w*(?:generator|kpg|keygen|keypair)\\w*\\.initialize\\s*\\(\\s*(?:512|768|1024|1536)\\b|private_key_bits[\\\"']?\\s*=>\\s*(?:512|768|1024|1536)\\b|\\bPKey::(?:RSA|DSA|DH)\\.new\\s*\\(\\s*(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.create\\s*\\(\\s*(?:512|768|1024|1536)\\b|\\bnew\\s+rsa\\w*\\s*\\(\\s*(?:512|768|1024|1536)\\b|[A-Za-z0-9_]+::createKey[ \\t]*\\([ \\t]*(?:512|768|1024|1536)\\b|\\bnew[ \\t]+(?:RSA|DSA)CryptoServiceProvider[ \\t]*\\([ \\t]*(?:512|768|1024|1536)\\b|\\bmbedtls_rsa_gen_key[ \\t]*\\([^)\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\bKeySize::DSA_1024_160\\b|\\bdsa\\.L1024N160\\b"
 title = "Undersized asymmetric key"
 recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
 replacement = "RSA >= 3072"
@@ -271,3 +271,38 @@ suppress_in = ["string", "comment"]
 functions = ["mbedtls_rsa_gen_key"]
 index = 4
 below = 3072
+
+[[rule]]
+id = "SHORTKEY-JCA-EC-RECEIVER"
+category = "short-key"
+severity = "high"
+algorithm = "ECC"
+pqc = "vulnerable"
+breakable_today = true
+languages = ["java", "kt"]
+pattern = '\.\s*initialize\s*\(\s*[A-Za-z0-9_]'
+title = "Undersized elliptic curve key set on a generator the receiver names"
+recommendation = "A KeyPairGenerator bound to an elliptic curve algorithm and initialized below 224 bits generates a key that is breakable today. Move to P-256 or X25519, and plan the post-quantum migration."
+replacement = "P-256 or X25519"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[rule.tree]
+# Receiver size propagation, the elliptic curve variant
+# (docs/arbitration-syntax-tree.md, section 5b): the same setter
+# fact as SHORTKEY-JCA-RECEIVER read against the curve threshold -
+# an EC curve below 224 bits is breakable today, while the RSA
+# sizes 256 to 2048 are normal EC strengths and stay silent.
+analysis = "receiver_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.receiver_size]
+setters = ["initialize"]
+size_index = 1
+below = 224
+
+[[rule.tree.receiver_size.factories]]
+call = "KeyPairGenerator.getInstance"
+algorithm_index = 1
+algorithms = ["EC", "ECDSA", "ECDH"]

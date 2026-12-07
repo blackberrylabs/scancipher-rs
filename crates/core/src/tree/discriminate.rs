@@ -95,6 +95,23 @@ pub struct Discrimination {
     /// Getter facts: functions returning an expression that holds a
     /// string literal (phase 3b).
     getters: Vec<Getter>,
+    /// Calls with their argument spans (the multi-line-call
+    /// iteration: `call_argument` and `argument_alias`).
+    calls: Vec<CallFacts>,
+}
+
+/// One call with its argument spans (the multi-line-call
+/// iteration): the whole call's span, its arguments' spans, and
+/// whether the call spans more than one line.
+pub(crate) struct CallFacts {
+    /// The whole call, name through closing parenthesis.
+    pub(crate) span: Range<usize>,
+    /// The argument spans, 1-based: index i is `args[i - 1]`.
+    pub(crate) args: Vec<Range<usize>>,
+    /// True when the call's text spans more than one line: the
+    /// line engine never saw it whole, so the flattened form is the
+    /// only one its rules can read.
+    pub(crate) multiline: bool,
 }
 
 /// One variable declaration the query captured: the whole
@@ -504,6 +521,45 @@ impl Discrimination {
     pub(crate) fn getters(&self) -> &[Getter] {
         &self.getters
     }
+
+    /// The calls with their argument spans (the multi-line-call
+    /// iteration).
+    pub(crate) fn calls(&self) -> &[CallFacts] {
+        &self.calls
+    }
+
+    /// True when a call overlaps the candidate's span and two of
+    /// its arguments share their leading identifier - the key
+    /// reused as the IV or nonce (analysis `argument_alias`). The
+    /// candidate's regex matched inside the call, so the overlap
+    /// binds it to its call; a leading identifier is the identifier
+    /// an argument's text starts with, so a slice, an index or a
+    /// method chain of the key still names the key.
+    pub(crate) fn confirms_argument_alias(
+        &self,
+        span: Range<usize>,
+        alias: &crate::rules::ArgumentAlias,
+        text: &str,
+    ) -> bool {
+        self.calls
+            .iter()
+            .filter(|call| call.span.start < span.end && span.start < call.span.end)
+            .any(|call| {
+                let (Some(key), Some(iv)) = (
+                    call.args.get(alias.key_index - 1),
+                    call.args.get(alias.iv_index - 1),
+                ) else {
+                    return false;
+                };
+                match (
+                    leading_identifier(slice(text, key)),
+                    leading_identifier(slice(text, iv)),
+                ) {
+                    (Some(key), Some(iv)) => key == iv,
+                    _ => false,
+                }
+            })
+    }
 }
 
 /// A text slice by node range, None when the range is not a char
@@ -540,6 +596,7 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     let mut funcs = Vec::new();
     let mut kwargs = Vec::new();
     let mut getters = Vec::new();
+    let mut calls = Vec::new();
     let mut matches = cursor.matches(query, tree.root_node(), text.as_bytes());
     while let Some(match_) = matches.next() {
         // The phase 3 facts pair captures within one match (a call
@@ -575,6 +632,8 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
         let mut kwarg_value: Option<Range<usize>> = None;
         let mut getter_name: Option<Range<usize>> = None;
         let mut getter_return: Option<Range<usize>> = None;
+        let mut flat_call: Option<Range<usize>> = None;
+        let mut flat_args: Option<tree_sitter::Node> = None;
         for capture in match_.captures() {
             let name = query.capture_names()[capture.index as usize];
             let node = capture.node;
@@ -620,6 +679,8 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
                 "prop.kwarg.value" => kwarg_value = Some(range),
                 "getter.name" => getter_name = Some(range),
                 "getter.return" => getter_return = Some(range),
+                "flat.call" => flat_call = Some(range),
+                "flat.args" => flat_args = Some(node),
                 _ => {}
             }
         }
@@ -659,9 +720,15 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
                 });
             }
         }
-        // One multi-line literal initializer bound to a declarator.
+        // One literal initializer bound to a declarator: a value
+        // that spans lines, or a value that starts on the line
+        // below the declarator - both are shapes the line engine
+        // never saw whole, so both are flattened.
         if let (Some(name), Some(value_node)) = (init_name, init_value)
-            && value_node.start_position().row != value_node.end_position().row
+            && (value_node.start_position().row != value_node.end_position().row
+                || text
+                    .get(name.end..value_node.start_byte())
+                    .is_some_and(|gap| gap.contains('\n')))
         {
             let value = Range {
                 start: value_node.start_byte(),
@@ -732,6 +799,20 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
         // become facts, once every string capture is in.
         if let (Some(name), Some(expr)) = (getter_name, getter_return) {
             getters.push(Getter { name, expr });
+        }
+        // One call with its argument spans (the multi-line-call
+        // iteration): the whole call and its arguments, kept with
+        // whether the call spans lines - a single-line call is
+        // text the line engine already saw whole.
+        if let (Some(span), Some(args_node)) = (flat_call, flat_args) {
+            let multiline = text
+                .get(span.start..span.end)
+                .is_some_and(|call| call.contains('\n'));
+            calls.push(CallFacts {
+                span,
+                args: arg_spans(args_node),
+                multiline,
+            });
         }
     }
     // A declared name belongs to the smallest declaration range
@@ -817,6 +898,8 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     });
     getters.sort_by_key(|getter| (getter.name.start, getter.expr.start));
     getters.dedup_by(|a, b| a.name == b.name && a.expr == b.expr);
+    calls.sort_by_key(|call| (call.span.start, call.span.end));
+    calls.dedup_by(|a, b| a.span == b.span);
     Discrimination {
         comments,
         strings,
@@ -836,6 +919,7 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
         funcs,
         kwargs,
         getters,
+        calls,
     }
 }
 
@@ -887,6 +971,23 @@ fn int_literal(raw: &str) -> Option<u64> {
     } else {
         raw.parse::<u64>().ok()
     }
+}
+
+/// The identifier an argument's text starts with: a slice, an
+/// index or a method chain of a variable still names the variable.
+/// None when the text starts with anything else (a literal, a
+/// quote, an operator).
+fn leading_identifier(raw: Option<&str>) -> Option<String> {
+    let raw = raw?.trim_start();
+    let mut chars = raw.chars();
+    let first = chars.next()?;
+    if !first.is_ascii_alphabetic() && first != '_' {
+        return None;
+    }
+    let identifier: String = std::iter::once(first)
+        .chain(chars.take_while(|c| c.is_ascii_alphanumeric() || *c == '_'))
+        .collect();
+    Some(identifier)
 }
 
 #[cfg(test)]

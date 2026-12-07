@@ -25,6 +25,15 @@
 (macro_invocation (token_tree) @call.args)
 (call_expression arguments: (arguments) @call.args)
 
+;; --- The multi-line-call facts (the `call_argument` and
+;; `argument_alias` analyses): every call node with its argument
+;; container, so the engine can flatten a call that spans lines and
+;; scan it as one, and confirm a key reused as an IV or nonce. The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(call_expression arguments: (arguments) @flat.args) @flat.call
+
 ;; println!(...), format!(...), write!(...): the printing macros.
 (macro_invocation
   macro: (identifier) @prose.fn

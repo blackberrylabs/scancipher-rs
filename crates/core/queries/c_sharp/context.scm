@@ -24,13 +24,22 @@
 ;; argument belongs to.
 (invocation_expression arguments: (argument_list) @call.args)
 
+;; --- The multi-line-call facts (the `call_argument` and
+;; `argument_alias` analyses): every call node with its argument
+;; container, so the engine can flatten a call that spans lines and
+;; scan it as one, and confirm a key reused as an IV or nonce. The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(invocation_expression arguments: (argument_list) @flat.args) @flat.call
+
 ;; Console.WriteLine(...), String.Format(...),
 ;; logger.LogInformation(...): the receiver is arbitrary, the
 ;; member name carries the semantics.
 (invocation_expression
   function: (member_access_expression name: (identifier) @prose.fn)
   arguments: (argument_list) @prose.args
-  (#match? @prose.fn "^(?i)(write|writeline|writeasync|writelineasync|format|log|loginformation|logwarning|logerror|logdebug|logtrace|logcritical|logformat|debug|info|warn|warning|error|fatal|trace|fail|print|println|printf)$"))
+  (#match? @prose.fn "^(?i)(write|writeline|writeasync|writelineasync|format|log|loginformation|logwarning|logerror|logdebug|logtrace|logcritical|logformat|information|debug|info|warn|warning|error|fatal|trace|fail|print|println|printf)$"))
 
 ;; Receiver attribution: obj.Method(...), and Type name =
 ;; initializer declarations (locals and fields share the

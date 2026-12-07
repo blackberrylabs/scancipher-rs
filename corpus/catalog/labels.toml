@@ -1,0 +1,2446 @@
+# Catalog corpus labels: one expect per (file, line, category), one
+# clean per line that must carry no finding at all. Same shape as the
+# blind corpora labels.
+
+[[expect]]
+file = "py/catalog.py"
+line = 7
+category = "broken-algorithm"
+algorithm = "MD5 through hashlib"
+
+[[expect]]
+file = "py/catalog.py"
+line = 9
+category = "broken-algorithm"
+algorithm = "SHA-1 through hashlib"
+
+[[expect]]
+file = "py/catalog.py"
+line = 11
+category = "broken-algorithm"
+algorithm = "MD5 selected through hashlib.new"
+
+[[expect]]
+file = "py/catalog.py"
+line = 13
+category = "broken-algorithm"
+algorithm = "SHA-1 selected through hashlib.new"
+
+[[expect]]
+file = "py/catalog.py"
+line = 15
+category = "broken-algorithm"
+algorithm = "RC4 through PyCryptodome"
+
+[[expect]]
+file = "py/catalog.py"
+line = 17
+category = "broken-algorithm"
+algorithm = "DES through PyCryptodome"
+
+[[expect]]
+file = "py/catalog.py"
+line = 21
+category = "deprecated-algorithm"
+algorithm = "3DES through PyCryptodome"
+
+[[expect]]
+file = "py/catalog.py"
+line = 23
+category = "deprecated-algorithm"
+algorithm = "Blowfish through PyCryptodome"
+
+[[expect]]
+file = "py/catalog.py"
+line = 27
+category = "short-key"
+algorithm = "RSA-1024 through PyCryptodome"
+
+[[expect]]
+file = "py/catalog.py"
+line = 32
+category = "short-key"
+algorithm = "RSA-1024 through a key-size wrapper"
+
+[[expect]]
+file = "py/catalog.py"
+line = 35
+category = "short-key"
+algorithm = "weak curve secp192r1 through cryptography"
+
+[[expect]]
+file = "py/catalog.py"
+line = 39
+category = "weak-mode"
+algorithm = "AES-ECB through PyCryptodome"
+
+[[expect]]
+file = "py/catalog.py"
+line = 43
+category = "weak-iv"
+algorithm = "hardcoded IV string"
+
+[[expect]]
+file = "py/catalog.py"
+line = 45
+category = "weak-iv"
+algorithm = "literal IV in a PyCryptodome CBC call"
+
+[[expect]]
+file = "py/catalog.py"
+line = 48
+category = "weak-iv"
+algorithm = "literal IV passed to modes.CBC"
+
+[[expect]]
+file = "py/catalog.py"
+line = 52
+category = "insecure-randomness"
+algorithm = "token from random.randint"
+
+[[expect]]
+file = "py/catalog.py"
+line = 54
+category = "insecure-randomness"
+algorithm = "choice from random.choice"
+
+[[expect]]
+file = "py/catalog.py"
+line = 56
+category = "insecure-randomness"
+algorithm = "random module draw for a session id"
+
+[[expect]]
+file = "py/catalog.py"
+line = 58
+category = "insecure-randomness"
+algorithm = "PRNG seeded with a fixed value"
+
+[[expect]]
+file = "py/catalog.py"
+line = 65
+category = "quantum-risk"
+algorithm = "RSA key generation through PyCryptodome"
+
+[[expect]]
+file = "py/catalog.py"
+line = 68
+category = "quantum-risk"
+algorithm = "RSA PKCS1_OAEP through PyCryptodome"
+
+[[expect]]
+file = "py/catalog.py"
+line = 71
+category = "quantum-risk"
+algorithm = "X25519 through the cryptography library"
+
+[[expect]]
+file = "py/catalog.py"
+line = 74
+category = "quantum-risk"
+algorithm = "Ed25519 through the cryptography library"
+
+[[expect]]
+file = "py/catalog.py"
+line = 75
+category = "quantum-risk"
+algorithm = "RS256 JWT algorithm name"
+
+[[expect]]
+file = "py/catalog.py"
+line = 78
+category = "pqc-detected"
+algorithm = "ML-KEM key generation"
+
+[[expect]]
+file = "py/catalog.py"
+line = 79
+category = "pqc-detected"
+algorithm = "SLH-DSA algorithm selection"
+
+[[expect]]
+file = "py/catalog.py"
+line = 82
+category = "pqc-detected"
+algorithm = "Kyber round-3 name"
+
+[[expect]]
+file = "js/catalog.js"
+line = 6
+category = "broken-algorithm"
+algorithm = "MD5 through Node createHash"
+
+[[expect]]
+file = "js/catalog.js"
+line = 9
+category = "broken-algorithm"
+algorithm = "SHA-1 through Node createHash"
+
+[[expect]]
+file = "js/catalog.js"
+line = 12
+category = "broken-algorithm"
+algorithm = "HMAC-MD5 through Node createHmac"
+
+[[expect]]
+file = "js/catalog.js"
+line = 15
+category = "broken-algorithm"
+algorithm = "HMAC-SHA1 through Node createHmac"
+
+[[expect]]
+file = "js/catalog.js"
+line = 18
+category = "broken-algorithm"
+algorithm = "DES-CBC through Node createCipheriv"
+
+[[expect]]
+file = "js/catalog.js"
+line = 21
+category = "broken-algorithm"
+algorithm = "RC4 through Node createCipheriv"
+
+[[expect]]
+file = "js/catalog.js"
+line = 24
+category = "broken-algorithm"
+algorithm = "CryptoJS MD5"
+
+[[expect]]
+file = "js/catalog.js"
+line = 27
+category = "broken-algorithm"
+algorithm = "CryptoJS HMAC-SHA1"
+
+[[expect]]
+file = "js/catalog.js"
+line = 30
+category = "broken-algorithm"
+algorithm = "CryptoJS DES"
+
+[[expect]]
+file = "js/catalog.js"
+line = 39
+category = "deprecated-algorithm"
+algorithm = "3DES through Node createCipheriv"
+
+[[expect]]
+file = "js/catalog.js"
+line = 42
+category = "deprecated-algorithm"
+algorithm = "Blowfish through Node createCipheriv"
+
+[[expect]]
+file = "js/catalog.js"
+line = 49
+category = "short-key"
+algorithm = "Diffie-Hellman through Node createDiffieHellman"
+
+[[expect]]
+file = "js/catalog.js"
+line = 52
+category = "short-key"
+algorithm = "RSA key pair at 1024 bits through generateKeyPairSync"
+
+[[expect]]
+file = "js/catalog.js"
+line = 56
+category = "quantum-risk"
+algorithm = "RSA key pair at 3072 bits through generateKeyPairSync"
+
+[[expect]]
+file = "js/catalog.js"
+line = 60
+category = "weak-mode"
+algorithm = "AES-ECB through Node createCipheriv"
+
+[[expect]]
+file = "js/catalog.js"
+line = 63
+category = "weak-iv"
+algorithm = "fixed all-zero GCM nonce through Buffer.alloc"
+
+[[expect]]
+file = "js/catalog.js"
+line = 66
+category = "weak-iv"
+algorithm = "literal IV through Buffer.from"
+
+[[expect]]
+file = "js/catalog.js"
+line = 69
+category = "weak-iv"
+algorithm = "IV derived from the key"
+
+[[expect]]
+file = "js/catalog.js"
+line = 73
+category = "weak-iv"
+algorithm = "IV set from the key on a cipher object"
+
+[[expect]]
+file = "js/catalog.js"
+line = 80
+category = "weak-iv"
+algorithm = "literal IV on the next line of a multi-line call"
+
+[[expect]]
+file = "js/catalog.js"
+line = 88
+category = "insecure-randomness"
+algorithm = "Math.random for a token"
+
+[[expect]]
+file = "js/catalog.js"
+line = 96
+category = "insecure-randomness"
+algorithm = "hand-rolled mulberry32 PRNG seeded with a fixed value"
+
+[[expect]]
+file = "js/catalog.js"
+line = 98
+category = "insecure-randomness"
+algorithm = "seedrandom library with a fixed seed"
+
+[[expect]]
+file = "js/catalog.js"
+line = 109
+category = "quantum-risk"
+algorithm = "RSA-OAEP through WebCrypto"
+
+[[expect]]
+file = "js/catalog.js"
+line = 112
+category = "quantum-risk"
+algorithm = "ECDSA through WebCrypto"
+
+[[expect]]
+file = "js/catalog.js"
+line = 115
+category = "quantum-risk"
+algorithm = "ES256 JWT algorithm header"
+
+[[expect]]
+file = "js/catalog.js"
+line = 118
+category = "quantum-risk"
+algorithm = "RS256 JWT algorithm list"
+
+[[expect]]
+file = "js/catalog.js"
+line = 120
+category = "pqc-detected"
+algorithm = "liboqs binding"
+
+[[expect]]
+file = "js/catalog.js"
+line = 122
+category = "pqc-detected"
+algorithm = "Falcon signature through liboqs"
+
+[[expect]]
+file = "js/catalog.js"
+line = 125
+category = "pqc-detected"
+algorithm = "Kyber round-3 name"
+
+[[expect]]
+file = "js/catalog.ts"
+line = 5
+category = "broken-algorithm"
+algorithm = "HMAC-SHA1 through Node createHmac (TypeScript)"
+
+[[expect]]
+file = "js/catalog.ts"
+line = 8
+category = "broken-algorithm"
+algorithm = "DES-CBC through Node createCipheriv (TypeScript)"
+
+[[expect]]
+file = "js/catalog.ts"
+line = 14
+category = "weak-iv"
+algorithm = "fixed-fill GCM nonce through Buffer.alloc (TypeScript)"
+
+[[expect]]
+file = "js/catalog.ts"
+line = 17
+category = "weak-iv"
+algorithm = "IV derived from the key (TypeScript)"
+
+[[expect]]
+file = "js/catalog.ts"
+line = 23
+category = "insecure-randomness"
+algorithm = "hand-rolled xorshift PRNG seeded with a fixed value (TypeScript)"
+
+[[expect]]
+file = "js/catalog.ts"
+line = 26
+category = "quantum-risk"
+algorithm = "ES256 JWT algorithm header (TypeScript)"
+
+[[expect]]
+file = "js/catalog.ts"
+line = 29
+category = "pqc-detected"
+algorithm = "Falcon signature through liboqs (TypeScript)"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 7
+category = "broken-algorithm"
+algorithm = "MD5 through MessageDigest.getInstance"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 10
+category = "broken-algorithm"
+algorithm = "SHA-1 through MessageDigest.getInstance"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 13
+category = "broken-algorithm"
+algorithm = "hyphenless SHA1 through MessageDigest.getInstance"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 16
+category = "broken-algorithm"
+algorithm = "HMAC-SHA1 through Mac.getInstance"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 21
+category = "broken-algorithm"
+algorithm = "HMAC-MD5 through Mac.getInstance"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 26
+category = "broken-algorithm"
+algorithm = "HMAC-SHA1 key through KeyGenerator.getInstance"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 29
+category = "broken-algorithm"
+algorithm = "HMAC-SHA1 through SecretKeySpec"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 32
+category = "broken-algorithm"
+algorithm = "DES through Cipher.getInstance"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 35
+category = "broken-algorithm"
+algorithm = "RC4 through Cipher.getInstance"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 46
+category = "deprecated-algorithm"
+algorithm = "3DES through Cipher.getInstance"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 53
+category = "short-key"
+algorithm = "RSA-1024 through a KeyPairGenerator initialize"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 58
+category = "short-key"
+algorithm = "EC-192 through a receiver-bound generator initialize"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 65
+category = "weak-mode"
+algorithm = "AES-ECB through Cipher.getInstance"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 68
+category = "weak-mode"
+algorithm = "AES without a mode defaults to ECB"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 70
+category = "weak-iv"
+algorithm = "static IV byte array"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 71
+category = "weak-iv"
+algorithm = "byte array IV declaration whose initializer follows"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 74
+category = "insecure-randomness"
+algorithm = "java.util.Random for a token"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 77
+category = "insecure-randomness"
+algorithm = "seeded java.util.Random"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 86
+category = "quantum-risk"
+algorithm = "RSA key pair generation through the JCA"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 91
+category = "quantum-risk"
+algorithm = "RSA signature through the JCA"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 94
+category = "quantum-risk"
+algorithm = "XDH key agreement through the JCA"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 97
+category = "quantum-risk"
+algorithm = "EdDSA key pair through the JCA"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 100
+category = "quantum-risk"
+algorithm = "ES256 JWT through JJWT"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 103
+category = "quantum-risk"
+algorithm = "ECDSA256 JWT through the auth0 library"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 106
+category = "pqc-detected"
+algorithm = "ML-DSA through the JCA"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 108
+category = "pqc-detected"
+algorithm = "Dilithium round-3 name"
+
+[[expect]]
+file = "java/Catalog.java"
+line = 109
+category = "pqc-detected"
+algorithm = "Kyber round-3 name"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 7
+category = "broken-algorithm"
+algorithm = "SHA-1 through MessageDigest.getInstance"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 10
+category = "broken-algorithm"
+algorithm = "HMAC-SHA1 through Mac.getInstance"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 15
+category = "broken-algorithm"
+algorithm = "DES through Cipher.getInstance"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 26
+category = "deprecated-algorithm"
+algorithm = "3DES through Cipher.getInstance"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 32
+category = "short-key"
+algorithm = "RSA-512 inside an apply block on the generator"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 36
+category = "short-key"
+algorithm = "EC-192 on a receiver-bound generator"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 40
+category = "weak-mode"
+algorithm = "AES-ECB through Cipher.getInstance"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 43
+category = "weak-iv"
+algorithm = "IV set from the key on a cipher"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 46
+category = "broken-algorithm"
+algorithm = "SHA-1 certificate pin across two lines"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 51
+category = "insecure-randomness"
+algorithm = "Kotlin new-less Random for a token"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 54
+category = "insecure-randomness"
+algorithm = "random draw from an integer range"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 62
+category = "quantum-risk"
+algorithm = "RSA key pair generation through the JCA"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 67
+category = "quantum-risk"
+algorithm = "EC key pair generation through the JCA"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 70
+category = "quantum-risk"
+algorithm = "ES256 JWT through JJWT"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 73
+category = "quantum-risk"
+algorithm = "Ed25519 key pair through the JCA"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 76
+category = "pqc-detected"
+algorithm = "ML-DSA through the JCA"
+
+[[expect]]
+file = "kt/Catalog.kt"
+line = 78
+category = "pqc-detected"
+algorithm = "Kyber round-3 name"
+
+[[expect]]
+file = "go/catalog.go"
+line = 25
+category = "broken-algorithm"
+algorithm = "SHA-1 through the Go standard library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 28
+category = "broken-algorithm"
+algorithm = "MD5 through the Go standard library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 31
+category = "broken-algorithm"
+algorithm = "MD5 hash object"
+
+[[expect]]
+file = "go/catalog.go"
+line = 34
+category = "broken-algorithm"
+algorithm = "RC4 through the Go standard library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 37
+category = "broken-algorithm"
+algorithm = "DES through the Go standard library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 43
+category = "deprecated-algorithm"
+algorithm = "3DES through the Go extended library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 46
+category = "deprecated-algorithm"
+algorithm = "Blowfish through the Go extended library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 55
+category = "short-key"
+algorithm = "RSA-1024 through the Go standard library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 59
+category = "short-key"
+algorithm = "DSA L1024N160 parameters"
+
+[[expect]]
+file = "go/catalog.go"
+line = 62
+category = "quantum-risk"
+algorithm = "RSA-2048 key pair generation through the Go standard library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 65
+category = "weak-mode"
+algorithm = "block-by-block encryption is ECB by hand"
+
+[[expect]]
+file = "go/catalog.go"
+line = 68
+category = "weak-iv"
+algorithm = "fixed nonce byte slice"
+
+[[expect]]
+file = "go/catalog.go"
+line = 76
+category = "insecure-randomness"
+algorithm = "math/rand draw for a token"
+
+[[expect]]
+file = "go/catalog.go"
+line = 79
+category = "insecure-randomness"
+algorithm = "math/rand seeded with a fixed value"
+
+[[expect]]
+file = "go/catalog.go"
+line = 83
+category = "insecure-randomness"
+algorithm = "aliased math/rand import"
+
+[[expect]]
+file = "go/catalog.go"
+line = 89
+category = "quantum-risk"
+algorithm = "RSA signature through the Go standard library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 92
+category = "quantum-risk"
+algorithm = "ECDSA P-256 through the Go standard library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 97
+category = "quantum-risk"
+algorithm = "ECDH key agreement through the Go standard library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 100
+category = "quantum-risk"
+algorithm = "Ed25519 key generation through the Go standard library"
+
+[[expect]]
+file = "go/catalog.go"
+line = 102
+category = "pqc-detected"
+algorithm = "circl post-quantum package"
+
+[[expect]]
+file = "go/catalog.go"
+line = 104
+category = "pqc-detected"
+algorithm = "Kyber round-3 name"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 13
+category = "broken-algorithm"
+algorithm = "SHA-1 through RustCrypto"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 16
+category = "broken-algorithm"
+algorithm = "MD5 through RustCrypto"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 19
+category = "broken-algorithm"
+algorithm = "HMAC-SHA1 through the RustCrypto Hmac type parameter"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 24
+category = "broken-algorithm"
+algorithm = "DES through RustCrypto"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 35
+category = "deprecated-algorithm"
+algorithm = "Blowfish through RustCrypto"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 43
+category = "short-key"
+algorithm = "RSA-1024 through the rsa crate"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 48
+category = "short-key"
+algorithm = "DSA_1024_160 through the dsa crate"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 56
+category = "weak-mode"
+algorithm = "raw AES block cipher used outside a mode"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 62
+category = "weak-mode"
+algorithm = "ECB through the RustCrypto ecb crate"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 66
+category = "weak-iv"
+algorithm = "static IV byte constant"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 68
+category = "weak-iv"
+algorithm = "literal IV in a Some() argument"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 77
+category = "insecure-randomness"
+algorithm = "StdRng seeded with a fixed value"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 81
+category = "insecure-randomness"
+algorithm = "SmallRng for a token"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 85
+category = "insecure-randomness"
+algorithm = "token derived from the clock"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 94
+category = "quantum-risk"
+algorithm = "RSA-2048 through the rsa crate"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 97
+category = "quantum-risk"
+algorithm = "ring ECDSA_P256 constant"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 101
+category = "quantum-risk"
+algorithm = "Ed25519 signing key through ed25519-dalek"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 103
+category = "quantum-risk"
+algorithm = "X25519 static secret through x25519-dalek"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 107
+category = "quantum-risk"
+algorithm = "openssl RSA key generation"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 110
+category = "pqc-detected"
+algorithm = "ML-KEM through the ml-kem crate"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 114
+category = "pqc-detected"
+algorithm = "liboqs binding"
+
+[[expect]]
+file = "rs/catalog.rs"
+line = 117
+category = "pqc-detected"
+algorithm = "Falcon round-3 name"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 7
+category = "broken-algorithm"
+algorithm = "MD5 through the .NET crypto service provider"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 12
+category = "broken-algorithm"
+algorithm = "SHA-1 through the .NET crypto service provider"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 17
+category = "broken-algorithm"
+algorithm = "HMAC-MD5 through the .NET HMAC class"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 22
+category = "broken-algorithm"
+algorithm = "HMAC-SHA1 through the .NET HMAC class"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 25
+category = "broken-algorithm"
+algorithm = "MD5 through the .NET factory"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 28
+category = "broken-algorithm"
+algorithm = "DES through the .NET crypto service provider"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 33
+category = "broken-algorithm"
+algorithm = "RC4 through the BouncyCastle engine"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 44
+category = "deprecated-algorithm"
+algorithm = "3DES through the .NET crypto service provider"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 49
+category = "deprecated-algorithm"
+algorithm = "Blowfish through the BouncyCastle engine"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 61
+category = "short-key"
+algorithm = "RSA-512 through the .NET crypto service provider"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 65
+category = "short-key"
+algorithm = "DSA-1024 through the .NET crypto service provider"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 69
+category = "quantum-risk"
+algorithm = "RSA-2048 through the .NET crypto service provider"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 74
+category = "weak-mode"
+algorithm = "ECB through the .NET CipherMode"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 84
+category = "weak-mode"
+algorithm = "block-by-block ProcessBlock loop is ECB by hand"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 90
+category = "weak-iv"
+algorithm = "IV set from an encoded literal"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 92
+category = "weak-iv"
+algorithm = "static IV byte array"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 95
+category = "weak-iv"
+algorithm = "IV set from the key"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 97
+category = "weak-iv"
+algorithm = "byte array IV declaration whose initializer follows"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 105
+category = "insecure-randomness"
+algorithm = "System.Random for a token"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 110
+category = "insecure-randomness"
+algorithm = "seeded System.Random"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 119
+category = "quantum-risk"
+algorithm = "ECDsa through the .NET Create factory"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 124
+category = "quantum-risk"
+algorithm = "ECDsa through the CNG class"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 129
+category = "quantum-risk"
+algorithm = "RSA through the .NET Create factory"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 132
+category = "quantum-risk"
+algorithm = "RS256 JWT algorithm through SecurityAlgorithms"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 133
+category = "quantum-risk"
+algorithm = "ES256 JWT algorithm through SecurityAlgorithms"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 134
+category = "pqc-detected"
+algorithm = "ML-DSA algorithm name"
+
+[[expect]]
+file = "cs/Catalog.cs"
+line = 135
+category = "pqc-detected"
+algorithm = "Kyber round-3 name"
+
+[[expect]]
+file = "c/catalog.c"
+line = 10
+category = "broken-algorithm"
+algorithm = "MD5 through the OpenSSL EVP API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 14
+category = "broken-algorithm"
+algorithm = "SHA-1 through the OpenSSL EVP API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 18
+category = "broken-algorithm"
+algorithm = "MD5 low-level init"
+
+[[expect]]
+file = "c/catalog.c"
+line = 22
+category = "broken-algorithm"
+algorithm = "DES through the OpenSSL low-level API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 27
+category = "broken-algorithm"
+algorithm = "RC4 through the OpenSSL low-level API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 32
+category = "broken-algorithm"
+algorithm = "MD5 through mbed TLS"
+
+[[expect]]
+file = "c/catalog.c"
+line = 40
+category = "deprecated-algorithm"
+algorithm = "3DES through the OpenSSL EVP API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 44
+category = "deprecated-algorithm"
+algorithm = "Blowfish through the OpenSSL EVP API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 48
+category = "deprecated-algorithm"
+algorithm = "3DES through mbed TLS"
+
+[[expect]]
+file = "c/catalog.c"
+line = 56
+category = "short-key"
+algorithm = "RSA-1024 through the OpenSSL EVP API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 60
+category = "short-key"
+algorithm = "RSA-1024 through mbed TLS"
+
+[[expect]]
+file = "c/catalog.c"
+line = 64
+category = "quantum-risk"
+algorithm = "RSA-2048 through the OpenSSL EVP API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 68
+category = "weak-mode"
+algorithm = "AES-ECB through the OpenSSL EVP API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 72
+category = "weak-mode"
+algorithm = "AES-ECB through mbed TLS"
+
+[[expect]]
+file = "c/catalog.c"
+line = 76
+category = "weak-iv"
+algorithm = "fixed literal IV buffer"
+
+[[expect]]
+file = "c/catalog.c"
+line = 80
+category = "weak-iv"
+algorithm = "fixed IV byte initializer"
+
+[[expect]]
+file = "c/catalog.c"
+line = 87
+category = "insecure-randomness"
+algorithm = "rand() for a token"
+
+[[expect]]
+file = "c/catalog.c"
+line = 91
+category = "insecure-randomness"
+algorithm = "rand() seeded with a fixed value"
+
+[[expect]]
+file = "c/catalog.c"
+line = 96
+category = "insecure-randomness"
+algorithm = "rand() seeded with a hex constant"
+
+[[expect]]
+file = "c/catalog.c"
+line = 105
+category = "quantum-risk"
+algorithm = "RSA key generation context through the OpenSSL EVP API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 110
+category = "quantum-risk"
+algorithm = "X25519 raw key through the OpenSSL EVP API"
+
+[[expect]]
+file = "c/catalog.c"
+line = 114
+category = "quantum-risk"
+algorithm = "RSA-2048 through mbed TLS"
+
+[[expect]]
+file = "c/catalog.c"
+line = 118
+category = "quantum-risk"
+algorithm = "Ed25519 signing through mbed TLS"
+
+[[expect]]
+file = "c/catalog.c"
+line = 122
+category = "pqc-detected"
+algorithm = "Dilithium round-3 name through liboqs"
+
+[[expect]]
+file = "c/catalog.c"
+line = 126
+category = "pqc-detected"
+algorithm = "Kyber round-3 name through liboqs"
+
+[[expect]]
+file = "php/catalog.php"
+line = 6
+category = "broken-algorithm"
+algorithm = "MD5 through the hash function"
+
+[[expect]]
+file = "php/catalog.php"
+line = 10
+category = "broken-algorithm"
+algorithm = "SHA-1 through the hash function"
+
+[[expect]]
+file = "php/catalog.php"
+line = 14
+category = "broken-algorithm"
+algorithm = "HMAC-SHA1 through hash_hmac"
+
+[[expect]]
+file = "php/catalog.php"
+line = 18
+category = "broken-algorithm"
+algorithm = "MD5 through the md5 function"
+
+[[expect]]
+file = "php/catalog.php"
+line = 22
+category = "broken-algorithm"
+algorithm = "RC4 through a single-line openssl_encrypt call"
+
+[[expect]]
+file = "php/catalog.php"
+line = 28
+category = "broken-algorithm"
+algorithm = "RC4 through a multi-line openssl_encrypt call"
+
+[[expect]]
+file = "php/catalog.php"
+line = 35
+category = "broken-algorithm"
+algorithm = "mcrypt RC4 constant"
+
+[[expect]]
+file = "php/catalog.php"
+line = 47
+category = "deprecated-algorithm"
+algorithm = "3DES through a single-line openssl_encrypt call"
+
+[[expect]]
+file = "php/catalog.php"
+line = 51
+category = "deprecated-algorithm"
+algorithm = "Blowfish through a single-line openssl_encrypt call"
+
+[[expect]]
+file = "php/catalog.php"
+line = 55
+category = "deprecated-algorithm"
+algorithm = "mcrypt 3DES constant"
+
+[[expect]]
+file = "php/catalog.php"
+line = 64
+category = "short-key"
+algorithm = "RSA-1024 through openssl_pkey_new"
+
+[[expect]]
+file = "php/catalog.php"
+line = 68
+category = "quantum-risk"
+algorithm = "RSA-2048 through openssl_pkey_new"
+
+[[expect]]
+file = "php/catalog.php"
+line = 72
+category = "weak-mode"
+algorithm = "ECB through mcrypt"
+
+[[expect]]
+file = "php/catalog.php"
+line = 76
+category = "weak-iv"
+algorithm = "hardcoded IV string"
+
+[[expect]]
+file = "php/catalog.php"
+line = 85
+category = "weak-iv"
+algorithm = "literal IV on the last line of a multi-line openssl_encrypt call"
+
+[[expect]]
+file = "php/catalog.php"
+line = 94
+category = "insecure-randomness"
+algorithm = "mt_rand for a token"
+
+[[expect]]
+file = "php/catalog.php"
+line = 98
+category = "insecure-randomness"
+algorithm = "rand for a token"
+
+[[expect]]
+file = "php/catalog.php"
+line = 102
+category = "insecure-randomness"
+algorithm = "uniqid for a token"
+
+[[expect]]
+file = "php/catalog.php"
+line = 106
+category = "insecure-randomness"
+algorithm = "str_shuffle for a token"
+
+[[expect]]
+file = "php/catalog.php"
+line = 114
+category = "quantum-risk"
+algorithm = "RSA signing through openssl_sign"
+
+[[expect]]
+file = "php/catalog.php"
+line = 119
+category = "quantum-risk"
+algorithm = "RSA through phpseclib"
+
+[[expect]]
+file = "php/catalog.php"
+line = 123
+category = "quantum-risk"
+algorithm = "Ed25519 through the sodium bindings"
+
+[[expect]]
+file = "php/catalog.php"
+line = 127
+category = "quantum-risk"
+algorithm = "X25519 key agreement through the sodium bindings"
+
+[[expect]]
+file = "php/catalog.php"
+line = 129
+category = "quantum-risk"
+algorithm = "ES256 JWT algorithm name"
+
+[[expect]]
+file = "php/catalog.php"
+line = 130
+category = "pqc-detected"
+algorithm = "ML-KEM algorithm name"
+
+[[expect]]
+file = "php/catalog.php"
+line = 131
+category = "pqc-detected"
+algorithm = "Kyber round-3 name"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 6
+category = "broken-algorithm"
+algorithm = "MD5 through Ruby's OpenSSL digest"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 9
+category = "broken-algorithm"
+algorithm = "SHA-1 through Ruby's OpenSSL digest"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 12
+category = "broken-algorithm"
+algorithm = "HMAC-MD5 through Ruby's OpenSSL HMAC"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 21
+category = "deprecated-algorithm"
+algorithm = "3DES through Ruby's OpenSSL cipher"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 27
+category = "deprecated-algorithm"
+algorithm = "Blowfish through Ruby's OpenSSL cipher"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 40
+category = "short-key"
+algorithm = "RSA-1024 through Ruby's OpenSSL PKey"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 43
+category = "quantum-risk"
+algorithm = "RSA-2048 through Ruby's OpenSSL PKey"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 46
+category = "weak-mode"
+algorithm = "AES-ECB through Ruby's OpenSSL cipher"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 55
+category = "weak-iv"
+algorithm = "hardcoded IV string on a cipher"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 62
+category = "weak-iv"
+algorithm = "IV set from the key"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 65
+category = "weak-iv"
+algorithm = "static IV constant"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 70
+category = "insecure-randomness"
+algorithm = "Kernel#rand for a token"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 73
+category = "insecure-randomness"
+algorithm = "Kernel#srand seeded with a fixed value"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 77
+category = "insecure-randomness"
+algorithm = "Kernel#srand seeded from the clock"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 81
+category = "insecure-randomness"
+algorithm = "seeded Random instance"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 85
+category = "insecure-randomness"
+algorithm = "Array#sample for a token"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 91
+category = "quantum-risk"
+algorithm = "RSA through Ruby's OpenSSL PKey"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 94
+category = "quantum-risk"
+algorithm = "EC through Ruby's OpenSSL PKey"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 97
+category = "quantum-risk"
+algorithm = "Ed25519 through RbNaCl"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 99
+category = "quantum-risk"
+algorithm = "ES256 JWT algorithm name"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 101
+category = "pqc-detected"
+algorithm = "Kyber round-3 name through a gem"
+
+[[expect]]
+file = "rb/catalog.rb"
+line = 103
+category = "pqc-detected"
+algorithm = "liboqs binding"
+
+[[clean]]
+file = "py/catalog.py"
+line = 18
+
+[[clean]]
+file = "py/catalog.py"
+line = 19
+
+[[clean]]
+file = "py/catalog.py"
+line = 24
+
+[[clean]]
+file = "py/catalog.py"
+line = 25
+
+[[clean]]
+file = "py/catalog.py"
+line = 36
+
+[[clean]]
+file = "py/catalog.py"
+line = 37
+
+[[clean]]
+file = "py/catalog.py"
+line = 40
+
+[[clean]]
+file = "py/catalog.py"
+line = 41
+
+[[clean]]
+file = "py/catalog.py"
+line = 42
+
+[[clean]]
+file = "py/catalog.py"
+line = 49
+
+[[clean]]
+file = "py/catalog.py"
+line = 50
+
+[[clean]]
+file = "py/catalog.py"
+line = 60
+
+[[clean]]
+file = "py/catalog.py"
+line = 61
+
+[[clean]]
+file = "py/catalog.py"
+line = 62
+
+[[clean]]
+file = "py/catalog.py"
+line = 63
+
+[[clean]]
+file = "py/catalog.py"
+line = 83
+
+[[clean]]
+file = "py/catalog.py"
+line = 84
+
+[[clean]]
+file = "js/catalog.js"
+line = 32
+
+[[clean]]
+file = "js/catalog.js"
+line = 33
+
+[[clean]]
+file = "js/catalog.js"
+line = 34
+
+[[clean]]
+file = "js/catalog.js"
+line = 35
+
+[[clean]]
+file = "js/catalog.js"
+line = 36
+
+[[clean]]
+file = "js/catalog.js"
+line = 37
+
+[[clean]]
+file = "js/catalog.js"
+line = 44
+
+[[clean]]
+file = "js/catalog.js"
+line = 45
+
+[[clean]]
+file = "js/catalog.js"
+line = 46
+
+[[clean]]
+file = "js/catalog.js"
+line = 84
+
+[[clean]]
+file = "js/catalog.js"
+line = 85
+
+[[clean]]
+file = "js/catalog.js"
+line = 86
+
+[[clean]]
+file = "js/catalog.js"
+line = 101
+
+[[clean]]
+file = "js/catalog.js"
+line = 102
+
+[[clean]]
+file = "js/catalog.js"
+line = 103
+
+[[clean]]
+file = "js/catalog.js"
+line = 104
+
+[[clean]]
+file = "js/catalog.js"
+line = 105
+
+[[clean]]
+file = "js/catalog.js"
+line = 106
+
+[[clean]]
+file = "js/catalog.js"
+line = 107
+
+[[clean]]
+file = "js/catalog.js"
+line = 126
+
+[[clean]]
+file = "js/catalog.js"
+line = 127
+
+[[clean]]
+file = "js/catalog.ts"
+line = 10
+
+[[clean]]
+file = "js/catalog.ts"
+line = 11
+
+[[clean]]
+file = "js/catalog.ts"
+line = 12
+
+[[clean]]
+file = "js/catalog.ts"
+line = 19
+
+[[clean]]
+file = "js/catalog.ts"
+line = 20
+
+[[clean]]
+file = "js/catalog.ts"
+line = 21
+
+[[clean]]
+file = "js/catalog.ts"
+line = 32
+
+[[clean]]
+file = "js/catalog.ts"
+line = 33
+
+[[clean]]
+file = "java/Catalog.java"
+line = 37
+
+[[clean]]
+file = "java/Catalog.java"
+line = 38
+
+[[clean]]
+file = "java/Catalog.java"
+line = 39
+
+[[clean]]
+file = "java/Catalog.java"
+line = 40
+
+[[clean]]
+file = "java/Catalog.java"
+line = 41
+
+[[clean]]
+file = "java/Catalog.java"
+line = 42
+
+[[clean]]
+file = "java/Catalog.java"
+line = 43
+
+[[clean]]
+file = "java/Catalog.java"
+line = 44
+
+[[clean]]
+file = "java/Catalog.java"
+line = 48
+
+[[clean]]
+file = "java/Catalog.java"
+line = 49
+
+[[clean]]
+file = "java/Catalog.java"
+line = 50
+
+[[clean]]
+file = "java/Catalog.java"
+line = 61
+
+[[clean]]
+file = "java/Catalog.java"
+line = 62
+
+[[clean]]
+file = "java/Catalog.java"
+line = 63
+
+[[clean]]
+file = "java/Catalog.java"
+line = 80
+
+[[clean]]
+file = "java/Catalog.java"
+line = 81
+
+[[clean]]
+file = "java/Catalog.java"
+line = 82
+
+[[clean]]
+file = "java/Catalog.java"
+line = 83
+
+[[clean]]
+file = "java/Catalog.java"
+line = 84
+
+[[clean]]
+file = "java/Catalog.java"
+line = 110
+
+[[clean]]
+file = "java/Catalog.java"
+line = 111
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 17
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 18
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 19
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 20
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 21
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 22
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 23
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 24
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 28
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 29
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 30
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 48
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 49
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 56
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 57
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 58
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 59
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 60
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 79
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 80
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 81
+
+[[clean]]
+file = "kt/Catalog.kt"
+line = 82
+
+[[clean]]
+file = "go/catalog.go"
+line = 39
+
+[[clean]]
+file = "go/catalog.go"
+line = 40
+
+[[clean]]
+file = "go/catalog.go"
+line = 41
+
+[[clean]]
+file = "go/catalog.go"
+line = 48
+
+[[clean]]
+file = "go/catalog.go"
+line = 49
+
+[[clean]]
+file = "go/catalog.go"
+line = 50
+
+[[clean]]
+file = "go/catalog.go"
+line = 51
+
+[[clean]]
+file = "go/catalog.go"
+line = 52
+
+[[clean]]
+file = "go/catalog.go"
+line = 53
+
+[[clean]]
+file = "go/catalog.go"
+line = 71
+
+[[clean]]
+file = "go/catalog.go"
+line = 72
+
+[[clean]]
+file = "go/catalog.go"
+line = 73
+
+[[clean]]
+file = "go/catalog.go"
+line = 74
+
+[[clean]]
+file = "go/catalog.go"
+line = 85
+
+[[clean]]
+file = "go/catalog.go"
+line = 86
+
+[[clean]]
+file = "go/catalog.go"
+line = 87
+
+[[clean]]
+file = "go/catalog.go"
+line = 108
+
+[[clean]]
+file = "go/catalog.go"
+line = 109
+
+[[clean]]
+file = "go/catalog.go"
+line = 110
+
+[[clean]]
+file = "go/catalog.go"
+line = 111
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 26
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 27
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 28
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 29
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 30
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 31
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 32
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 33
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 37
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 38
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 39
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 40
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 50
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 51
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 52
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 53
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 54
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 70
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 71
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 72
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 73
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 74
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 75
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 88
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 89
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 90
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 91
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 120
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 121
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 122
+
+[[clean]]
+file = "rs/catalog.rs"
+line = 123
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 36
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 37
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 38
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 39
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 40
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 41
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 52
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 53
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 54
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 55
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 56
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 57
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 58
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 99
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 100
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 101
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 102
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 113
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 114
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 115
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 116
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 136
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 137
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 138
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 139
+
+[[clean]]
+file = "cs/Catalog.cs"
+line = 140
+
+[[clean]]
+file = "c/catalog.c"
+line = 34
+
+[[clean]]
+file = "c/catalog.c"
+line = 35
+
+[[clean]]
+file = "c/catalog.c"
+line = 36
+
+[[clean]]
+file = "c/catalog.c"
+line = 37
+
+[[clean]]
+file = "c/catalog.c"
+line = 50
+
+[[clean]]
+file = "c/catalog.c"
+line = 51
+
+[[clean]]
+file = "c/catalog.c"
+line = 52
+
+[[clean]]
+file = "c/catalog.c"
+line = 53
+
+[[clean]]
+file = "c/catalog.c"
+line = 81
+
+[[clean]]
+file = "c/catalog.c"
+line = 82
+
+[[clean]]
+file = "c/catalog.c"
+line = 83
+
+[[clean]]
+file = "c/catalog.c"
+line = 84
+
+[[clean]]
+file = "c/catalog.c"
+line = 99
+
+[[clean]]
+file = "c/catalog.c"
+line = 100
+
+[[clean]]
+file = "c/catalog.c"
+line = 101
+
+[[clean]]
+file = "c/catalog.c"
+line = 102
+
+[[clean]]
+file = "c/catalog.c"
+line = 128
+
+[[clean]]
+file = "c/catalog.c"
+line = 129
+
+[[clean]]
+file = "c/catalog.c"
+line = 130
+
+[[clean]]
+file = "c/catalog.c"
+line = 131
+
+[[clean]]
+file = "c/catalog.c"
+line = 132
+
+[[clean]]
+file = "php/catalog.php"
+line = 37
+
+[[clean]]
+file = "php/catalog.php"
+line = 38
+
+[[clean]]
+file = "php/catalog.php"
+line = 39
+
+[[clean]]
+file = "php/catalog.php"
+line = 40
+
+[[clean]]
+file = "php/catalog.php"
+line = 41
+
+[[clean]]
+file = "php/catalog.php"
+line = 42
+
+[[clean]]
+file = "php/catalog.php"
+line = 43
+
+[[clean]]
+file = "php/catalog.php"
+line = 44
+
+[[clean]]
+file = "php/catalog.php"
+line = 57
+
+[[clean]]
+file = "php/catalog.php"
+line = 58
+
+[[clean]]
+file = "php/catalog.php"
+line = 59
+
+[[clean]]
+file = "php/catalog.php"
+line = 60
+
+[[clean]]
+file = "php/catalog.php"
+line = 61
+
+[[clean]]
+file = "php/catalog.php"
+line = 88
+
+[[clean]]
+file = "php/catalog.php"
+line = 89
+
+[[clean]]
+file = "php/catalog.php"
+line = 90
+
+[[clean]]
+file = "php/catalog.php"
+line = 91
+
+[[clean]]
+file = "php/catalog.php"
+line = 108
+
+[[clean]]
+file = "php/catalog.php"
+line = 109
+
+[[clean]]
+file = "php/catalog.php"
+line = 110
+
+[[clean]]
+file = "php/catalog.php"
+line = 111
+
+[[clean]]
+file = "php/catalog.php"
+line = 132
+
+[[clean]]
+file = "php/catalog.php"
+line = 133
+
+[[clean]]
+file = "php/catalog.php"
+line = 134
+
+[[clean]]
+file = "php/catalog.php"
+line = 135
+
+[[clean]]
+file = "php/catalog.php"
+line = 136
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 14
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 15
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 16
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 17
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 18
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 19
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 32
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 33
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 34
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 35
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 36
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 37
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 38
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 66
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 67
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 68
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 87
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 88
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 89
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 104
+
+[[clean]]
+file = "rb/catalog.rb"
+line = 105
+

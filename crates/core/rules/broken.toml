@@ -7,7 +7,7 @@ category = "broken-algorithm"
 severity = "high"
 algorithm = "MD5"
 pqc = "n/a"
-pattern = "(?i)(?:\\b|_)md[-_]?5(?:hex)?\\s*\\(|\\bmd[-_]?5::|\\bmd5\\.(?:new|sum)\\b|\\bevp_md5\\b|\\bmd5\\.create\\b|\\bdigest::md5\\b|\\bhash\\s*\\(\\s*[\"']md5[\"']|\\bweak::md5\\b|\\bmd5_(?:init|update|final)\\w*\\b|\\bopenssl_algo_md5\\b|\\bhashalgorithmname\\.md5\\b|\\bopenssl::digest\\.new\\s*\\(\\s*[\"']md5[\"']|\\bforge\\.md\\.md5\\b|\\bmbedtls_md5[A-Za-z0-9_]*[ \\t]*\\(|\\bMd5PasswordEncoder\\b|\\bMessageDigestPasswordEncoder[ \\t]*\\([ \\t]*[\"']MD5[\"']|\\bhash_hmac[ \\t]*\\([ \\t]*[\"']md5[\"']|\\bMD5Digest\\b|OpenSSL::HMAC\\.(?:hexdigest|digest)[ \\t]*\\([ \\t]*[\\\"']MD5[\\\"']|\\bOpenSSL::Digest::MD5\\b|\\bCryptoJS\\.HmacMD5\\b"
+pattern = "(?i)(?:\\b|_)md[-_]?5(?:hex)?\\s*\\(|\\bmd[-_]?5::|\\bmd5\\.(?:new|sum)\\b|\\bevp_md5\\b|\\bmd5\\.create\\b|\\bdigest::md5\\b|\\bhash\\s*\\(\\s*[\"']md5[\"']|\\bweak::md5\\b|\\bmd5_(?:init|update|final)\\w*\\b|\\bopenssl_algo_md5\\b|\\bhashalgorithmname\\.md5\\b|\\bopenssl::digest\\.new\\s*\\(\\s*[\"']md5[\"']|\\bforge\\.md\\.md5\\b|\\bmbedtls_md5[A-Za-z0-9_]*[ \\t]*\\(|\\bMd5PasswordEncoder\\b|\\bMessageDigestPasswordEncoder[ \\t]*\\([ \\t]*[\"']MD5[\"']|\\bhash_hmac[ \\t]*\\([ \\t]*[\"']md5[\"']|\\bMD5Digest\\b|OpenSSL::HMAC\\.(?:hexdigest|digest)[ \\t]*\\([ \\t]*[\\\"']MD5[\\\"']|\\bOpenSSL::Digest::MD5\\b|\\bCryptoJS\\.HmacMD5\\b|\\bMD5CryptoServiceProvider\\b|\\bHMACMD5\\b|\\bMac\\.getInstance[ \\t]*\\([ \\t]*[\\\"']HmacMD5[\\\"']|\\bKeyGenerator\\.getInstance[ \\t]*\\([ \\t]*[\\\"']HmacMD5[\\\"']|\\bSecretKeySpec[ \\t]*\\([ \\t]*[^)\\n]{0,80}[\\\"']HmacMD5[\\\"']|createHmac[ \\t]*\\([ \\t]*[\\\"']md[-_]?5[\\\"']|hmac[ \\t]*::[ \\t]*<[ \\t]*md[-_]?5[ \\t]*>|\\bhmac<[ \\t]*md[-_]?5[ \\t]*>"
 title = "Use of MD5"
 recommendation = "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures."
 replacement = "SHA-256"
@@ -47,6 +47,11 @@ replacement = "SHA-256"
 cwe = "CWE-327"
 referential = "NIST"
 
+[rule.tree]
+# Multi-line call arguments (the `call_argument` analysis): the MD5 name of a multi-line MessageDigest.getInstance
+# reaches the rule once the flattened call is scanned as one line.
+analysis = "call_argument"
+
 [[rule]]
 id = "MD5-NODE"
 category = "broken-algorithm"
@@ -67,7 +72,7 @@ category = "broken-algorithm"
 severity = "high"
 algorithm = "SHA-1"
 pqc = "n/a"
-pattern = "(?i)(?:\\b|_)sha[-_]?1\\s*\\(|\\bsha[-_]?1\\b[^\\n]{0,8}\\bnew\\s*\\(|\\bhashlib\\.sha[-_]?1\\b|\\bsha1\\.(?:new|sum)\\b|\\bsha[-_]?1::|\\bevp_sha1\\b|\\bsha1\\.create\\b|\\bdigest::sha1\\b|\\bweak::sha1\\b|\\bsubtle\\.digest\\s*\\(\\s*[\"']sha-1[\"']|\\bsha1_(?:init|update|final)\\w*\\b|\\bopenssl_algo_sha1\\b|\\bhashalgorithmname\\.sha1\\b|\\bopenssl::digest\\.new\\s*\\(\\s*[\"']sha[-_]?1[\"']|hash\\s*:\\s*[\"']sha-1[\"']|\\bhash[ \\t]*\\([ \\t]*[\"']sha[-_]?1[\"']|\\bhash_hmac[ \\t]*\\([ \\t]*[\"']sha[-_]?1[\"']|\\bforge\\.md\\.sha1\\b|\\bmbedtls_sha1[A-Za-z0-9_]*[ \\t]*\\(|\\bsha1digest\\b|\\bShaPasswordEncoder\\b|\\bLdapShaPasswordEncoder\\b|\\bMessageDigestPasswordEncoder[ \\t]*\\([ \\t]*[\"']SHA(?:-1|1)?[\"']|OpenSSL::HMAC\\.(?:hexdigest|digest)[ \\t]*\\([ \\t]*[\\\"']SHA[-_]?1[\\\"']|\\bOpenSSL::Digest::SHA1\\b|\\bCryptoJS\\.HmacSHA1\\b"
+pattern = "(?i)(?:\\b|_)sha[-_]?1\\s*\\(|\\bsha[-_]?1\\b[^\\n]{0,8}\\bnew\\s*\\(|\\bhashlib\\.sha[-_]?1\\b|\\bsha1\\.(?:new|sum)\\b|\\bsha[-_]?1::|\\bevp_sha1\\b|\\bsha1\\.create\\b|\\bdigest::sha1\\b|\\bweak::sha1\\b|\\bsubtle\\.digest\\s*\\(\\s*[\"']sha-1[\"']|\\bsha1_(?:init|update|final)\\w*\\b|\\bopenssl_algo_sha1\\b|\\bhashalgorithmname\\.sha1\\b|\\bopenssl::digest\\.new\\s*\\(\\s*[\"']sha[-_]?1[\"']|hash\\s*:\\s*[\"']sha-1[\"']|\\bhash[ \\t]*\\([ \\t]*[\"']sha[-_]?1[\"']|\\bhash_hmac[ \\t]*\\([ \\t]*[\"']sha[-_]?1[\"']|\\bforge\\.md\\.sha1\\b|\\bmbedtls_sha1[A-Za-z0-9_]*[ \\t]*\\(|\\bsha1digest\\b|\\bShaPasswordEncoder\\b|\\bLdapShaPasswordEncoder\\b|\\bMessageDigestPasswordEncoder[ \\t]*\\([ \\t]*[\"']SHA(?:-1|1)?[\"']|OpenSSL::HMAC\\.(?:hexdigest|digest)[ \\t]*\\([ \\t]*[\\\"']SHA[-_]?1[\\\"']|\\bOpenSSL::Digest::SHA1\\b|\\bCryptoJS\\.HmacSHA1\\b|\\bSHA1CryptoServiceProvider\\b|\\bHMACSHA1\\b|\\bMac\\.getInstance[ \\t]*\\([ \\t]*[\\\"']HmacSHA[-_]?1[\\\"']|\\bKeyGenerator\\.getInstance[ \\t]*\\([ \\t]*[\\\"']HmacSHA[-_]?1[\\\"']|\\bSecretKeySpec[ \\t]*\\([ \\t]*[^)\\n]{0,80}[\\\"']HmacSHA[-_]?1[\\\"']|createHmac[ \\t]*\\([ \\t]*[\\\"']sha[-_]?1[\\\"']|hmac[ \\t]*::[ \\t]*<[ \\t]*sha[-_]?1[ \\t]*>|\\bhmac<[ \\t]*sha[-_]?1[ \\t]*>"
 title = "Use of SHA-1"
 recommendation = "Replace SHA-1 with SHA-256; SHA-1 collisions are practical."
 replacement = "SHA-256"
@@ -95,12 +100,17 @@ severity = "high"
 algorithm = "SHA-1"
 pqc = "n/a"
 languages = ["java", "kt"]
-pattern = "(?i)MessageDigest\\.getInstance\\s*\\(\\s*[\"'](?:SHA-1|SHA)[\"']"
+pattern = "(?i)MessageDigest\\.getInstance\\s*\\(\\s*[\"'](?:SHA-1|SHA1|SHA_1|SHA)[\"']"
 title = "SHA-1 selected through Java MessageDigest"
 recommendation = "Replace SHA-1 with SHA-256; SHA-1 collisions are practical."
 replacement = "SHA-256"
 cwe = "CWE-327"
 referential = "NIST"
+
+[rule.tree]
+# Multi-line call arguments (the `call_argument` analysis): the SHA-1 name of a multi-line MessageDigest.getInstance
+# reaches the rule once the flattened call is scanned as one line.
+analysis = "call_argument"
 
 [[rule]]
 id = "SHA1-NODE"
@@ -122,12 +132,21 @@ category = "broken-algorithm"
 severity = "high"
 algorithm = "DES"
 pqc = "n/a"
-pattern = "(?i)\\bDES\\.new\\s*\\(|\\bdes\\.newcipher\\b|\\bcipher::des_(?:cbc|ecb|cfb|ofb)\\b|\\bevp_des_(?:cbc|ecb|cfb|ofb)\\b|\\bdes::new|\\bdes\\.create\\b|\\bdescryptoserviceprovider\\b|\\bcipher\\.new\\s*\\(\\s*[\"']des(?:[-/](?:cbc|ecb|cfb|ofb))?[\"']|createCipheriv?\\s*\\(\\s*[\"']des(?:-cbc)?[\"']|openssl_(?:encrypt|decrypt)\\s*\\([^,]+,\\s*[\"']des(?:-cbc)?[\"']|\\bdes_set_key\\w*\\b|\\bdes_ecb_encrypt\\s*\\(|\\bmbedtls_des_setkey[A-Za-z0-9_]*[ \\t]*\\(|\\bmbedtls_des_crypt_[A-Za-z0-9_]*[ \\t]*\\(|\\bnew[ \\t]+DES[ \\t]*\\(|\\bDesEngine\\b|\\bdes\\.NewCipher\\b|[\"']crypto/des[\"']|forge\\.cipher\\.createCipher[ \\t]*\\([ \\t]*[\"']des(?:[-/](?:cbc|ecb|cfb|ofb))?[\"']|\\bOpenSSL::Cipher\\.new[ \\t]*\\([ \\t]*[\"']des(?:[-/](?:cbc|ecb|cfb|ofb))?[\"']|Crypto\\.Cipher[ \\t]+import[ \\t]+[^#\\n]*\\bDES\\b[ \\t]+as\\b|\\bCryptoJS\\.DES\\b|\\bMCRYPT_DES\\b"
+pattern = "(?i)\\bDES\\.new\\s*\\(|\\bdes\\.newcipher\\b|\\bcipher::des_(?:cbc|ecb|cfb|ofb)\\b|\\bevp_des_(?:cbc|ecb|cfb|ofb)\\b|\\bdes::new|\\bdes\\.create\\b|\\bdescryptoserviceprovider\\b|\\bcipher\\.new\\s*\\(\\s*[\"']des(?:[-/](?:cbc|ecb|cfb|ofb))?[\"']|create(?:De)?Cipheriv?\\s*\\(\\s*[\"']des(?:[-/](?:cbc|ecb|cfb|ofb))?[\"']|openssl_(?:encrypt|decrypt)\\s*\\([^,]+,\\s*[\"']des(?:[-/](?:cbc|ecb|cfb|ofb))?[\"']|\\bdes_set_key\\w*\\b|\\bdes_ecb_encrypt\\s*\\(|\\bmbedtls_des_setkey[A-Za-z0-9_]*[ \\t]*\\(|\\bmbedtls_des_crypt_[A-Za-z0-9_]*[ \\t]*\\(|\\bnew[ \\t]+DES[ \\t]*\\(|\\bDesEngine\\b|\\bdes\\.NewCipher\\b|[\"']crypto/des[\"']|forge\\.cipher\\.createCipher[ \\t]*\\([ \\t]*[\"']des(?:[-/](?:cbc|ecb|cfb|ofb))?[\"']|\\bOpenSSL::Cipher\\.new[ \\t]*\\([ \\t]*[\"']des(?:[-/](?:cbc|ecb|cfb|ofb))?[\"']|Crypto\\.Cipher[ \\t]+import[ \\t]+[^#\\n]*\\bDES\\b[ \\t]+as\\b|\\bCryptoJS\\.DES\\b|\\bMCRYPT_DES\\b"
 title = "Use of DES"
 recommendation = "Replace DES with AES-256 in GCM; DES is breakable within hours."
 replacement = "AES-256-GCM"
 cwe = "CWE-327"
 referential = "NIST"
+
+[rule.tree]
+# Multi-line call arguments (the `call_argument` analysis): a
+# cipher constructor whose arguments sit on the lines below the
+# call's opening - a common shape of PHP's openssl_encrypt - is
+# flattened to one line and scanned with this same pattern, the
+# finding anchored on the argument that carries the algorithm
+# name.
+analysis = "call_argument"
 
 [[rule]]
 id = "DES-JAVA"
@@ -143,13 +162,18 @@ replacement = "AES-256-GCM"
 cwe = "CWE-327"
 referential = "NIST"
 
+[rule.tree]
+# Multi-line call arguments (the `call_argument` analysis): the DES transformation of a multi-line Cipher.getInstance
+# reaches the rule once the flattened call is scanned as one line.
+analysis = "call_argument"
+
 [[rule]]
 id = "RC4-CALL"
 category = "broken-algorithm"
 severity = "high"
 algorithm = "RC4"
 pqc = "n/a"
-pattern = "(?i)\\brc4\\b\\s*[.:(]|\\brc4\\w*\\s*\\(|\\barc4\\.new\\s*\\(|\\bevp_rc4\\b|\\bcipher::rc4\\w*\\b|\\brc4::(?:\\w+::)*new\\w*|\\bcipher\\.new\\s*\\(\\s*[\\\"']rc4[\\\"']|openssl_(?:encrypt|decrypt)\\s*\\([^,]+,\\s*[\\\"']rc4[\\\"']|\\brc4_set_key\\s*\\(|\\bmbedtls_arc4[A-Za-z0-9_]*[ \\t]*\\(|\\bRC4Engine\\b|\\bnew[ \\t]+RC4[ \\t]*\\(|forge\\.cipher\\.createCipher[ \\t]*\\([ \\t]*[\"']rc4[\"']|\\bOpenSSL::Cipher\\.new[ \\t]*\\([ \\t]*[\"']rc4[\"']|Crypto\\.Cipher[ \\t]+import[ \\t]+[^#\\n]*\\bARC4\\b[ \\t]+as\\b|\\bCryptoJS\\.RC4Drop\\b|\\bMCRYPT_ARCFOUR\\b"
+pattern = "(?i)\\brc4\\b\\s*[.:(]|\\brc4\\w*\\s*\\(|\\barc4\\.new\\s*\\(|\\bevp_rc4\\b|\\bcipher::rc4\\w*\\b|\\brc4::(?:\\w+::)*new\\w*|\\bcipher\\.new\\s*\\(\\s*[\\\"']rc4[\\\"']|\\brc4_set_key\\s*\\(|\\bmbedtls_arc4[A-Za-z0-9_]*[ \\t]*\\(|\\bRC4Engine\\b|\\bnew[ \\t]+RC4[ \\t]*\\(|forge\\.cipher\\.createCipher[ \\t]*\\([ \\t]*[\"']rc4[\"']|\\bOpenSSL::Cipher\\.new[ \\t]*\\([ \\t]*[\"']rc4[\"']|Crypto\\.Cipher[ \\t]+import[ \\t]+[^#\\n]*\\bARC4\\b[ \\t]+as\\b|\\bCryptoJS\\.RC4Drop\\b|\\bMCRYPT_ARCFOUR\\b"
 title = "Use of RC4"
 recommendation = "Replace RC4 with AES-256 in GCM; RC4 is broken in practice."
 replacement = "AES-256-GCM"
@@ -240,3 +264,47 @@ recommendation = "The constant hands a broken algorithm (MD5, SHA-1, MD4, RC4 or
 replacement = "SHA-256"
 cwe = "CWE-327"
 referential = "NIST"
+
+[[rule]]
+id = "RC4-OPENSSL"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "RC4"
+pqc = "n/a"
+languages = ["php"]
+pattern = "(?i)openssl_(?:encrypt|decrypt)\\s*\\([^,]+,\\s*[\\\"']rc4[\\\"']"
+title = "RC4 selected through the OpenSSL binding"
+recommendation = "Replace RC4 with AES-256 in GCM; RC4 is broken in practice."
+replacement = "AES-256-GCM"
+cwe = "CWE-327"
+referential = "NIST"
+
+[rule.tree]
+# Multi-line call arguments (the `call_argument` analysis): PHP's
+# openssl_encrypt is commonly written across lines, the algorithm
+# name on its own line below the opening - the flattened call is
+# scanned with this same pattern, the finding anchored on the
+# argument that carries the algorithm name.
+analysis = "call_argument"
+
+[[rule]]
+id = "SHA1-PIN-CONST"
+category = "broken-algorithm"
+severity = "high"
+algorithm = "SHA-1"
+pqc = "n/a"
+pattern = "(?i)\\b[A-Za-z0-9_]*sha[-_]?1[A-Za-z0-9_]*\\s*(?::=|=>|[:=])\\s*[\"']sha[-_]?1/[^\"'\\n]{8,}[\"']"
+title = "SHA-1 certificate pin"
+recommendation = "A pin recorded in the sha1/... form pins the SHA-1 digest of the certificate: it accepts any certificate colliding under SHA-1. Pin the SHA-256 digest instead (the sha256/... form)."
+replacement = "SHA-256"
+cwe = "CWE-327"
+referential = "NIST"
+
+[rule.tree]
+# Multi-line literal initializers (docs/arbitration-syntax-tree.md,
+# 5d): a constant whose SHA-1-named declaration and pin value sit on
+# separate lines is flattened to its declaration line and scanned
+# with this same pattern, so the finding anchors where the constant
+# is declared. The suppress_in list keeps prose mentions silent.
+analysis = "initializer"
+suppress_in = ["string", "comment"]

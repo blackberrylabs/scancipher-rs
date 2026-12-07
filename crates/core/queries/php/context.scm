@@ -28,6 +28,17 @@
 (member_call_expression arguments: (arguments) @call.args)
 (scoped_call_expression arguments: (arguments) @call.args)
 
+;; --- The multi-line-call facts (the `call_argument` and
+;; `argument_alias` analyses): every call node with its argument
+;; container, so the engine can flatten a call that spans lines and
+;; scan it as one, and confirm a key reused as an IV or nonce. The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(function_call_expression arguments: (arguments) @flat.args) @flat.call
+(member_call_expression arguments: (arguments) @flat.args) @flat.call
+(scoped_call_expression arguments: (arguments) @flat.args) @flat.call
+
 ;; printf(...), error_log(...), trigger_error(...): the printing
 ;; and logging calls of the language.
 (function_call_expression
