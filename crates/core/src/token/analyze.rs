@@ -18,30 +18,29 @@ use super::walk::{
 };
 use super::{Profile, TokenFinding, PqcState, Severity};
 
-/// The asymmetric algorithms the key-generation fact binds, by the
-/// token that names them.
+/// The classical asymmetric algorithms the key-generation fact
+/// binds, by the token that names them: the reference rows'
+/// canonical names, whose `key_size` tables the fact reads.
 const KEYGEN_ALGORITHMS: &[(&str, &str)] = &[
     ("rsa", "RSA"),
-    ("ecdsa", "ECC"),
-    ("ecdh", "ECC"),
-    ("ecc", "ECC"),
-    ("ec", "ECC"),
+    ("ecdsa", "ECDSA"),
+    ("ecdh", "ECDH"),
+    ("ecc", "ECDSA"),
+    ("ec", "ECDSA"),
     ("dh", "DH"),
     ("diffie", "DH"),
     ("dsa", "DSA"),
 ];
 
-/// True when the algorithm/size pair is below the classical security
-/// threshold of the profile: the default profile follows NIST
-/// (RSA/DH/DSA 2048, ECC 224), the rgs profile follows annex B1 of
-/// the French framework (RSA/DH/DSA 3072, ECC 256).
-fn key_short(algorithm: &str, size: u64, profile: Profile) -> bool {
-    match (algorithm, profile) {
-        ("RSA" | "DH" | "DSA", Profile::Rgs) => size < 3072,
-        ("RSA" | "DH" | "DSA", _) => size < 2048,
-        ("ECC", Profile::Rgs) => size < 256,
-        ("ECC", _) => size < 224,
-        _ => false,
+/// True when the algorithm/size pair is below the reference row's
+/// classical security threshold under the profile: the default
+/// profile reads `default_min_bits`, the rgs profile `rgs_min_bits`
+/// (annex B1 of the French framework), the semantics fallback
+/// covering the rows that carry no table (DSA).
+fn key_short(algorithm: &str, size: u64, profile: Profile, table: &TokenTable) -> bool {
+    match table.min_bits(algorithm, profile == Profile::Rgs) {
+        Some(min_bits) => size < min_bits,
+        None => false,
     }
 }
 
@@ -86,7 +85,6 @@ pub(crate) fn analyze(
     let starts = line_starts(text);
     let mut out: Vec<TokenFinding> = Vec::new();
     let mut seen: HashSet<(usize, String)> = HashSet::new();
-    let mut masked: Vec<(usize, String)> = Vec::new();
     let push = |out: &mut Vec<TokenFinding>,
                 seen: &mut HashSet<(usize, String)>,
                 line: usize,
@@ -104,15 +102,6 @@ pub(crate) fn analyze(
         if !seen.insert(key_pair) {
             return false;
         }
-        let spec_fields = spec.map(|spec| {
-            (
-                spec.recommendation.clone(),
-                spec.cwe.clone(),
-                spec.referential.clone(),
-                spec.migration.clone(),
-                spec.pqc.0,
-            )
-        });
         out.push(TokenFinding {
             line,
             column: column_of(text, &starts, span.start),
@@ -122,29 +111,38 @@ pub(crate) fn analyze(
             severity,
             category: category.to_string(),
             algorithm: algorithm.to_string(),
-            pqc: spec_fields
-                .as_ref()
-                .map(|(_, _, _, _, pqc)| *pqc)
-                .unwrap_or(PqcState::Na),
-            recommendation: spec_fields
-                .as_ref()
-                .map(|(recommendation, _, _, _, _)| recommendation.clone())
+            pqc: spec.map(|spec| spec.pqc).unwrap_or(PqcState::Na),
+            recommendation: spec
+                .map(|spec| spec.recommendation.clone())
                 .unwrap_or_default(),
-            cwe: spec_fields
-                .as_ref()
-                .and_then(|(_, cwe, _, _, _)| cwe.clone()),
-            referential: spec_fields
-                .as_ref()
-                .and_then(|(_, _, referential, _, _)| referential.clone()),
-            migration: spec_fields
-                .as_ref()
-                .and_then(|(_, _, _, migration, _)| migration.clone()),
+            cwe: spec.and_then(|spec| spec.cwe.clone()),
+            referential: None,
+            migration: spec.and_then(|spec| spec.migration.clone()),
             breakable_today,
+            reference: spec.map(|spec| spec.reference.clone()),
         });
         true
     };
 
     // ---- Part 1: the algorithm tokens.
+    // A PQC hybrid masks the classical canonicals it carries on
+    // every line its own spellings match: a hybrid's classical
+    // half (`X25519` in `X25519MLKEM768`) is the recommended
+    // transition shape, not a standalone quantum-risk finding.
+    let mut hybrid_masks: HashMap<usize, HashSet<String>> = HashMap::new();
+    for token_span in &facts.tokens {
+        for (spec_index, _, _) in &table.match_tokens(&token_span.tokens) {
+            let masks = &table.specs[*spec_index].masks;
+            if masks.is_empty() {
+                continue;
+            }
+            let line = line_index(&starts, token_span.span.start);
+            hybrid_masks
+                .entry(line)
+                .or_default()
+                .extend(masks.iter().cloned());
+        }
+    }
     // The receiver bindings of F3: a declared name and the canonicals
     // its initializer names, so a receiver use that only repeats the
     // declaration's algorithm through the variable name collapses
@@ -172,7 +170,9 @@ pub(crate) fn analyze(
         // F1 - the pure-spelling rule of the string gate: the
         // matches consume the string's whole token list, so the
         // string IS the spelling (`RS256`, `DESede`, `sha-1`), not a
-        // compound that merely contains it (`content_md5`, a URL).
+        // compound that merely contains it (`content_md5`, a URL);
+        // and a string with a `/` is a path - an import path, a URL -
+        // never a pure spelling.
         let pure = if token_span.is_string {
             let consumed: HashSet<usize> = matches
                 .iter()
@@ -181,16 +181,13 @@ pub(crate) fn analyze(
                     (*start..*start + length).collect::<Vec<usize>>()
                 })
                 .collect();
-            (0..token_span.tokens.len()).all(|index| consumed.contains(&index))
+            !token_span.is_path
+                && (0..token_span.tokens.len()).all(|index| consumed.contains(&index))
         } else {
             true
         };
         for (spec_index, spelling, _) in &matches {
             let spec = &table.specs[*spec_index];
-            // The mask: a hybrid entry absorbs its classical half.
-            if masked.contains(&(line, spec.canonical.clone())) {
-                continue;
-            }
             if guard || path_shaped {
                 continue;
             }
@@ -198,10 +195,7 @@ pub(crate) fn analyze(
             // (arbitration section 6): the measured effect is that
             // the `ec`-family noise disappears, with the small
             // `ec`-family true positives lost with them.
-            let ambiguous = spec
-                .ambiguous
-                .iter()
-                .any(|a| fold(a) == fold(spelling));
+            let ambiguous = spec.is_ambiguous(spelling);
             if ambiguous && profile == Profile::Strict {
                 continue;
             }
@@ -271,9 +265,15 @@ pub(crate) fn analyze(
             ) {
                 continue;
             }
+            if hybrid_masks
+                .get(&line)
+                .is_some_and(|masked| masked.contains(&spec.canonical))
+            {
+                continue;
+            }
             let rule = rule_id(&spec.canonical, &spec.category);
             let title = title(&spec.category, &spec.canonical);
-            let fired = push(
+            push(
                 &mut out,
                 &mut seen,
                 line,
@@ -283,16 +283,10 @@ pub(crate) fn analyze(
                 &title,
                 &spec.category,
                 &spec.canonical,
-                spec.severity.0,
+                spec.severity,
                 spec.category == "short-key",
                 token_span.span.clone(),
             );
-            if fired {
-                // Register the masks this entry carries.
-                for masked_name in &spec.masks {
-                    masked.push((line, masked_name.clone()));
-                }
-            }
         }
     }
 
@@ -325,6 +319,7 @@ pub(crate) fn analyze(
                     referential: Some("NIST".to_string()),
                     migration: None,
                     breakable_today: false,
+                    reference: None,
                 });
             }
         }
@@ -340,7 +335,7 @@ pub(crate) fn analyze(
                 &starts,
                 size_span.map(|s| s.start).unwrap_or(call.span.start),
             );
-            let short = key_short(&algorithm, size, profile);
+            let short = key_short(&algorithm, size, profile, table);
             let (category, severity) = if short {
                 ("short-key", Severity::High)
             } else {
@@ -374,6 +369,7 @@ pub(crate) fn analyze(
                     referential: Some("NIST".to_string()),
                     migration: spec.and_then(|s| s.migration.clone()),
                     breakable_today: short,
+                    reference: table.reference_of(&algorithm),
                 });
             }
         }
@@ -418,6 +414,7 @@ pub(crate) fn analyze(
                 referential: Some("NIST".to_string()),
                 migration: None,
                 breakable_today: false,
+                reference: None,
             });
         }
     }

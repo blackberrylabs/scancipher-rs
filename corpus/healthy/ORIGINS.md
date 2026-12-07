@@ -73,3 +73,42 @@ re-measurement of the false-positive rate:
 The drift guard in `crates/core/tests/healthy.rs` carries the ceiling;
 the full false-positive re-measurement belongs to the next review of
 this corpus.
+
+## Token-semantic union measurement (December 7, 2026, at rules 2026-12.10)
+
+The token-semantic layer (docs/arbitration-token-semantics.md, union
+C) reads its algorithm names from the sourced reference
+(`crates/core/data/algorithms.toml`) and adds findings the line
+engine cannot see. Scan: `scancipher-rs --format json scan-repo
+corpus/healthy`, measured as the union C against the line engine A.
+
+- Total findings: 119 (A alone: 84; the union adds 35).
+- Added detections, every one verdicted: 30 in django - the legacy
+  password hasher registry (`hashers.py`: `md5$$`, `sha1$$`,
+  `PBKDF2SHA1PasswordHasher`, `MD5PasswordHasher`), the cache-key
+  MD5 machinery (`staticfiles/storage.py`, `core/cache/`), the
+  SQLite digest registrations (`db/backends/sqlite3/_functions.py`:
+  MD5, SHA-1, SHA-224), and the database digest function exports
+  (`db/models/functions/`: MD5, SHA-1, SHA-224) - and 5 in the Rust
+  standard library tests (`compiler-builtins/builtins-test`:
+  `Xoshiro128StarStar::seed_from_u64(0)`, a PRNG seeded with a
+  fixed value). All are true detections: the code genuinely names
+  and registers the algorithms; SHA-224 is deprecated per the
+  reference, MD5 and SHA-1 broken. The union surfaces them because
+  they sit in string literals and identifiers the line engine's
+  call-context rules do not match.
+- False positives added by the union: 0. The token layer's
+  precision controls (string-position gating, guard and path
+  words, local-only signals, the stop lists of
+  `crates/core/data/token_semantics.toml`) hold the django
+  bound-field `bf` variables, the kubernetes `castNewObj` and
+  `NewRandomName` compounds, the Rust `rc2` variables and the
+  CSPRNG names (`SystemRandom`, `BCrypt`, `crypt_and_tag`) silent.
+- The two phase 2 name-mention false positives at
+  `types_swagger_doc_generated.go:140` are unchanged; the union
+  adds nothing beside them (EdDSA and ECDSA string mentions are
+  held by the string gate).
+- Measured false positives: 2 over 2,906 files (0.69 per 1,000),
+  unchanged; the roadmap threshold (at most one per 1,000 files)
+  still holds with the same margin note.
+

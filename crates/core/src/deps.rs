@@ -194,6 +194,7 @@ fn dependency_item(file: &str, line: u32, lib: &KnownLib, version: &str) -> Cryp
         migration_priority: None,
         breakable_today: false,
         alternatives: Vec::new(),
+            reference: None,
     }
 }
 

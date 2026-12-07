@@ -155,12 +155,14 @@ pub(crate) struct AssignFact {
 }
 
 /// One token occurrence: the span, its tokens, whether it comes
-/// from a string literal (the F1 gate reads this), and the index of
-/// the enclosing call fact (None at file scope).
+/// from a string literal (the F1 gate reads this), whether that
+/// string is a path (contains a `/`: an import path, a URL), and
+/// the index of the enclosing call fact (None at file scope).
 pub(crate) struct TokenSpan {
     pub(crate) span: Range<usize>,
     pub(crate) tokens: Vec<String>,
     pub(crate) is_string: bool,
+    pub(crate) is_path: bool,
     pub(crate) call: Option<usize>,
 }
 
@@ -248,6 +250,7 @@ pub(crate) fn walk(
                     span,
                     tokens,
                     is_string: false,
+                    is_path: false,
                     call: enclosing,
                 });
             }
@@ -271,6 +274,7 @@ pub(crate) fn walk(
                         span,
                         tokens,
                         is_string: true,
+                        is_path: stripped.contains('/'),
                         call: enclosing,
                     });
                 }

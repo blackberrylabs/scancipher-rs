@@ -45,6 +45,7 @@ fn minimal_report() -> ScanReport {
             migration_priority: None,
             breakable_today: false,
             alternatives: Vec::new(),
+            reference: None,
         }],
         summary: Summary {
             critical: 0,

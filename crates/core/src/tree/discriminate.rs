@@ -975,6 +975,8 @@ const c: Cipher = createCipheriv("des", key);
 class S {
     void f() {
         log.debug("issued via RS256 for {}", a);
+        Log.i("legacy md5 fallback");
+        Log.e(TAG, "rc4 cipher failed");
         Cipher c = Cipher.getInstance("RC4");
         /*
          * mlkem pending
@@ -984,6 +986,8 @@ class S {
 "#,
                 &[
                     ("RS256", Context::Prose),
+                    ("legacy md5 fallback", Context::Prose),
+                    ("rc4 cipher failed", Context::Prose),
                     ("RC4", Context::KeptString),
                     ("mlkem", Context::Comment),
                     ("Cipher.getInstance", Context::Code),
@@ -994,12 +998,16 @@ class S {
                 r#"
 fun f() {
     log.info("signed with ES256 today")
+    Log.d("deprecated sha1 branch")
+    Timber.w("3des tunnel selected")
     val c = Cipher.getInstance("RC4")
     // mlkem pending
 }
 "#,
                 &[
                     ("ES256", Context::Prose),
+                    ("deprecated sha1 branch", Context::Prose),
+                    ("3des tunnel selected", Context::Prose),
                     ("RC4", Context::KeptString),
                     ("mlkem", Context::Comment),
                     ("Cipher.getInstance", Context::Code),

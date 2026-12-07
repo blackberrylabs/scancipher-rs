@@ -8,6 +8,8 @@
 //! - every rule carries one primary recommendation and up to two
 //!   conditional alternatives with their cost.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// Severity of a detection: the classical risk.
@@ -174,6 +176,26 @@ pub struct Scanner {
     pub rules_version: String,
 }
 
+/// Reference-table facts of the algorithm a token finding names
+/// (crates/core/data/algorithms.toml): the row's lifecycle state,
+/// its quantum assessment and its end-of-life dates keyed by the
+/// source that states them. Carried by token findings so the JSON
+/// report and the CBOM and SARIF exports state what the reference
+/// says, not only what the engine detected. Rule findings and the
+/// semantic facts without a row carry none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlgorithmReference {
+    /// The row's lifecycle state: recommended, acceptable, legacy,
+    /// deprecated, disallowed, broken.
+    pub state: String,
+    /// The row's quantum assessment: vulnerable, weakened,
+    /// resistant, n/a.
+    pub quantum: String,
+    /// End-of-life notes keyed by the source that states them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_of_life: Option<BTreeMap<String, String>>,
+}
+
 /// One individual detection, located and assigned a severity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CryptoItem {
@@ -210,6 +232,11 @@ pub struct CryptoItem {
     pub breakable_today: bool,
     #[serde(default)]
     pub alternatives: Vec<Alternative>,
+    /// Reference-table facts of the algorithm (see
+    /// [`AlgorithmReference`]); present only on token findings that
+    /// name a reference row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<AlgorithmReference>,
 }
 
 /// Complete scan report.

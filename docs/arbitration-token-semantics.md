@@ -1,6 +1,19 @@
 # Arbitration: algorithm-token semantics over the syntax tree
 
-Date: December 2026. This is the written arbitration the specification
+Date: December 2026.
+
+> **Adopted.** The owner validated the union C: the token layer is
+> production, part of the `tree` feature, on by default. The prototype
+> table was replaced by the sourced algorithm reference
+> (`crates/core/data/algorithms.toml`, [algorithm-reference.md](algorithm-reference.md));
+> the engine-only data (context signals, guard tokens, stop lists,
+> fact call shapes) lives in `crates/core/data/token_semantics.toml`.
+> Section 7 phases 1 and 2 are built, measured on the labeled, recall,
+> holdout, holdout2, blind, blind2 and blind3 corpora with the
+> criteria and outputs of the implementation report. This document
+> keeps its prototype-era numbers as the arbitration record.
+
+This is the written arbitration the specification
 (section 6.2) requires before any token-semantic engine work starts. The
 trigger is the owner's question after the blind3 run measured **271/357
 recall (75.9%) at 356/357 precision (99.3%)**: *is the base design the

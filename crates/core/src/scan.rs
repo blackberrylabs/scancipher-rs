@@ -660,6 +660,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             },
             breakable_today: rule.breakable_today,
             alternatives: rule.alternatives.iter().map(alternative_of).collect(),
+            reference: None,
         };
         items.push(item);
     }
@@ -737,6 +738,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             },
             breakable_today: finding.breakable_today,
             alternatives: Vec::new(),
+            reference: finding.reference.clone(),
         };
         items.push(item);
     }
