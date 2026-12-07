@@ -593,7 +593,9 @@ fn record_spam_is_bounded_by_the_budget() {
 /// A peer that dribbles one byte at a time keeps every individual
 /// socket read satisfied: only the per-syscall deadline can end the
 /// wait, and streaming complete records never exercises it. The
-/// probe must come back in about one attempt timeout, not hang.
+/// probe must come back in about one attempt timeout per offered
+/// chunk, not hang: the offer is chunked now, and every chunk that
+/// times out costs one attempt timeout.
 #[test]
 fn dribbling_peer_is_bounded_per_read() {
     let dribbler = MockServer::start(MockConfig {
@@ -608,6 +610,7 @@ fn dribbling_peer_is_bounded_per_read() {
     });
     let address = std::net::SocketAddr::from(([127, 0, 0, 1], dribbler.port));
     let enumerator = scancipher_core::tls::enumerate::Enumerator::new(address, None);
+    let chunks = u32::try_from(enumerator.offers(V_TLS12).len()).expect("a small chunk count");
     let start = Instant::now();
     let accepted = enumerator
         .protocol_accepted(V_TLS12)
@@ -615,8 +618,8 @@ fn dribbling_peer_is_bounded_per_read() {
     let elapsed = start.elapsed();
     assert!(!accepted, "a dribbling peer answers nothing");
     assert!(
-        elapsed < std::time::Duration::from_secs(10),
-        "the per-syscall bound must end the dribbled read, took {elapsed:?}"
+        elapsed < (chunks + 1) * scancipher_core::tls::enumerate::ATTEMPT_TIMEOUT,
+        "the per-syscall bound must end each dribbled read, took {elapsed:?}"
     );
 }
 
@@ -661,4 +664,84 @@ fn compression_is_found_on_an_ecdhe_only_server() {
         report.items.iter().any(|i| i.rule_id == "TLS-COMPRESSION"),
         "the ECDHE-only compressed server must be flagged"
     );
+}
+
+/// A server that accepts an obsolete protocol only with a suite the
+/// old thirty-four-code offer never carried (DHE-RSA-AES128-SHA)
+/// must still be reported as accepting it: the pre-1.3 offer now
+/// covers every IANA-assigned suite code, where the old list read
+/// as "protocol not accepted" - a false negative.
+#[test]
+fn unlisted_suite_still_detects_the_protocol() {
+    let exotic = MockServer::start(MockConfig {
+        versions: vec![V_TLS10],
+        suites: vec![0x0033],
+        compression: 0,
+        heartbleed: HeartbleedMode::None,
+        answer_tls12_always: false,
+        sticky_suite: false,
+        ccs_spam: false,
+        dribble: false,
+    });
+    let report = scan_endpoint("localhost", exotic.port).expect("the audit completes");
+    let obsolete: Vec<&str> = report
+        .items
+        .iter()
+        .filter(|i| i.rule_id == "PROTO-WEAK")
+        .map(|i| i.algorithm.as_str())
+        .collect();
+    assert_eq!(obsolete, vec!["TLS 1.0"], "unlisted suite: {obsolete:?}");
+    let forward_secret = report
+        .items
+        .iter()
+        .find(|i| i.rule_id == "SUITE-FS")
+        .expect("the accepted suite is classified");
+    assert_eq!(forward_secret.algorithm, "DHE-RSA-AES128-SHA");
+}
+
+/// The full pre-1.3 offer does not fit in one hello: 0xC012
+/// (ECDHE-RSA-3DES) rides in a chunk after the first, and a server
+/// that accepts nothing else proves the chunked offer end to end -
+/// detection, enumeration and classification - through it.
+#[test]
+fn protocol_is_found_through_the_chunked_offer() {
+    let chunked = MockServer::start(MockConfig {
+        versions: vec![V_TLS12],
+        suites: vec![0xC012],
+        compression: 0,
+        heartbleed: HeartbleedMode::None,
+        answer_tls12_always: false,
+        sticky_suite: false,
+        ccs_spam: false,
+        dribble: false,
+    });
+    let address = std::net::SocketAddr::from(([127, 0, 0, 1], chunked.port));
+    let enumerator = scancipher_core::tls::enumerate::Enumerator::new(address, None);
+    let offers = enumerator.offers(V_TLS12);
+    assert!(
+        offers.len() > 1,
+        "the full pre-1.3 offer must be chunked, got one hello"
+    );
+    assert!(
+        !offers[0].0.suites.contains(&0xC012),
+        "the first chunk should not carry 0xC012"
+    );
+    assert!(
+        offers.iter().any(|(spec, _)| spec.suites.contains(&0xC012)),
+        "some chunk must carry 0xC012"
+    );
+    let report = scan_endpoint("localhost", chunked.port).expect("the audit completes");
+    let modern: Vec<&str> = report
+        .items
+        .iter()
+        .filter(|i| i.rule_id == "PROTO-MODERN")
+        .map(|i| i.algorithm.as_str())
+        .collect();
+    assert_eq!(modern, vec!["TLS 1.2"], "chunked offer: {modern:?}");
+    let weak = report
+        .items
+        .iter()
+        .find(|i| i.rule_id == "SUITE-WEAK")
+        .expect("the accepted suite is classified");
+    assert_eq!(weak.algorithm, "ECDHE-RSA-DES-CBC3-SHA");
 }
