@@ -1,6 +1,6 @@
 # Arbitration: sink-driven detection (parameter role x value provenance)
 
-Date: December 14, 2026. This is the written arbitration the
+Date: December 7, 2026. This is the written arbitration the
 specification requires before the sink-provenance layer can leave the
 prototype stage. The question, stated generally: can detection driven
 by the **role a crypto API assigns a parameter** (key, iv, nonce,
@@ -444,6 +444,83 @@ token-subset over-matching (the recurring one - kept honest by the
 labels to settle at adoption, and the interprocedural boundary the
 layer deliberately does not cross. Merge feature-gated, promote
 after the next blind run.
+
+## 10. Review fixes (2026-12-07)
+
+An independent review found three blockers, false positives on
+ordinary code, table and position defects and a set of misses. A first
+pass fixed them; probing that pass found it incomplete, and a second
+pass closed the gaps. The feature is renamed `sink-proto` -> `sink`
+and stays non-default: promotion waits for a fresh independent review.
+
+Test names are in `sink/mod.rs` unless a file is given. "Report test"
+is `tests/sink_report_redaction.rs`.
+
+| Finding | Fix | Tests |
+|---|---|---|
+| B1 secret in the report | `Evidence::Secret`; the layer records the material's byte ranges, blanks them in the id context and scrubs them from every excerpt of the file | report test: `no_report_surface_carries_a_sink_secret_literal`, `neighboring_excerpts_and_multibyte_material_stay_redacted`; `tests/cli.rs`: `inline_call_secret_never_reaches_any_cli_surface` |
+| B2 panic | bounded, boundary-safe slicing (including the id redaction, which still panicked on multibyte text); per-file `catch_unwind` | `ruby_separator_at_end_of_value_does_not_panic`, `the_reviewer_panic_reproducer_is_survived`, `no_panic_on_random_input`, `map_element_positions_are_exact_and_boundary_safe`; report test: `random_files_are_never_dropped`; fuzz target `sink_analyze` |
+| B3 blow-up | deduplicated words, memoized resolutions, per-file budget, value-length cap | `deep_arithmetic_chain_is_bounded` |
+| M1 random fills | token-sequence fill markers with the written position; fills follow the visibility rule of reads; a text encoder's `GetBytes` is not a fill | `java_nextbytes_fill_is_not_a_zero_iv`, `csharp_getbytes_fill_is_not_a_zero_iv`, `go_readfull_marks_the_buffer_not_the_reader`, `go_copy_marks_the_destination_only`, `go_put_marks_the_indexed_buffer`, `a_fill_inside_a_closure_reaches_the_outer_buffer`, `a_fill_in_a_sibling_function_does_not_reach_this_buffer`, `text_encoder_getbytes_does_not_neutralize_its_argument` |
+| M2 zero allocators | exact allocators only | `randomfillsync_is_not_a_zero_alloc`, `makeiv_is_not_a_zero_alloc` |
+| M3 decodes | first argument only | `buffer_from_unknown_name_is_not_a_literal`, `buffer_from_env_is_not_a_hardcoded_secret` |
+| M4 dynamic parts | every concatenated part must be constant; a conversion chain must end the expression; interpolated strings are unknown | `literal_concatenated_with_env_is_unknown`, `converted_literal_plus_env_is_not_constant`, `java_converted_literal_plus_env_is_not_constant`, `template_literal_with_a_substitution_is_not_constant`, `python_f_string_is_not_constant`, `ruby_`/`php_`/`kotlin_interpolation_is_not_constant` |
+| M5 secure generators | tokenized exclusions, applied by the classifier too; `setSeed` needs a generator receiver | `secure_random_nextint_is_not_a_seed`, `secure_random_nextlong_is_not_a_noncrypto_id`, `numpy_permutation_is_not_a_seed`, `python_randbytes_is_not_a_seed`, `tensorflow_random_normal_is_not_a_seed`, `csharp_random_shared_next_is_not_a_seed`, `secrets_systemrandom_is_not_a_noncrypto_generator`, `setseed_requires_a_prng_receiver` |
+| M6 scope | nearest enclosing declaration, parameters shadow (C/C++ declarators and bare arrow parameters included), case kept | `a_parameter_does_not_resolve_to_another_functions_constant`, `every_declaration_is_evaluated_independently`, `different_case_names_do_not_resolve`, `c_parameter_shadows_the_file_constant`, `cpp_parameter_shadows_the_file_constant`, `bare_arrow_parameter_shadows_the_file_constant`, `enclosing_function_parameter_shadows_the_file_constant` |
+| M7 generic names | excluded name spaces; a constant key is a selection, not a slice | `cache_key_is_not_declared_key_material`, `default_sort_key_is_not_declared_key_material`, `sort_keys_map_is_not_key_material`, `hmac_header_is_not_hmac_material`, `a_map_selection_is_not_a_key_slice`, `angle_bracket_placeholder_is_not_material` |
+| M8 setters | whole property name | `setters_require_the_whole_property_name` |
+| M9 encryptors | the mode must be in the type path | `stream_encryptor_is_not_a_block_mode_encryptor` |
+| M10 libsodium | six rows checked against doc.libsodium.org | `table.rs`: `libsodium_aead_rows_carry_nine_arguments`, `libsodium_rows_match_the_documented_prototypes`, `every_call_rows_positions_match_its_signature` |
+| M11 positions | real argument start; array-entry and map-entry offsets counted once | `multiline_call_positions_are_exact_{javascript,java,go,c_with_comments,python,csharp}`, `multiline_array_entry_positions_are_exact_php`, `map_element_positions_are_exact_and_boundary_safe` |
+| Misses | Go byte slices, Rust lifetime constants, CryptoJS, PHP `private_key_bits` | `go_byte_slice_literal_key`, `go_hmac_with_byte_slice_key`, `rust_lifetime_const_is_read`, `cryptojs_hmacsha256_key`, `php_private_key_bits_below_the_threshold` |
+| `ecdsa.GenerateKey` | (curve, rand), per the Go source | `table.rs`: `go_ecdsa_row_follows_the_source_signature` |
+| Source dates and URLs | corrected | `table.rs`: `sources_are_well_formed_and_not_dated_in_the_future` |
+| Declaration/call duplicate | the sink item collapses onto the engine or token item of the consuming line | report test: `declaration_and_call_line_findings_collapse` |
+
+The per-file `catch_unwind` has no test of its own: no input is known
+to panic any more.
+
+**Measurements, before (4374518, `sink-proto`) and after (`sink`),
+same machine and harness.** CUR (the engine items) is identical on
+every corpus. These are measurements only; no rule was tuned on them.
+
+| Corpus | CUR recall | CUR+P recall before -> after | Clean lines flagged (CUR+P) | P items before -> after |
+|---|---|---|---|---|
+| labeled | 32/32 | 32/32 -> 32/32 | 0/0 | 0 -> 0 |
+| healthy | - | - | - | 0 -> 0 (118 items) |
+| recall | 563/567 | 563/567 -> 563/567 | 1/149 -> 1/149 | 2 -> 2 |
+| holdout | 129/132 | 130/132 -> 130/132 | 0/43 | 2 -> 2 |
+| holdout2 | 171/171 | 171/171 -> 171/171 | 0/54 | 1 -> 1 |
+| blind | 199/201 | 199/201 -> 199/201 | 0/81 | 0 -> 0 |
+| blind2 | 228/228 | 228/228 -> 228/228 | 0/98 | 0 -> 0 |
+| blind3 | 357/357 | 357/357 -> 357/357 | 0/139 | 4 -> 1 |
+| blind4 (dev) | 300/342 | 340/342 -> 340/342 | 4/156 -> 4/156 | 48 -> 47 |
+| catalog | 251/251 | 251/251 -> 251/251 | 0/234 | 0 -> 0 |
+| secrets-matrix | 32/32 | 32/32 -> 32/32 | 0/32 | 0 -> 0 |
+| reference-aliases | 553/656 | 553/656 -> 553/656 | 0/1621 | 2 -> 2 |
+
+Item changes: blind3 loses `go/vault.go:140` (a buffer then written by
+`copy`), `kt/KeystoreHelper.kt:71` (a bound read as a seed) and
+`rb/session_store.rb:15` (duplicate of an engine item). blind4 loses
+`c/fw/ota.c:76` (it sat on a comment line) and
+`java/TokenService.java:35` (a second reading of an IV constant) and
+gains `c/crypto/box.c:84` (the seed of `crypto_sign_seed_keypair`).
+
+**Perf (100k files, best of 3).**
+
+| | CUR | CUR+P before | CUR+P after |
+|---|---|---|---|
+| default jobs | 0.563 s | 0.612 s (+8%, CUR 0.566) | 0.631 s (+12%) |
+| `--jobs 1` | 5.143 s | 5.590 s (+9%, CUR 5.129) | 5.788 s (+13%) |
+
+The "within 10 %" criterion of phase 2 is no longer met. Not tuned;
+it belongs to the promotion review.
+
+**Open, outside this layer.** The default token layer, unchanged
+from main, quotes a whole call in the `TOK-IV-WEAK-IV` excerpt, a
+literal key argument included, when the `sink` feature is off. It also
+still flags `world.setSeed(1)` and an `IvParameterSpec` buffer filled
+by `nextBytes`.
 
 ## Appendix: commands run
 
