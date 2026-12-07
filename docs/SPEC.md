@@ -84,7 +84,7 @@ Selected dependencies, to be pinned during the relevant phase:
 |---|---|---|
 | Broken algorithm | MD5, SHA-1, DES, RC4 | High |
 | Deprecated algorithm | 3DES, Blowfish | Medium |
-| Key too short | RSA < 2048 bits (RGS profile: 3072), ECC < 224 bits, weak curves (secp112r1, secp128r1, brainpoolP160r1) | High |
+| Key too short | RSA < 2048 bits (RGS profile: 3072), ECC < 224 bits, weak curves (secp112r1, secp128r1, secp160r1, secp192r1, brainpoolP160r1) | High |
 | Weak mode | AES-ECB | High |
 | Nonce or IV | Fixed or reused IV on authenticated encryption (AEAD, GCM): Critical; "CBC without MAC" or "reused IV" hints across files: Low, marked as to-confirm | case by case |
 | Non-cryptographic randomness | `Math.random`, `random.random`, `java.util.Random`, `rand.Intn`, `System.Random`, `rand(time(NULL))`: one rule per language | Medium |
