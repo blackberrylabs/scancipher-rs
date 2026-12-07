@@ -60,9 +60,9 @@ const DEP_FILES: &[&str] = &[
 /// package list per manager; only known cryptographic libraries are
 /// reported. Transitive coverage varies by package manager and the
 /// report says so instead of suggesting otherwise. Returns the items
-/// and the count of dependency files skipped (absent, excluded,
-/// unreadable or over the size cap): a skipped inventory file is a
-/// hole the report must show, not hide.
+/// and the count of dependency files skipped (unreadable, over the
+/// size cap, or unparsable): a skipped inventory file is a hole the
+/// report must show, not hide.
 pub fn scan_dependencies(root: &Path, config: &ScanConfig) -> (Vec<CryptoItem>, u32) {
     let Ok(known) = load_known_libs() else {
         return (Vec::new(), 0);
@@ -93,13 +93,21 @@ pub fn scan_dependencies(root: &Path, config: &ScanConfig) -> (Vec<CryptoItem>, 
             skipped += 1;
             continue;
         };
-        let entries: Vec<Dependency> = match *file {
+        let entries: Option<Vec<Dependency>> = match *file {
             "Cargo.lock" => parse_cargo_lock(&raw),
             "package-lock.json" => parse_package_lock(&raw),
-            "go.sum" => parse_go_sum(&raw),
-            "requirements.txt" => parse_requirements(&raw),
+            "go.sum" => Some(parse_go_sum(&raw)),
+            "requirements.txt" => Some(parse_requirements(&raw)),
             "pom.xml" => parse_pom(&raw),
-            _ => Vec::new(),
+            _ => Some(Vec::new()),
+        };
+        // A dependency file that fails to parse is as much of a hole
+        // as one the engine cannot read: a silent empty inventory
+        // would read as "no cryptographic dependencies" instead of
+        // "not inventoried". The skip is counted, like a failed read.
+        let Some(entries) = entries else {
+            skipped += 1;
+            continue;
         };
         for entry in entries {
             let manager = manager_of(file);
@@ -198,19 +206,89 @@ fn stable_suffix(version: &str) -> String {
         .collect()
 }
 
-/// Line of the first raw line containing `needle`, 1-based.
-fn line_of(raw: &str, needle: &str) -> u32 {
-    raw.lines()
-        .position(|l| l.contains(needle))
-        .map(|i| i as u32 + 1)
-        .unwrap_or(1)
+/// First-line index of one dependency file. The parsers know the
+/// needles they will look up (a package name, a quoted lockfile
+/// key, an `artifactId`); the index records the first line each of
+/// them appears on in a single pass, so a lookup is a map read.
+/// The previous implementation rescanned the whole file once per
+/// package (`line_of`), which made large lockfiles quadratic: a
+/// 20,000-package Cargo.lock spent over a minute in the inventory,
+/// and the size cap admits worse.
+struct LineIndex {
+    first: std::collections::HashMap<String, u32>,
+}
+
+impl LineIndex {
+    /// `name = "..."` entries (Cargo.lock): one entry per package
+    /// name, at the first line it is declared on.
+    fn cargo_names(raw: &str) -> Self {
+        let mut first = std::collections::HashMap::new();
+        for (index, line) in raw.lines().enumerate() {
+            let Some(rest) = line.trim_start().strip_prefix("name") else {
+                continue;
+            };
+            if !rest.starts_with([' ', '=']) {
+                continue;
+            }
+            let Some(name) = first_quoted(line) else {
+                continue;
+            };
+            first.entry(name.to_string()).or_insert(index as u32 + 1);
+        }
+        Self { first }
+    }
+
+    /// Quoted JSON keys (package-lock.json, every lockfile
+    /// version): one entry per key, at the first line it opens.
+    fn json_keys(raw: &str) -> Self {
+        let mut first = std::collections::HashMap::new();
+        for (index, line) in raw.lines().enumerate() {
+            if let Some(key) = first_quoted(line) {
+                first.entry(key.to_string()).or_insert(index as u32 + 1);
+            }
+        }
+        Self { first }
+    }
+
+    /// `<artifactId>...</artifactId>` elements (pom.xml): one entry
+    /// per coordinate, at the first line it appears on.
+    fn artifact_ids(raw: &str) -> Self {
+        let mut first = std::collections::HashMap::new();
+        for (index, line) in raw.lines().enumerate() {
+            let Some((_, rest)) = line.split_once("<artifactId>") else {
+                continue;
+            };
+            let Some((id, _)) = rest.split_once("</artifactId>") else {
+                continue;
+            };
+            first.entry(id.to_string()).or_insert(index as u32 + 1);
+        }
+        Self { first }
+    }
+
+    /// Line of the needle, 1-based; 1 when absent, the line the
+    /// parsers historically reported for an entry they could not
+    /// locate.
+    fn line_of(&self, needle: &str) -> u32 {
+        self.first.get(needle).copied().unwrap_or(1)
+    }
+}
+
+/// Text of the first quoted token on a line, without the quotes.
+fn first_quoted(line: &str) -> Option<&str> {
+    let start = line.find('"')? + 1;
+    let end = start + line[start..].find('"')?;
+    Some(&line[start..end])
 }
 
 /// `Cargo.lock`: [[package]] entries; the line is the `name = "..."`
-/// entry of the package.
-fn parse_cargo_lock(raw: &str) -> Vec<Dependency> {
+/// entry of the package. None when the file is not valid TOML.
+fn parse_cargo_lock(raw: &str) -> Option<Vec<Dependency>> {
     #[derive(Deserialize)]
     struct Lock {
+        // A lockfile with no dependencies carries only the version
+        // line: an empty package list is a valid parse, not a hole.
+        #[serde(default)]
         package: Vec<Package>,
     }
     #[derive(Deserialize)]
@@ -218,23 +296,23 @@ fn parse_cargo_lock(raw: &str) -> Vec<Dependency> {
         name: String,
         version: String,
     }
-    toml::from_str::<Lock>(raw)
-        .map(|l| {
-            l.package
-                .into_iter()
-                .map(|p| Dependency {
-                    line: line_of(raw, &format!("name = \"{}\"", p.name)),
-                    name: p.name,
-                    version: p.version,
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    toml::from_str::<Lock>(raw).ok().map(|l| {
+        let index = LineIndex::cargo_names(raw);
+        l.package
+            .into_iter()
+            .map(|p| Dependency {
+                line: index.line_of(&p.name),
+                name: p.name,
+                version: p.version,
+            })
+            .collect()
+    })
 }
 
 /// `package-lock.json`: the packages table (lockfileVersion 2 and 3)
-/// and the legacy recursive dependencies map (version 1).
-fn parse_package_lock(raw: &str) -> Vec<Dependency> {
+/// and the legacy recursive dependencies map (version 1). None when
+/// the file is not valid JSON.
+fn parse_package_lock(raw: &str) -> Option<Vec<Dependency>> {
     #[derive(serde::Deserialize)]
     struct Lock {
         #[serde(default)]
@@ -242,9 +320,10 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
         #[serde(default)]
         dependencies: std::collections::BTreeMap<String, serde_json::Value>,
     }
-    let Ok(lock) = serde_json::from_str::<Lock>(raw) else {
-        return Vec::new();
-    };
+    let lock = serde_json::from_str::<Lock>(raw).ok()?;
+    // One pass for every line number: the index replaces a rescan
+    // of the file per package.
+    let index = LineIndex::json_keys(raw);
     let mut out = Vec::new();
     if !lock.packages.is_empty() {
         for (path, value) in &lock.packages {
@@ -264,7 +343,7 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
                     .and_then(|v| v.as_str())
                     .unwrap_or_default()
                     .to_string(),
-                line: line_of(raw, &format!("\"{path}\"")),
+                line: index.line_of(path),
             });
         }
     } else if !lock.dependencies.is_empty() {
@@ -275,12 +354,12 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
         // depth-first but the collection keeps the smallest depth.
         let mut by_name: std::collections::HashMap<String, (u32, Dependency)> =
             std::collections::HashMap::new();
-        collect_v1(&lock.dependencies, raw, 0, &mut by_name);
+        collect_v1(&lock.dependencies, &index, 0, &mut by_name);
         let mut entries: Vec<Dependency> = by_name.into_values().map(|(_, d)| d).collect();
         entries.sort_by(|a, b| a.line.cmp(&b.line));
         out.extend(entries);
     }
-    out
+    Some(out)
 }
 
 /// Walk the legacy v1 dependency map recursively, keeping the
@@ -288,7 +367,7 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
 /// the root, not a nested override.
 fn collect_v1(
     map: &std::collections::BTreeMap<String, serde_json::Value>,
-    raw: &str,
+    index: &LineIndex,
     depth: u32,
     by_name: &mut std::collections::HashMap<String, (u32, Dependency)>,
 ) {
@@ -300,7 +379,7 @@ fn collect_v1(
                 .and_then(|v| v.as_str())
                 .unwrap_or_default()
                 .to_string(),
-            line: line_of(raw, &format!("\"{name}\"")),
+            line: index.line_of(name),
         };
         match by_name.get(name) {
             Some((known_depth, _)) if *known_depth <= depth => {}
@@ -313,7 +392,7 @@ fn collect_v1(
                 std::collections::BTreeMap<String, serde_json::Value>,
             >(nested.clone())
         {
-            collect_v1(&nested, raw, depth + 1, by_name);
+            collect_v1(&nested, index, depth + 1, by_name);
         }
     }
 }
@@ -344,7 +423,10 @@ fn parse_go_sum(raw: &str) -> Vec<Dependency> {
 }
 
 /// `requirements.txt`: one package per line, name followed by a
-/// version operator.
+/// version operator. Names are normalized per PEP 503 (lowercase,
+/// runs of `-`, `_` and `.` collapsed to one `-`), the same
+/// normalization pip and the dependency table apply, so `PyNaCl`
+/// and `pycryptodome` spellings resolve to the same entry.
 fn parse_requirements(raw: &str) -> Vec<Dependency> {
     raw.lines()
         .enumerate()
@@ -361,12 +443,36 @@ fn parse_requirements(raw: &str) -> Vec<Dependency> {
                 .split_once(['=', '<', '>', '~', '!'])
                 .unwrap_or((line, ""));
             Some(Dependency {
-                name: name.trim().to_lowercase(),
+                name: pep503(name.trim()),
                 version: version.trim().trim_matches('=').trim().to_string(),
                 line: index as u32 + 1,
             })
         })
         .collect()
+}
+
+/// PEP 503 normalization of a PyPI name: lowercase, every run of
+/// `-`, `_` and `.` replaced by a single `-`. `Py_Crypto_Dome` is a
+/// different project from `pycryptodome`, the same way pip treats
+/// them; only true spelling variants of one name collide.
+fn pep503(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut pending_dash = false;
+    for character in name.chars() {
+        if matches!(character, '-' | '_' | '.') {
+            pending_dash = true;
+        } else {
+            if pending_dash {
+                out.push('-');
+                pending_dash = false;
+            }
+            out.extend(character.to_lowercase());
+        }
+    }
+    if pending_dash {
+        out.push('-');
+    }
+    out
 }
 
 /// `pom.xml`: <dependency> entries with groupId:artifactId
@@ -375,9 +481,11 @@ fn parse_requirements(raw: &str) -> Vec<Dependency> {
 /// documented. ${property} versions are resolved against the
 /// <properties> of the file when possible; unresolved ones are
 /// treated as absent. Namespace prefixes are stripped from tag names.
-fn parse_pom(raw: &str) -> Vec<Dependency> {
+/// None when the file is not valid XML.
+fn parse_pom(raw: &str) -> Option<Vec<Dependency>> {
     use quick_xml::events::Event;
     let mut reader = quick_xml::Reader::from_str(raw);
+    let index = LineIndex::artifact_ids(raw);
     let mut result = Vec::new();
     let mut in_dependency = false;
     let mut in_management = false;
@@ -432,8 +540,7 @@ fn parse_pom(raw: &str) -> Vec<Dependency> {
                         "groupId" => group = value,
                         "artifactId" => {
                             artifact = value;
-                            artifact_line =
-                                line_of(raw, &format!("<artifactId>{artifact}</artifactId>"));
+                            artifact_line = index.line_of(&artifact);
                         }
                         "version" => version = value,
                         _ => {}
@@ -472,11 +579,14 @@ fn parse_pom(raw: &str) -> Vec<Dependency> {
                 tag.clear();
                 property_name.clear();
             }
-            Ok(Event::Eof) | Err(_) => break,
+            // A reader error means the document is not XML: the
+            // partial entries read so far are not an inventory.
+            Ok(Event::Eof) => break,
+            Err(_) => return None,
             _ => {}
         }
     }
-    result
+    Some(result)
 }
 
 /// Resolve a `${name}` version against the properties; None when the

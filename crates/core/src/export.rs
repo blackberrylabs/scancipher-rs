@@ -5,6 +5,7 @@
 //! a type and a state, never a value.
 
 use serde_json::{Value, json};
+use std::path::Path;
 
 use crate::models::{CryptoItem, Evidence, Location, Origin, ScanReport, Severity};
 
@@ -16,6 +17,26 @@ use crate::models::{CryptoItem, Evidence, Location, Origin, ScanReport, Severity
 pub fn to_cbom(report: &ScanReport) -> Value {
     let mut components: Vec<Value> = Vec::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    // Occurrences of each first-party algorithm, for the components
+    // deduplicated by name: one reference per finding, sorted and
+    // deduplicated, so the CBOM says where the algorithm lives
+    // without one component per occurrence (specification 8.2).
+    let mut first_party_occurrences: std::collections::BTreeMap<
+        &str,
+        std::collections::BTreeSet<(&str, u32)>,
+    > = std::collections::BTreeMap::new();
+    for item in &report.items {
+        if item.origin != Origin::FirstParty || asset_type(item) != Some("algorithm") {
+            continue;
+        }
+        if let Location::Code { file, line, .. } = &item.location {
+            first_party_occurrences
+                .entry(item.algorithm.as_str())
+                .or_default()
+                .insert((file.as_str(), *line));
+        }
+    }
 
     for item in &report.items {
         match item.origin {
@@ -55,10 +76,15 @@ pub fn to_cbom(report: &ScanReport) -> Value {
                 if let Some(version) = version {
                     component["version"] = json!(version);
                 }
+                // The origin is part of the inventory (specification
+                // 8.2): a component property, the schema-validated
+                // shape for a fact an occurrence list cannot carry.
+                component["properties"] =
+                    json!([{ "name": "scancipher:origin", "value": "dependency" }]);
                 components.push(component);
             }
             Origin::FirstParty => match cbom_asset(item) {
-                Some(component) => {
+                Some(mut component) => {
                     // Algorithms are deduplicated by name: one
                     // component per distinct algorithm. Material is
                     // never deduplicated: two private keys are two
@@ -75,6 +101,20 @@ pub fn to_cbom(report: &ScanReport) -> Value {
                         format!("algo:{}", component["name"].as_str().unwrap_or_default())
                     };
                     if seen.insert(key) {
+                        if !is_material
+                            && let Some(occurrences) =
+                                first_party_occurrences.get(item.algorithm.as_str())
+                        {
+                            component["evidence"] = json!({
+                                "occurrences": occurrences
+                                    .iter()
+                                    .map(|(file, line)| json!({
+                                        "location": file,
+                                        "line": line,
+                                    }))
+                                    .collect::<Vec<_>>()
+                            });
+                        }
                         components.push(component);
                     }
                 }
@@ -93,14 +133,7 @@ pub fn to_cbom(report: &ScanReport) -> Value {
     // name is the last path component (or the host), never an
     // absolute path: exports stay machine-independent.
     let (target_name, target_kind) = match &report.target {
-        crate::models::Target::Code { root } => (
-            root.trim_end_matches('/')
-                .rsplit('/')
-                .next()
-                .unwrap_or("target")
-                .to_string(),
-            "application",
-        ),
+        crate::models::Target::Code { root } => (target_name_of(root), "application"),
         crate::models::Target::Network { host, .. } => (host.clone(), "device"),
     };
     let depends_on: Vec<&str> = components
@@ -136,27 +169,51 @@ pub fn to_cbom(report: &ScanReport) -> Value {
     })
 }
 
-/// One `cryptographic-asset` component from a first-party item, or
-/// None for items that describe usage rather than material.
-fn cbom_asset(item: &CryptoItem) -> Option<Value> {
-    let asset_type = match item.category.as_str() {
-        "hardcoded-secret" => "related-crypto-material",
-        "versioned-material" => {
-            if item.algorithm == "Certificate" {
-                "certificate"
-            } else {
-                "related-crypto-material"
-            }
-        }
-        "dependency" => return None,
-        "tls-protocol" => "protocol",
-        "tls-certificate" => "certificate",
+/// Name of the scanned target for the CBOM metadata: the last path
+/// component, falling back to "target". `Path::file_name`
+/// understands the host platform's separators; the other platform's
+/// separator is split explicitly afterwards, so a Windows root
+/// never leaks a whole absolute path (`C:\Users\me\proj`) into the
+/// metadata on a POSIX host, and a bare root (`/`) yields the
+/// fallback instead of an empty name.
+fn target_name_of(root: &str) -> String {
+    let base = root.trim_end_matches(['/', '\\']);
+    let name = Path::new(base).file_name().and_then(|n| n.to_str());
+    let last = name
+        .unwrap_or(base)
+        .rsplit(['/', '\\'])
+        .next()
+        .filter(|n| !n.is_empty())
+        .unwrap_or("target");
+    last.to_string()
+}
+
+/// The CycloneDX asset type of a first-party item, None for items
+/// that describe usage or behavior rather than a cryptographic
+/// asset.
+fn asset_type(item: &CryptoItem) -> Option<&'static str> {
+    match item.category.as_str() {
+        "hardcoded-secret" => Some("related-crypto-material"),
+        "versioned-material" => Some(if item.algorithm == "Certificate" {
+            "certificate"
+        } else {
+            "related-crypto-material"
+        }),
+        "dependency" => None,
+        "tls-protocol" => Some("protocol"),
+        "tls-certificate" => Some("certificate"),
         // Probe findings (heartbleed, compression) describe server
         // behavior, not a cryptographic asset: they live in the
         // report and the SARIF, not in the CBOM inventory.
-        "tls-probe" => return None,
-        _ => "algorithm",
-    };
+        "tls-probe" => None,
+        _ => Some("algorithm"),
+    }
+}
+
+/// One `cryptographic-asset` component from a first-party item, or
+/// None for items that describe usage rather than material.
+fn cbom_asset(item: &CryptoItem) -> Option<Value> {
+    let asset_type = asset_type(item)?;
     let mut crypto_properties = json!({ "assetType": asset_type });
     match asset_type {
         "algorithm" => {
