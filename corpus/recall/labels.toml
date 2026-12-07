@@ -1,0 +1,2007 @@
+# Independent recall corpus labels.
+# `file` is relative to corpus/recall; `line` is 1-based.
+# A finding matches an expect when file, line and category agree.
+# A clean entry names a line that must not be flagged at all.
+
+
+# py/hashing.py
+[[expect]]
+file = "py/hashing.py"
+line = 6
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "py/hashing.py"
+line = 11
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "py/hashing.py"
+line = 15
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "py/hashing.py"
+line = 24
+category = "broken-algorithm"
+algorithm = "sha1"
+
+
+# py/cryptography_lib.py
+[[expect]]
+file = "py/cryptography_lib.py"
+line = 6
+category = "hardcoded-secret"
+algorithm = "symmetric-key"
+
+[[expect]]
+file = "py/cryptography_lib.py"
+line = 7
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "py/cryptography_lib.py"
+line = 8
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "py/cryptography_lib.py"
+line = 21
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "py/cryptography_lib.py"
+line = 21
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "py/cryptography_lib.py"
+line = 27
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+[[expect]]
+file = "py/cryptography_lib.py"
+line = 27
+category = "weak-iv"
+algorithm = "static-iv"
+
+
+# py/keys_cryptography.py
+[[expect]]
+file = "py/keys_cryptography.py"
+line = 7
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "py/keys_cryptography.py"
+line = 17
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+[[expect]]
+file = "py/keys_cryptography.py"
+line = 26
+category = "short-key"
+algorithm = "dsa-1024"
+
+[[expect]]
+file = "py/keys_cryptography.py"
+line = 31
+category = "quantum-risk"
+algorithm = "rsa-4096"
+
+
+# py/curves_cryptography.py
+[[expect]]
+file = "py/curves_cryptography.py"
+line = 5
+category = "short-key"
+algorithm = "secp192r1"
+
+[[expect]]
+file = "py/curves_cryptography.py"
+line = 9
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+[[expect]]
+file = "py/curves_cryptography.py"
+line = 13
+category = "quantum-risk"
+algorithm = "ed25519"
+
+[[expect]]
+file = "py/curves_cryptography.py"
+line = 17
+category = "quantum-risk"
+algorithm = "x25519"
+
+[[expect]]
+file = "py/curves_cryptography.py"
+line = 21
+category = "short-key"
+algorithm = "dh-1024"
+
+
+# py/pycryptodome.py
+[[expect]]
+file = "py/pycryptodome.py"
+line = 7
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "py/pycryptodome.py"
+line = 12
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "py/pycryptodome.py"
+line = 12
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "py/pycryptodome.py"
+line = 17
+category = "broken-algorithm"
+algorithm = "rc4"
+
+[[expect]]
+file = "py/pycryptodome.py"
+line = 22
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "py/pycryptodome.py"
+line = 22
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "py/pycryptodome.py"
+line = 33
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "py/pycryptodome.py"
+line = 37
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+
+# py/tokens.py
+[[expect]]
+file = "py/tokens.py"
+line = 10
+category = "insecure-randomness"
+algorithm = "random.choice"
+
+[[expect]]
+file = "py/tokens.py"
+line = 14
+category = "insecure-randomness"
+algorithm = "random.getrandbits"
+
+[[expect]]
+file = "py/tokens.py"
+line = 18
+category = "insecure-randomness"
+algorithm = "random.randint"
+
+[[expect]]
+file = "py/tokens.py"
+line = 22
+category = "insecure-randomness"
+algorithm = "random.random"
+
+
+# py/app_secrets.py
+[[expect]]
+file = "py/app_secrets.py"
+line = 4
+category = "hardcoded-secret"
+algorithm = "stripe-key"
+
+[[expect]]
+file = "py/app_secrets.py"
+line = 5
+category = "hardcoded-secret"
+algorithm = "jwt-secret"
+
+[[expect]]
+file = "py/app_secrets.py"
+line = 6
+category = "hardcoded-secret"
+algorithm = "aws-secret-key"
+
+[[expect]]
+file = "py/app_secrets.py"
+line = 10
+category = "hardcoded-secret"
+algorithm = "pem-private-key"
+
+
+# py/pqc_hybrid.py
+[[expect]]
+file = "py/pqc_hybrid.py"
+line = 1
+category = "pqc-detected"
+algorithm = "liboqs"
+
+[[expect]]
+file = "py/pqc_hybrid.py"
+line = 2
+category = "pqc-detected"
+algorithm = "kyber768"
+
+[[expect]]
+file = "py/pqc_hybrid.py"
+line = 3
+category = "pqc-detected"
+algorithm = "dilithium2"
+
+[[expect]]
+file = "py/pqc_hybrid.py"
+line = 7
+category = "pqc-detected"
+algorithm = "kyber-768"
+
+[[expect]]
+file = "py/pqc_hybrid.py"
+line = 13
+category = "pqc-detected"
+algorithm = "kyber768"
+
+[[expect]]
+file = "py/pqc_hybrid.py"
+line = 18
+category = "pqc-detected"
+algorithm = "dilithium2"
+
+
+# js/hashing.js
+[[expect]]
+file = "js/hashing.js"
+line = 6
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "js/hashing.js"
+line = 10
+category = "broken-algorithm"
+algorithm = "sha1"
+
+
+# js/ciphers.js
+[[expect]]
+file = "js/ciphers.js"
+line = 6
+category = "weak-mode"
+algorithm = "aes-128-ecb"
+
+[[expect]]
+file = "js/ciphers.js"
+line = 11
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "js/ciphers.js"
+line = 12
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "js/ciphers.js"
+line = 17
+category = "broken-algorithm"
+algorithm = "rc4"
+
+[[expect]]
+file = "js/ciphers.js"
+line = 22
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "js/ciphers.js"
+line = 23
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "js/ciphers.js"
+line = 34
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+[[expect]]
+file = "js/ciphers.js"
+line = 34
+category = "weak-iv"
+algorithm = "static-iv"
+
+
+# js/webcrypto.ts
+[[expect]]
+file = "js/webcrypto.ts"
+line = 2
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "js/webcrypto.ts"
+line = 8
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "js/webcrypto.ts"
+line = 17
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+[[expect]]
+file = "js/webcrypto.ts"
+line = 26
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+
+# js/random.js
+[[expect]]
+file = "js/random.js"
+line = 6
+category = "insecure-randomness"
+algorithm = "math-random"
+
+[[expect]]
+file = "js/random.js"
+line = 10
+category = "insecure-randomness"
+algorithm = "math-random"
+
+[[expect]]
+file = "js/random.js"
+line = 14
+category = "insecure-randomness"
+algorithm = "math-random"
+
+
+# js/secrets.ts
+[[expect]]
+file = "js/secrets.ts"
+line = 1
+category = "hardcoded-secret"
+algorithm = "database-password"
+
+[[expect]]
+file = "js/secrets.ts"
+line = 2
+category = "hardcoded-secret"
+algorithm = "oauth-secret"
+
+[[expect]]
+file = "js/secrets.ts"
+line = 5
+category = "hardcoded-secret"
+algorithm = "pem-private-key"
+
+
+# js/pqc.ts
+[[expect]]
+file = "js/pqc.ts"
+line = 1
+category = "pqc-detected"
+algorithm = "mlkem"
+
+[[expect]]
+file = "js/pqc.ts"
+line = 4
+category = "pqc-detected"
+algorithm = "mlkem-768"
+
+[[expect]]
+file = "js/pqc.ts"
+line = 10
+category = "pqc-detected"
+algorithm = "mlkem-768"
+
+
+# java/HashingUtils.java
+[[expect]]
+file = "java/HashingUtils.java"
+line = 11
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "java/HashingUtils.java"
+line = 16
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "java/HashingUtils.java"
+line = 21
+category = "broken-algorithm"
+algorithm = "sha1"
+
+
+# java/CipherService.java
+[[expect]]
+file = "java/CipherService.java"
+line = 12
+category = "hardcoded-secret"
+algorithm = "symmetric-key"
+
+[[expect]]
+file = "java/CipherService.java"
+line = 13
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "java/CipherService.java"
+line = 19
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "java/CipherService.java"
+line = 21
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "java/CipherService.java"
+line = 26
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "java/CipherService.java"
+line = 28
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "java/CipherService.java"
+line = 33
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+
+# java/KeyTool.java
+[[expect]]
+file = "java/KeyTool.java"
+line = 15
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "java/KeyTool.java"
+line = 21
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+[[expect]]
+file = "java/KeyTool.java"
+line = 27
+category = "short-key"
+algorithm = "secp160r1"
+
+[[expect]]
+file = "java/KeyTool.java"
+line = 33
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+[[expect]]
+file = "java/KeyTool.java"
+line = 38
+category = "quantum-risk"
+algorithm = "sha256with-ecdsa"
+
+
+# java/SessionTokens.java
+[[expect]]
+file = "java/SessionTokens.java"
+line = 14
+category = "insecure-randomness"
+algorithm = "java.util.Random"
+
+[[expect]]
+file = "java/SessionTokens.java"
+line = 20
+category = "insecure-randomness"
+algorithm = "math-random"
+
+
+# java/VaultConfig.java
+[[expect]]
+file = "java/VaultConfig.java"
+line = 4
+category = "hardcoded-secret"
+algorithm = "aws-access-key-id"
+
+[[expect]]
+file = "java/VaultConfig.java"
+line = 5
+category = "hardcoded-secret"
+algorithm = "database-password"
+
+[[expect]]
+file = "java/VaultConfig.java"
+line = 6
+category = "hardcoded-secret"
+algorithm = "jwt-secret"
+
+[[expect]]
+file = "java/VaultConfig.java"
+line = 13
+category = "hardcoded-secret"
+algorithm = "pem-private-key"
+
+
+# java/PqcEnvelope.java
+[[expect]]
+file = "java/PqcEnvelope.java"
+line = 18
+category = "pqc-detected"
+algorithm = "ml-dsa-65"
+
+[[expect]]
+file = "java/PqcEnvelope.java"
+line = 24
+category = "pqc-detected"
+algorithm = "ml-kem-768"
+
+
+# kt/Hashes.kt
+[[expect]]
+file = "kt/Hashes.kt"
+line = 7
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "kt/Hashes.kt"
+line = 12
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "kt/Hashes.kt"
+line = 17
+category = "broken-algorithm"
+algorithm = "sha1"
+
+
+# kt/Crypto.kt
+[[expect]]
+file = "kt/Crypto.kt"
+line = 9
+category = "hardcoded-secret"
+algorithm = "symmetric-key"
+
+[[expect]]
+file = "kt/Crypto.kt"
+line = 10
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "kt/Crypto.kt"
+line = 16
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "kt/Crypto.kt"
+line = 18
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "kt/Crypto.kt"
+line = 23
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "kt/Crypto.kt"
+line = 24
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "kt/Crypto.kt"
+line = 29
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+
+# kt/Keys.kt
+[[expect]]
+file = "kt/Keys.kt"
+line = 11
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "kt/Keys.kt"
+line = 17
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+[[expect]]
+file = "kt/Keys.kt"
+line = 23
+category = "short-key"
+algorithm = "secp192r1"
+
+[[expect]]
+file = "kt/Keys.kt"
+line = 29
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+[[expect]]
+file = "kt/Keys.kt"
+line = 34
+category = "quantum-risk"
+algorithm = "sha256with-ecdsa"
+
+
+# kt/Tokens.kt
+[[expect]]
+file = "kt/Tokens.kt"
+line = 12
+category = "insecure-randomness"
+algorithm = "kotlin.random.Random"
+
+[[expect]]
+file = "kt/Tokens.kt"
+line = 17
+category = "insecure-randomness"
+algorithm = "math-random"
+
+
+# kt/Secrets.kt
+[[expect]]
+file = "kt/Secrets.kt"
+line = 4
+category = "hardcoded-secret"
+algorithm = "stripe-key"
+
+[[expect]]
+file = "kt/Secrets.kt"
+line = 5
+category = "hardcoded-secret"
+algorithm = "database-password"
+
+[[expect]]
+file = "kt/Secrets.kt"
+line = 9
+category = "hardcoded-secret"
+algorithm = "pem-private-key"
+
+
+# kt/Pqc.kt
+[[expect]]
+file = "kt/Pqc.kt"
+line = 13
+category = "pqc-detected"
+algorithm = "ml-kem"
+
+[[expect]]
+file = "kt/Pqc.kt"
+line = 18
+category = "pqc-detected"
+algorithm = "ml-dsa-87"
+
+
+# go/checksum.go
+[[expect]]
+file = "go/checksum.go"
+line = 12
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "go/checksum.go"
+line = 17
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "go/checksum.go"
+line = 22
+category = "broken-algorithm"
+algorithm = "md5"
+
+
+# go/ciphers.go
+[[expect]]
+file = "go/ciphers.go"
+line = 17
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "go/ciphers.go"
+line = 23
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "go/ciphers.go"
+line = 33
+category = "broken-algorithm"
+algorithm = "rc4"
+
+
+# go/ciphers_legacy.go
+[[expect]]
+file = "go/ciphers_legacy.go"
+line = 11
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "go/ciphers_legacy.go"
+line = 21
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+
+# go/keys.go
+[[expect]]
+file = "go/keys.go"
+line = 12
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "go/keys.go"
+line = 20
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+[[expect]]
+file = "go/keys.go"
+line = 28
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+[[expect]]
+file = "go/keys.go"
+line = 36
+category = "quantum-risk"
+algorithm = "ed25519"
+
+
+# go/keys_exchange.go
+[[expect]]
+file = "go/keys_exchange.go"
+line = 9
+category = "quantum-risk"
+algorithm = "x25519"
+
+[[expect]]
+file = "go/keys_exchange.go"
+line = 18
+category = "quantum-risk"
+algorithm = "ecdh-p224"
+
+
+# go/tokens.go
+[[expect]]
+file = "go/tokens.go"
+line = 11
+category = "insecure-randomness"
+algorithm = "math/rand"
+
+[[expect]]
+file = "go/tokens.go"
+line = 18
+category = "insecure-randomness"
+algorithm = "math/rand"
+
+
+# go/secrets.go
+[[expect]]
+file = "go/secrets.go"
+line = 5
+category = "hardcoded-secret"
+algorithm = "stripe-key"
+
+[[expect]]
+file = "go/secrets.go"
+line = 6
+category = "hardcoded-secret"
+algorithm = "database-password"
+
+[[expect]]
+file = "go/secrets.go"
+line = 10
+category = "hardcoded-secret"
+algorithm = "pem-private-key"
+
+
+# go/pqc.go
+[[expect]]
+file = "go/pqc.go"
+line = 10
+category = "pqc-detected"
+algorithm = "ml-kem"
+
+[[expect]]
+file = "go/pqc.go"
+line = 18
+category = "pqc-detected"
+algorithm = "dilithium-mode3"
+
+
+# rs/hashing.rs
+[[expect]]
+file = "rs/hashing.rs"
+line = 6
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "rs/hashing.rs"
+line = 11
+category = "broken-algorithm"
+algorithm = "sha1"
+
+
+# rs/ciphers.rs
+[[expect]]
+file = "rs/ciphers.rs"
+line = 4
+category = "weak-mode"
+algorithm = "aes-128-ecb"
+
+[[expect]]
+file = "rs/ciphers.rs"
+line = 8
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "rs/ciphers.rs"
+line = 8
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "rs/ciphers.rs"
+line = 12
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "rs/ciphers.rs"
+line = 12
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "rs/ciphers.rs"
+line = 16
+category = "broken-algorithm"
+algorithm = "rc4"
+
+[[expect]]
+file = "rs/ciphers.rs"
+line = 20
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+[[expect]]
+file = "rs/ciphers.rs"
+line = 20
+category = "weak-iv"
+algorithm = "static-iv"
+
+
+# rs/rustcrypto.rs
+[[expect]]
+file = "rs/rustcrypto.rs"
+line = 8
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "rs/rustcrypto.rs"
+line = 14
+category = "broken-algorithm"
+algorithm = "rc4"
+
+[[expect]]
+file = "rs/rustcrypto.rs"
+line = 20
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+[[expect]]
+file = "rs/rustcrypto.rs"
+line = 28
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+
+# rs/keys.rs
+[[expect]]
+file = "rs/keys.rs"
+line = 7
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "rs/keys.rs"
+line = 12
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+[[expect]]
+file = "rs/keys.rs"
+line = 17
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+[[expect]]
+file = "rs/keys.rs"
+line = 21
+category = "quantum-risk"
+algorithm = "ed25519"
+
+
+# rs/keys_exchange.rs
+[[expect]]
+file = "rs/keys_exchange.rs"
+line = 5
+category = "quantum-risk"
+algorithm = "x25519"
+
+[[expect]]
+file = "rs/keys_exchange.rs"
+line = 11
+category = "quantum-risk"
+algorithm = "x25519"
+
+
+# rs/random.rs
+[[expect]]
+file = "rs/random.rs"
+line = 7
+category = "insecure-randomness"
+algorithm = "small-rng"
+
+[[expect]]
+file = "rs/random.rs"
+line = 15
+category = "insecure-randomness"
+algorithm = "small-rng"
+
+[[expect]]
+file = "rs/random.rs"
+line = 20
+category = "insecure-randomness"
+algorithm = "fastrand"
+
+
+# rs/secrets.rs
+[[expect]]
+file = "rs/secrets.rs"
+line = 3
+category = "hardcoded-secret"
+algorithm = "github-token"
+
+[[expect]]
+file = "rs/secrets.rs"
+line = 4
+category = "hardcoded-secret"
+algorithm = "database-password"
+
+[[expect]]
+file = "rs/secrets.rs"
+line = 10
+category = "hardcoded-secret"
+algorithm = "pem-private-key"
+
+
+# rs/pqc.rs
+[[expect]]
+file = "rs/pqc.rs"
+line = 1
+category = "pqc-detected"
+algorithm = "pqcrypto-kyber768"
+
+[[expect]]
+file = "rs/pqc.rs"
+line = 2
+category = "pqc-detected"
+algorithm = "pqcrypto-dilithium2"
+
+[[expect]]
+file = "rs/pqc.rs"
+line = 5
+category = "pqc-detected"
+algorithm = "kyber768"
+
+[[expect]]
+file = "rs/pqc.rs"
+line = 10
+category = "pqc-detected"
+algorithm = "dilithium2"
+
+
+# cs/Hashing.cs
+[[expect]]
+file = "cs/Hashing.cs"
+line = 10
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "cs/Hashing.cs"
+line = 16
+category = "broken-algorithm"
+algorithm = "sha1"
+
+
+# cs/Ciphers.cs
+[[expect]]
+file = "cs/Ciphers.cs"
+line = 10
+category = "hardcoded-secret"
+algorithm = "symmetric-key"
+
+[[expect]]
+file = "cs/Ciphers.cs"
+line = 12
+category = "weak-mode"
+algorithm = "aes-ecb"
+
+[[expect]]
+file = "cs/Ciphers.cs"
+line = 21
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "cs/Ciphers.cs"
+line = 23
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "cs/Ciphers.cs"
+line = 30
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "cs/Ciphers.cs"
+line = 32
+category = "weak-iv"
+algorithm = "static-iv"
+
+
+# cs/Keys.cs
+[[expect]]
+file = "cs/Keys.cs"
+line = 10
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "cs/Keys.cs"
+line = 17
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+[[expect]]
+file = "cs/Keys.cs"
+line = 23
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+[[expect]]
+file = "cs/Keys.cs"
+line = 30
+category = "short-key"
+algorithm = "dsa-1024"
+
+
+# cs/Tokens.cs
+[[expect]]
+file = "cs/Tokens.cs"
+line = 16
+category = "insecure-randomness"
+algorithm = "system-random"
+
+[[expect]]
+file = "cs/Tokens.cs"
+line = 23
+category = "insecure-randomness"
+algorithm = "system-random"
+
+
+# cs/Secrets.cs
+[[expect]]
+file = "cs/Secrets.cs"
+line = 5
+category = "hardcoded-secret"
+algorithm = "aws-access-key-id"
+
+[[expect]]
+file = "cs/Secrets.cs"
+line = 6
+category = "hardcoded-secret"
+algorithm = "database-password"
+
+[[expect]]
+file = "cs/Secrets.cs"
+line = 7
+category = "hardcoded-secret"
+algorithm = "jwt-secret"
+
+[[expect]]
+file = "cs/Secrets.cs"
+line = 11
+category = "hardcoded-secret"
+algorithm = "pem-private-key"
+
+
+# cs/Pqc.cs
+[[expect]]
+file = "cs/Pqc.cs"
+line = 11
+category = "pqc-detected"
+algorithm = "ml-kem-768"
+
+[[expect]]
+file = "cs/Pqc.cs"
+line = 17
+category = "pqc-detected"
+algorithm = "ml-dsa-65"
+
+
+# c/digest.c
+[[expect]]
+file = "c/digest.c"
+line = 7
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "c/digest.c"
+line = 16
+category = "broken-algorithm"
+algorithm = "sha1"
+
+
+# c/legacy_hashes.c
+[[expect]]
+file = "c/legacy_hashes.c"
+line = 7
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "c/legacy_hashes.c"
+line = 12
+category = "broken-algorithm"
+algorithm = "sha1"
+
+
+# c/ciphers.c
+[[expect]]
+file = "c/ciphers.c"
+line = 4
+category = "hardcoded-secret"
+algorithm = "symmetric-key"
+
+[[expect]]
+file = "c/ciphers.c"
+line = 9
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "c/ciphers.c"
+line = 11
+category = "weak-mode"
+algorithm = "aes-128-ecb"
+
+[[expect]]
+file = "c/ciphers.c"
+line = 21
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "c/ciphers.c"
+line = 23
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "c/ciphers.c"
+line = 23
+category = "hardcoded-secret"
+algorithm = "symmetric-key"
+
+[[expect]]
+file = "c/ciphers.c"
+line = 33
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "c/ciphers.c"
+line = 34
+category = "hardcoded-secret"
+algorithm = "symmetric-key"
+
+[[expect]]
+file = "c/ciphers.c"
+line = 36
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+
+# c/stream_ciphers.c
+[[expect]]
+file = "c/stream_ciphers.c"
+line = 7
+category = "hardcoded-secret"
+algorithm = "symmetric-key"
+
+[[expect]]
+file = "c/stream_ciphers.c"
+line = 9
+category = "broken-algorithm"
+algorithm = "rc4"
+
+[[expect]]
+file = "c/stream_ciphers.c"
+line = 32
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "c/stream_ciphers.c"
+line = 34
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+
+# c/random.c
+[[expect]]
+file = "c/random.c"
+line = 9
+category = "insecure-randomness"
+algorithm = "stdlib-rand"
+
+[[expect]]
+file = "c/random.c"
+line = 14
+category = "insecure-randomness"
+algorithm = "stdlib-rand"
+
+
+# c/keys.c
+[[expect]]
+file = "c/keys.c"
+line = 10
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "c/keys.c"
+line = 19
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+[[expect]]
+file = "c/keys.c"
+line = 25
+category = "short-key"
+algorithm = "secp112r1"
+
+[[expect]]
+file = "c/keys.c"
+line = 32
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+
+# c/secrets.c
+[[expect]]
+file = "c/secrets.c"
+line = 3
+category = "hardcoded-secret"
+algorithm = "aws-access-key-id"
+
+[[expect]]
+file = "c/secrets.c"
+line = 4
+category = "hardcoded-secret"
+algorithm = "database-password"
+
+[[expect]]
+file = "c/secrets.c"
+line = 12
+category = "hardcoded-secret"
+algorithm = "pem-private-key"
+
+
+# c/pqc.c
+[[expect]]
+file = "c/pqc.c"
+line = 7
+category = "pqc-detected"
+algorithm = "kyber-768"
+
+[[expect]]
+file = "c/pqc.c"
+line = 18
+category = "pqc-detected"
+algorithm = "dilithium-2"
+
+
+# c/kdf.cpp
+[[expect]]
+file = "c/kdf.cpp"
+line = 9
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "c/kdf.cpp"
+line = 17
+category = "insecure-randomness"
+algorithm = "mt19937"
+
+[[expect]]
+file = "c/kdf.cpp"
+line = 21
+category = "insecure-randomness"
+algorithm = "mt19937"
+
+
+# php/Checksum.php
+[[expect]]
+file = "php/Checksum.php"
+line = 9
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "php/Checksum.php"
+line = 14
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "php/Checksum.php"
+line = 19
+category = "broken-algorithm"
+algorithm = "sha1"
+
+
+# php/Sealer.php
+[[expect]]
+file = "php/Sealer.php"
+line = 9
+category = "weak-mode"
+algorithm = "aes-128-ecb"
+
+[[expect]]
+file = "php/Sealer.php"
+line = 14
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "php/Sealer.php"
+line = 14
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "php/Sealer.php"
+line = 19
+category = "broken-algorithm"
+algorithm = "rc4"
+
+[[expect]]
+file = "php/Sealer.php"
+line = 24
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+[[expect]]
+file = "php/Sealer.php"
+line = 24
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "php/Sealer.php"
+line = 29
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "php/Sealer.php"
+line = 29
+category = "weak-iv"
+algorithm = "static-iv"
+
+
+# php/KeyFactory.php
+[[expect]]
+file = "php/KeyFactory.php"
+line = 10
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "php/KeyFactory.php"
+line = 20
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+[[expect]]
+file = "php/KeyFactory.php"
+line = 29
+category = "short-key"
+algorithm = "secp112r1"
+
+[[expect]]
+file = "php/KeyFactory.php"
+line = 36
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+
+# php/Token.php
+[[expect]]
+file = "php/Token.php"
+line = 9
+category = "insecure-randomness"
+algorithm = "mt_rand"
+
+[[expect]]
+file = "php/Token.php"
+line = 14
+category = "insecure-randomness"
+algorithm = "uniqid"
+
+
+# php/Secrets.php
+[[expect]]
+file = "php/Secrets.php"
+line = 7
+category = "hardcoded-secret"
+algorithm = "stripe-key"
+
+[[expect]]
+file = "php/Secrets.php"
+line = 8
+category = "hardcoded-secret"
+algorithm = "database-password"
+
+[[expect]]
+file = "php/Secrets.php"
+line = 16
+category = "hardcoded-secret"
+algorithm = "pem-private-key"
+
+
+# rb/hashing.rb
+[[expect]]
+file = "rb/hashing.rb"
+line = 7
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "rb/hashing.rb"
+line = 11
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "rb/hashing.rb"
+line = 15
+category = "broken-algorithm"
+algorithm = "md5"
+
+
+# rb/ciphers.rb
+[[expect]]
+file = "rb/ciphers.rb"
+line = 5
+category = "weak-mode"
+algorithm = "aes-128-ecb"
+
+[[expect]]
+file = "rb/ciphers.rb"
+line = 12
+category = "broken-algorithm"
+algorithm = "des"
+
+[[expect]]
+file = "rb/ciphers.rb"
+line = 19
+category = "deprecated-algorithm"
+algorithm = "3des"
+
+[[expect]]
+file = "rb/ciphers.rb"
+line = 20
+category = "weak-iv"
+algorithm = "static-iv"
+
+
+# rb/ciphers_legacy.rb
+[[expect]]
+file = "rb/ciphers_legacy.rb"
+line = 5
+category = "deprecated-algorithm"
+algorithm = "blowfish"
+
+[[expect]]
+file = "rb/ciphers_legacy.rb"
+line = 6
+category = "weak-iv"
+algorithm = "static-iv"
+
+[[expect]]
+file = "rb/ciphers_legacy.rb"
+line = 13
+category = "broken-algorithm"
+algorithm = "rc4"
+
+
+# rb/keys.rb
+[[expect]]
+file = "rb/keys.rb"
+line = 5
+category = "short-key"
+algorithm = "rsa-1024"
+
+[[expect]]
+file = "rb/keys.rb"
+line = 9
+category = "quantum-risk"
+algorithm = "rsa-2048"
+
+[[expect]]
+file = "rb/keys.rb"
+line = 13
+category = "short-key"
+algorithm = "secp112r1"
+
+[[expect]]
+file = "rb/keys.rb"
+line = 17
+category = "quantum-risk"
+algorithm = "ecdsa-p256"
+
+[[expect]]
+file = "rb/keys.rb"
+line = 21
+category = "quantum-risk"
+algorithm = "ed25519"
+
+
+# rb/tokens.rb
+[[expect]]
+file = "rb/tokens.rb"
+line = 7
+category = "insecure-randomness"
+algorithm = "array-sample"
+
+[[expect]]
+file = "rb/tokens.rb"
+line = 11
+category = "insecure-randomness"
+algorithm = "kernel-rand"
+
+
+# rb/secrets.rb
+[[expect]]
+file = "rb/secrets.rb"
+line = 2
+category = "hardcoded-secret"
+algorithm = "stripe-key"
+
+[[expect]]
+file = "rb/secrets.rb"
+line = 3
+category = "hardcoded-secret"
+algorithm = "database-password"
+
+[[expect]]
+file = "rb/secrets.rb"
+line = 8
+category = "hardcoded-secret"
+algorithm = "pem-private-key"
+
+
+# py/hashing.py (clean)
+[[clean]]
+file = "py/hashing.py"
+line = 20
+
+
+# py/cryptography_lib.py (clean)
+[[clean]]
+file = "py/cryptography_lib.py"
+line = 14
+
+[[clean]]
+file = "py/cryptography_lib.py"
+line = 15
+
+
+# py/pycryptodome.py (clean)
+[[clean]]
+file = "py/pycryptodome.py"
+line = 27
+
+[[clean]]
+file = "py/pycryptodome.py"
+line = 28
+
+
+# py/tokens.py (clean)
+[[clean]]
+file = "py/tokens.py"
+line = 26
+
+
+# py/app_secrets.py (clean)
+[[clean]]
+file = "py/app_secrets.py"
+line = 7
+
+
+# py/lookalikes.py (clean)
+[[clean]]
+file = "py/lookalikes.py"
+line = 5
+
+[[clean]]
+file = "py/lookalikes.py"
+line = 6
+
+[[clean]]
+file = "py/lookalikes.py"
+line = 7
+
+[[clean]]
+file = "py/lookalikes.py"
+line = 8
+
+[[clean]]
+file = "py/lookalikes.py"
+line = 12
+
+[[clean]]
+file = "py/lookalikes.py"
+line = 16
+
+[[clean]]
+file = "py/lookalikes.py"
+line = 20
+
+
+# js/hashing.js (clean)
+[[clean]]
+file = "js/hashing.js"
+line = 14
+
+
+# js/ciphers.js (clean)
+[[clean]]
+file = "js/ciphers.js"
+line = 28
+
+[[clean]]
+file = "js/ciphers.js"
+line = 29
+
+
+# js/webcrypto.ts (clean)
+[[clean]]
+file = "js/webcrypto.ts"
+line = 34
+
+[[clean]]
+file = "js/webcrypto.ts"
+line = 35
+
+
+# js/random.js (clean)
+[[clean]]
+file = "js/random.js"
+line = 19
+
+
+# js/secrets.ts (clean)
+[[clean]]
+file = "js/secrets.ts"
+line = 3
+
+
+# java/HashingUtils.java (clean)
+[[clean]]
+file = "java/HashingUtils.java"
+line = 26
+
+
+# java/CipherService.java (clean)
+[[clean]]
+file = "java/CipherService.java"
+line = 40
+
+
+# java/SessionTokens.java (clean)
+[[clean]]
+file = "java/SessionTokens.java"
+line = 26
+
+[[clean]]
+file = "java/SessionTokens.java"
+line = 31
+
+
+# java/VaultConfig.java (clean)
+[[clean]]
+file = "java/VaultConfig.java"
+line = 7
+
+
+# kt/Hashes.kt (clean)
+[[clean]]
+file = "kt/Hashes.kt"
+line = 22
+
+
+# kt/Crypto.kt (clean)
+[[clean]]
+file = "kt/Crypto.kt"
+line = 34
+
+
+# kt/Tokens.kt (clean)
+[[clean]]
+file = "kt/Tokens.kt"
+line = 23
+
+[[clean]]
+file = "kt/Tokens.kt"
+line = 28
+
+
+# kt/Secrets.kt (clean)
+[[clean]]
+file = "kt/Secrets.kt"
+line = 6
+
+
+# go/checksum.go (clean)
+[[clean]]
+file = "go/checksum.go"
+line = 28
+
+[[clean]]
+file = "go/checksum.go"
+line = 33
+
+
+# go/ciphers_legacy.go (clean)
+[[clean]]
+file = "go/ciphers_legacy.go"
+line = 31
+
+
+# go/tokens.go (clean)
+[[clean]]
+file = "go/tokens.go"
+line = 25
+
+
+# go/secrets.go (clean)
+[[clean]]
+file = "go/secrets.go"
+line = 8
+
+
+# rs/hashing.rs (clean)
+[[clean]]
+file = "rs/hashing.rs"
+line = 16
+
+
+# rs/ciphers.rs (clean)
+[[clean]]
+file = "rs/ciphers.rs"
+line = 25
+
+[[clean]]
+file = "rs/ciphers.rs"
+line = 26
+
+
+# rs/keys.rs (clean)
+[[clean]]
+file = "rs/keys.rs"
+line = 6
+
+
+# rs/random.rs (clean)
+[[clean]]
+file = "rs/random.rs"
+line = 26
+
+
+# rs/secrets.rs (clean)
+[[clean]]
+file = "rs/secrets.rs"
+line = 7
+
+
+# cs/Hashing.cs (clean)
+[[clean]]
+file = "cs/Hashing.cs"
+line = 22
+
+
+# cs/Ciphers.cs (clean)
+[[clean]]
+file = "cs/Ciphers.cs"
+line = 39
+
+[[clean]]
+file = "cs/Ciphers.cs"
+line = 40
+
+
+# cs/Tokens.cs (clean)
+[[clean]]
+file = "cs/Tokens.cs"
+line = 29
+
+[[clean]]
+file = "cs/Tokens.cs"
+line = 35
+
+
+# cs/Secrets.cs (clean)
+[[clean]]
+file = "cs/Secrets.cs"
+line = 8
+
+
+# c/digest.c (clean)
+[[clean]]
+file = "c/digest.c"
+line = 25
+
+
+# c/stream_ciphers.c (clean)
+[[clean]]
+file = "c/stream_ciphers.c"
+line = 20
+
+[[clean]]
+file = "c/stream_ciphers.c"
+line = 22
+
+
+# c/random.c (clean)
+[[clean]]
+file = "c/random.c"
+line = 20
+
+
+# c/secrets.c (clean)
+[[clean]]
+file = "c/secrets.c"
+line = 8
+
+
+# c/kdf.cpp (clean)
+[[clean]]
+file = "c/kdf.cpp"
+line = 30
+
+
+# php/Checksum.php (clean)
+[[clean]]
+file = "php/Checksum.php"
+line = 24
+
+
+# php/Sealer.php (clean)
+[[clean]]
+file = "php/Sealer.php"
+line = 34
+
+[[clean]]
+file = "php/Sealer.php"
+line = 36
+
+
+# php/Token.php (clean)
+[[clean]]
+file = "php/Token.php"
+line = 19
+
+[[clean]]
+file = "php/Token.php"
+line = 24
+
+
+# php/Secrets.php (clean)
+[[clean]]
+file = "php/Secrets.php"
+line = 12
+
+
+# rb/hashing.rb (clean)
+[[clean]]
+file = "rb/hashing.rb"
+line = 19
+
+
+# rb/ciphers.rb (clean)
+[[clean]]
+file = "rb/ciphers.rb"
+line = 27
+
+[[clean]]
+file = "rb/ciphers.rb"
+line = 29
+
+
+# rb/tokens.rb (clean)
+[[clean]]
+file = "rb/tokens.rb"
+line = 15
+
+[[clean]]
+file = "rb/tokens.rb"
+line = 19
+
+
+# rb/secrets.rb (clean)
+[[clean]]
+file = "rb/secrets.rb"
+line = 5
+
