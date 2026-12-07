@@ -172,7 +172,7 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
             {
                 return ignore::WalkState::Continue;
             }
-            match scan_file(root, entry.path(), &engine, &config) {
+            match catch_unwind_scan_file(root, entry.path(), &engine, &config) {
                 FileOutcome::Scanned(batch) => {
                     items.lock().unwrap().extend(batch);
                     *files_scanned.lock().unwrap() += 1;
@@ -298,7 +298,7 @@ pub fn scan_single_file_at(path: &Path, root: &Path) -> Result<ScanReport, ScanE
     let (mut items, files_scanned, files_skipped) = if config.is_excluded(&relative) {
         (Vec::new(), 0, 1)
     } else {
-        match scan_file(root, path, &engine, &config) {
+        match catch_unwind_scan_file(root, path, &engine, &config) {
             FileOutcome::Scanned(batch) => (batch, 1, 0),
             FileOutcome::Skipped => (Vec::new(), 0, 1),
         }
@@ -370,6 +370,37 @@ fn item_file(item: &CryptoItem) -> Option<&str> {
     }
 }
 
+/// One file's scan, with the analysis wrapped in a panic boundary:
+/// a defect that panics on one pathological input yields a
+/// per-file error on that file - the message names the file on
+/// stderr and the file counts as skipped - and never aborts the
+/// scan of the repository. A panic while a file's analysis runs is
+/// an engine bug; losing the whole scan to it is not acceptable.
+fn catch_unwind_scan_file(
+    root: &Path,
+    path: &Path,
+    engine: &Engine,
+    config: &ScanConfig,
+) -> FileOutcome {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        scan_file(root, path, engine, config)
+    })) {
+        Ok(outcome) => outcome,
+        Err(payload) => {
+            let detail = payload
+                .downcast_ref::<&str>()
+                .map(|text| text.to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "panic".to_string());
+            eprintln!(
+                "scancipher: analysis of {} failed: {detail}",
+                path.display()
+            );
+            FileOutcome::Skipped
+        }
+    }
+}
+
 /// The per-file scan outcome: matched items, or a skip (unknown
 /// extension, unreadable, oversized, binary). Skips are counted in the
 /// report so that "clean" stays distinguishable from "not scanned".
@@ -433,6 +464,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         return FileOutcome::Scanned(items);
     }
     let lines: Vec<&str> = text.lines().collect();
+    let starts = crate::token::walk::line_starts(&text);
     // The line matches of the file with their line index: the tree
     // pass arbitrates them as a set - the receiver collapse reads
     // findings against each other - before any item is built. The
@@ -550,18 +582,31 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             // the established item stands and the sink finding
             // drops, exactly as the token findings collapse against
             // the engine's.
-            #[cfg(feature = "sink-proto")]
+            #[cfg(feature = "sink")]
             {
                 let walk = crate::token::walk::walk(grammar, tree, &text, analysis);
                 let mut sink_findings =
                     crate::sink::find(grammar, &walk, &text, analysis, engine.profile());
-                let taken: Vec<(usize, String)> = findings
+                // A sink finding that anchors at the declaration of a
+                // value an engine or token finding already reports at
+                // the consuming line (or the other way around) is one
+                // fact found twice: the established item stands, on
+                // its own anchor line.
+                let mut taken: Vec<(usize, String)> = findings
                     .iter()
                     .map(|finding| (finding.line, finding.category.clone()))
                     .collect();
+                taken.extend(
+                    engine_slots
+                        .iter()
+                        .map(|(line, category)| (*line, category.to_string())),
+                );
                 sink_findings.retain(|finding| {
-                    !engine_slots.contains(&(finding.line, finding.category.as_str()))
-                        && !taken.contains(&(finding.line, finding.category.clone()))
+                    let mut lines = vec![finding.line];
+                    lines.extend(finding.birth_line);
+                    !lines
+                        .iter()
+                        .any(|line| taken.contains(&(*line, finding.category.clone())))
                 });
                 // Two passes of the layer can name the same fact
                 // under different rule ids (a secret family and a key
@@ -727,20 +772,56 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             *counter += 1;
             index
         };
-        let excerpt: String = text
-            .get(finding.span.start..finding.span.end)
-            .unwrap_or("")
-            .chars()
-            .take(80)
-            .collect();
-        let id = stable_id(
-            &finding.rule_id,
-            &relative,
-            &context,
-            occurrence,
-            None,
-            None,
-        );
+        // A secret finding never carries an excerpt: the evidence is
+        // the redacted (kind, length) pair, and the stable id hashes
+        // the line with the secret span replaced by the placeholder -
+        // the same contract as the engine's own secret rules. A
+        // hardcoded-secret finding of the sink layer goes through
+        // this branch, so the literal never reaches a report.
+        let (evidence, id) = if let Some((kind, length)) = &finding.secret {
+            let line_start = starts
+                .get(finding.line)
+                .copied()
+                .unwrap_or(finding.span.start);
+            let span = (
+                finding
+                    .span
+                    .start
+                    .saturating_sub(line_start)
+                    .min(line.len()),
+                finding
+                    .span
+                    .end
+                    .saturating_sub(line_start)
+                    .min(line.len()),
+            );
+            let context = normalize_line(&redacted_line(line, span));
+            (
+                Some(Evidence::Secret {
+                    kind: kind.clone(),
+                    length: *length,
+                }),
+                stable_id(
+                    &finding.rule_id,
+                    &relative,
+                    &context,
+                    occurrence,
+                    Some((kind.as_str(), *length)),
+                    None,
+                ),
+            )
+        } else {
+            let excerpt: String = text
+                .get(finding.span.start..finding.span.end)
+                .unwrap_or("")
+                .chars()
+                .take(80)
+                .collect();
+            (
+                Some(Evidence::Pattern { excerpt }),
+                stable_id(&finding.rule_id, &relative, &context, occurrence, None, None),
+            )
+        };
         let item = CryptoItem {
             id,
             rule_id: finding.rule_id.clone(),
@@ -758,7 +839,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             recommendation: finding.recommendation.clone(),
             cwe: finding.cwe.clone(),
             referential: finding.referential.clone(),
-            evidence: Some(Evidence::Pattern { excerpt }),
+            evidence,
             migration: finding.migration.clone(),
             data_lifetime: if finding.pqc == PqcState::Vulnerable {
                 Some(config.lifetime_of(&relative))

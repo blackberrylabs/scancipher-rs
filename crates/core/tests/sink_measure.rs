@@ -10,7 +10,7 @@
 //! ```
 //!
 //! CUR+P is the default engine plus the feature (`scan_repo` built
-//! with `sink-proto`): the regex rules, the tree pass and the token
+//! with `sink`): the regex rules, the tree pass and the token
 //! layer union the sink layer. CUR is the same report restricted to
 //! its non-`SINK-` items - the engine exactly, because the sink
 //! layer never removes or moves an engine item: a sink finding that

@@ -99,6 +99,19 @@ pub struct TokenFinding {
     /// dates when the finding names a reference row; None for the
     /// semantic facts without one.
     pub reference: Option<AlgorithmReference>,
+    /// The secret evidence of the finding, when the finding is
+    /// hardcoded secret material: the report carries the kind and
+    /// the length - never an excerpt - and the stable id hashes a
+    /// redacted context. Set by the sink layer's secret findings; a
+    /// token finding is never secret material. The kind names the
+    /// material's role, the length is its byte count.
+    pub secret: Option<(String, u32)>,
+    /// The line the classified value is born on, when the finding
+    /// anchors elsewhere (a declaration-anchored finding whose value
+    /// flows through a name): the duplicate collapse of the scan
+    /// reads it, so a sink finding and an engine finding that name
+    /// the same declared value keep one item.
+    pub birth_line: Option<usize>,
 }
 
 /// The rule card of a token entry for the `--explain` surface:

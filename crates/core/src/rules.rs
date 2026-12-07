@@ -1929,7 +1929,7 @@ impl BucketFilter {
         // the same range: with the feature on, a file carrying a
         // crypto API callee of the sink table reaches the parser
         // even when no rule and no spelling does.
-        #[cfg(all(feature = "tree", feature = "sink-proto"))]
+        #[cfg(all(feature = "tree", feature = "sink"))]
         for literal in &crate::sink::ApiTable::shared().gate_literals {
             // A one-word callee names too much to gate on
             // (`random` gates half of every corpus): the regex and

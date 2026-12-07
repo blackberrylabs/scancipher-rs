@@ -21,10 +21,11 @@ network = ["dep:rustls", "dep:x509-parser", "dep:webpki-roots"]
 # prefiltered candidate files, plus the token layer that reads the
 # same parse. Off, the engine is the regex-only line engine.
 # Sink-driven detection: parameter role x value provenance
-# (docs/arbitration-sink-provenance.md). Non-default until the
-# review findings of 2026-12-07 (secret leak, panic, blow-up, false
-# positives) are fixed; the layer rides the tree pass and the token walk.
-sink-proto = ["tree"]
+# (docs/arbitration-sink-provenance.md), renamed from `sink-proto`
+# after the 2026-12-07 review fixes. Non-default: promotion is
+# decided after a fresh independent review; the layer rides the
+# tree pass and the token walk.
+sink = ["tree"]
 tree = [
     "dep:tree-sitter",
     "dep:tree-sitter-python",

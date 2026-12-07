@@ -118,6 +118,8 @@ pub(crate) fn analyze(
             migration: spec.and_then(|spec| spec.migration.clone()),
             breakable_today,
             reference: spec.map(|spec| spec.reference.clone()),
+            secret: None,
+            birth_line: None,
         });
         true
     };
@@ -312,6 +314,8 @@ pub(crate) fn analyze(
                     migration: None,
                     breakable_today: false,
                     reference: None,
+            secret: None,
+            birth_line: None,
                 });
             }
         }
@@ -362,6 +366,8 @@ pub(crate) fn analyze(
                     migration: spec.and_then(|s| s.migration.clone()),
                     breakable_today: short,
                     reference: table.reference_of(&algorithm),
+            secret: None,
+            birth_line: None,
                 });
             }
         }
@@ -407,6 +413,8 @@ pub(crate) fn analyze(
                 migration: None,
                 breakable_today: false,
                 reference: None,
+            secret: None,
+            birth_line: None,
             });
         }
     }

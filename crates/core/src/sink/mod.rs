@@ -1,6 +1,6 @@
 //! Sink-driven detection: parameter role x value provenance
 //! (docs/arbitration-sink-provenance.md), behind the non-default
-//! `sink-proto` feature. The API signature table
+//! `sink` feature. The API signature table
 //! (`crates/core/data/api_roles.toml`) assigns a cryptographic role
 //! to the parameters and receivers of the main crypto APIs of the
 //! ten ecosystems; the provenance classifier says what each value is
@@ -66,6 +66,18 @@ mod tests {
         find(grammar, &facts, text, &analysis, Profile::Default)
             .into_iter()
             .map(|finding| format!("{} [{}]", finding.line + 1, finding.rule_id))
+            .collect()
+    }
+
+    /// The findings of one sample with their exact coordinates, for
+    /// the line-and-column tests.
+    fn positions_of(grammar: Grammar, text: &str) -> Vec<(usize, u32, String)> {
+        let (tree, analysis) = crate::tree::analyze_file_full(grammar, text, true).expect("parses");
+        let analysis = analysis.expect("analyzes");
+        let facts = crate::token::walk::walk(grammar, &tree, text, &analysis);
+        find(grammar, &facts, text, &analysis, Profile::Default)
+            .into_iter()
+            .map(|finding| (finding.line, finding.column, finding.rule_id))
             .collect()
     }
 
@@ -339,4 +351,560 @@ mod tests {
             );
         }
     }
+    /// A deterministic xorshift: the property test is reproducible.
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            let mut x = self.0;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.0 = x;
+            x
+        }
+    }
+
+    /// The token soup the generator draws from: the shapes the
+    /// scanners must survive - quotes of every bracket style,
+    /// comments, nesting, slices, separators at the end of a value,
+    /// multibyte characters - and the crypto spellings that pull a
+    /// file through the gates.
+    const SOUP: &[&str] = &[
+        "key", "iv", "nonce", "seed", "salt", "secret", "AES", "cbc", "hmac", "sha256",
+        "createHmac", "createCipheriv", "NewCBCEncrypter", "IvParameterSpec", "SecretKeySpec",
+        "new", "make", "Buffer.from", "[]byte", "copy", "nextBytes", "GetBytes", "ReadFull",
+        "PutUint64", "cipher", "OpenSSL", "Cipher", "Random", "SecureRandom", "secrets",
+        "SystemRandom", "randint", "\"0123456789abcdef\"", "'aes-256-cbc'",
+        "b\"material-98765432\"", "\"tenant-prefix:\"", "process.env.SECRET", "[x] + ?:",
+        "{0}", "[0u8; 12]", "/* comment */", "// don't shift", "# py comment", "(", ")", "[",
+        "]", "{", "}", ",", ":", "=", "+", "*", "&", "?", "::", "->", "$key", "\u{e9}",
+        "\u{65e5}\u{672c}\u{8a9e}", "\"unterminated", "'static", "`backtick", "0x400",
+        "1024", "nil",
+    ];
+
+    /// One pseudo-random input: soup entries joined with newlines
+    /// and spaces.
+    fn random_text(rng: &mut Rng) -> String {
+        let lines = 3 + (rng.next() % 12) as usize;
+        let mut text = String::new();
+        for _ in 0..lines {
+            let tokens = 1 + (rng.next() % 8) as usize;
+            for index in 0..tokens {
+                let entry = SOUP[(rng.next() as usize) % SOUP.len()];
+                if index > 0 {
+                    text.push(if rng.next().is_multiple_of(4) { '\n' } else { ' ' });
+                }
+                text.push_str(entry);
+            }
+            text.push('\n');
+        }
+        text
+    }
+
+    /// The full parse-walk-analyze pipeline of one file, as the scan
+    /// runs it: any panic fails the test.
+    fn analyze_safely(grammar: Grammar, text: &str) {
+        let Some((tree, Some(analysis))) = crate::tree::analyze_file_full(grammar, text, true)
+        else {
+            return;
+        };
+        let facts = crate::token::walk::walk(grammar, &tree, text, &analysis);
+        let _ = find(grammar, &facts, text, &analysis, Profile::Default);
+    }
+
+    /// No panic on arbitrary input: two hundred pseudo-random files
+    /// per grammar, deterministically generated (the same seed, the
+    /// same inputs, the same result).
+    #[test]
+    fn no_panic_on_random_input() {
+        let grammars = [
+            Grammar::Python,
+            Grammar::Javascript,
+            Grammar::Typescript,
+            Grammar::Java,
+            Grammar::Kotlin,
+            Grammar::Go,
+            Grammar::Rust,
+            Grammar::CSharp,
+            Grammar::C,
+            Grammar::Cpp,
+            Grammar::Php,
+            Grammar::Ruby,
+        ];
+        let mut rng = Rng(0x5eed_1234);
+        for grammar in grammars {
+            for _ in 0..200 {
+                analyze_safely(grammar, &random_text(&mut rng));
+            }
+        }
+    }
+
+    /// The reviewer's panic reproducer, with and without the
+    /// trailing newline.
+    #[test]
+    fn the_reviewer_panic_reproducer_is_survived() {
+        analyze_safely(
+            Grammar::Ruby,
+            "cipher = OpenSSL::Cipher.new('aes-256-cbc')\nkeys = [x] + ?:\n",
+        );
+        analyze_safely(
+            Grammar::Ruby,
+            "cipher = OpenSSL::Cipher.new('aes-256-cbc')\nkeys = [x] + ?:",
+        );
+    }
+
+    // ---- Review fixes: the blockers. ----
+
+    /// B2, the reviewer's panic reproducer: a map-shaped declaration
+    /// whose value ends in the separator (`keys = [x] + ?:`) used to
+    /// advance the search window past the text's end and panic.
+    #[test]
+    fn ruby_separator_at_end_of_value_does_not_panic() {
+        let rules = rules_of(
+            Grammar::Ruby,
+            "cipher = OpenSSL::Cipher.new('aes-256-cbc')\nkeys = [x] + ?:\n",
+        );
+        // The layer stays silent; it must above all stay upright.
+        assert!(rules.iter().all(|rule| !rule.contains("MAP-KEY")), "{rules:?}");
+    }
+
+    /// B3: a chain of thousand-term sums over thousand-term sums is
+    /// linear now (deduplicated words, memoized weak resolutions, a
+    /// per-file budget and a value-length cap), not exponential -
+    /// the reviewer's 12 KB reproducer took over a minute before.
+    #[test]
+    fn deep_arithmetic_chain_is_bounded() {
+        let terms = |name: &str, base: &str, count: usize| -> String {
+            let mut line = format!("{name} = {base}");
+            for _ in 1..count {
+                line.push_str(&format!(" + {base}"));
+            }
+            line
+        };
+        let mut text = String::from("d = 1\n");
+        text.push_str(&terms("c", "d", 100));
+        text.push('\n');
+        text.push_str(&terms("b", "c", 1000));
+        text.push('\n');
+        text.push_str(&terms("a", "b", 1000));
+        text.push('\n');
+        text.push_str("iv = a + 1\n");
+        text.push_str("from Crypto.Cipher import AES\ncipher = AES.new(k, AES.MODE_CBC, iv=iv)\n");
+        let start = std::time::Instant::now();
+        let rules = rules_of(Grammar::Python, &text);
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_secs(1),
+            "the arithmetic chain classifies in well under a second, took {elapsed:?}"
+        );
+        assert!(rules.iter().all(|rule| !rule.contains("WEAK-IV")), "{rules:?}");
+    }
+
+    // ---- Review fixes: M1, the random fills. ----
+
+    #[test]
+    fn java_nextbytes_fill_is_not_a_zero_iv() {
+        let rules = rules_of(
+            Grammar::Java,
+            "class A {\n    byte[] seal() {\n        Random rnd = new Random();\n        byte[] buf = new byte[16];\n        rnd.nextBytes(buf);\n        Cipher c = Cipher.getInstance(\"AES/CBC/PKCS5Padding\");\n        c.init(Cipher.ENCRYPT_MODE, key, new IvParameterSpec(buf));\n        return buf;\n    }\n}\n",
+        );
+        assert_lacks(&rules, "WEAK-IV", "rnd.nextBytes(buf) fills the buffer");
+    }
+
+    #[test]
+    fn csharp_getbytes_fill_is_not_a_zero_iv() {
+        let rules = rules_of(
+            Grammar::CSharp,
+            "class A {\n    byte[] Seal() {\n        var aes = Aes.Create();\n        byte[] buf = new byte[16];\n        RandomNumberGenerator.Create().GetBytes(buf);\n        aes.IV = buf;\n        return aes.CreateEncryptor().TransformFinalBlock(buf, 0, 16);\n    }\n}\n",
+        );
+        assert_lacks(&rules, "WEAK-IV", "GetBytes(buf) fills the buffer");
+    }
+
+    #[test]
+    fn go_readfull_marks_the_buffer_not_the_reader() {
+        let rules = rules_of(
+            Grammar::Go,
+            "package main\n\nimport \"crypto/cipher\"\n\nfunc seal(block cipher.Block, r Reader) {\n    iv := make([]byte, block.BlockSize())\n    io.ReadFull(r, iv)\n    mode := cipher.NewCBCEncrypter(block, iv)\n    _ = mode\n}\n",
+        );
+        assert_lacks(&rules, "WEAK-IV", "io.ReadFull(r, iv) fills iv");
+    }
+
+    #[test]
+    fn go_copy_marks_the_destination_only() {
+        let rules = rules_of(
+            Grammar::Go,
+            "package main\n\nimport \"crypto/cipher\"\n\nfunc seal(block cipher.Block) {\n    iv := make([]byte, block.BlockSize())\n    copy(iv, blob[:16])\n    mode := cipher.NewCBCEncrypter(block, iv)\n    _ = mode\n}\n",
+        );
+        assert_lacks(&rules, "WEAK-IV", "copy(iv, blob) fills iv");
+    }
+
+    #[test]
+    fn go_put_marks_the_indexed_buffer() {
+        let rules = rules_of(
+            Grammar::Go,
+            "package main\n\nfunc seal(gcm AEAD, ctr uint64) {\n    nonce := make([]byte, 12)\n    binary.BigEndian.PutUint64(nonce[4:], ctr)\n    gcm.Seal(nil, nonce, plaintext, nil)\n}\n",
+        );
+        assert_lacks(&rules, "WEAK-IV", "PutUint64(nonce[4:], ctr) writes into nonce");
+    }
+
+    // ---- Review fixes: M2, the exact zero allocators. ----
+
+    #[test]
+    fn randomfillsync_is_not_a_zero_alloc() {
+        let rules = rules_of(
+            Grammar::Javascript,
+            "const iv = crypto.randomFillSync(new Uint8Array(16));\nconst c = crypto.createCipheriv(\"aes-128-cbc\", key, iv);\n",
+        );
+        assert_lacks(&rules, "WEAK-IV", "randomFillSync fills the buffer");
+    }
+
+    #[test]
+    fn makeiv_is_not_a_zero_alloc() {
+        let rules = rules_of(
+            Grammar::Javascript,
+            "const iv = makeIv();\nconst c = crypto.createCipheriv(\"aes-128-cbc\", key, iv);\n",
+        );
+        assert_lacks(&rules, "WEAK-IV", "makeIv() builds the buffer");
+    }
+
+    // ---- Review fixes: M3, decode reads the first argument only. ----
+
+    #[test]
+    fn buffer_from_unknown_name_is_not_a_literal() {
+        let rules = rules_of(
+            Grammar::Javascript,
+            "const decipher = crypto.createDecipheriv(\"bf-cbc\", Buffer.from(ivHex, \"hex\"), iv);\n",
+        );
+        assert_lacks(&rules, "HARDCODED-SECRET", "Buffer.from(ivHex, \"hex\") is unknown");
+    }
+
+    #[test]
+    fn buffer_from_env_is_not_a_hardcoded_secret() {
+        let rules = rules_of(
+            Grammar::Javascript,
+            "const key = Buffer.from(process.env.KEY, \"base64url\");\nconst c = crypto.createCipheriv(\"aes-256-cbc\", key, iv);\n",
+        );
+        assert_lacks(&rules, "HARDCODED-SECRET", "the environment carries the key");
+    }
+
+    // ---- Review fixes: M4, constant-only concatenation. ----
+
+    #[test]
+    fn literal_concatenated_with_env_is_unknown() {
+        let rules = rules_of(
+            Grammar::Javascript,
+            "const secret = \"tenant-prefix:\" + process.env.SECRET;\nconst h = crypto.createHmac(\"sha256\", secret);\n",
+        );
+        assert_lacks(&rules, "HARDCODED-SECRET", "the environment carries the material");
+    }
+
+    #[test]
+    fn constant_concatenation_stays_hardcoded() {
+        let rules = rules_of(
+            Grammar::Javascript,
+            "const h = crypto.createHmac(\"sha256\", \"tenant\" + \"-prefix-2024\");\n",
+        );
+        assert_has(&rules, "SINK-KEY-HARDCODED-SECRET");
+    }
+
+    // ---- Review fixes: M5, the PRNG exclusions. ----
+
+    #[test]
+    fn secure_random_nextint_is_not_a_seed() {
+        let rules = rules_of(
+            Grammar::Java,
+            "class A {\n    int code() {\n        return secureRandom.nextInt(900000);\n    }\n}\n",
+        );
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn secure_random_nextlong_is_not_a_noncrypto_id() {
+        let rules = rules_of(
+            Grammar::Kotlin,
+            "fun code(): Long {\n    val requestId = secureRandom.nextLong()\n    return requestId\n}\n",
+        );
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn numpy_permutation_is_not_a_seed() {
+        let rules = rules_of(Grammar::Python, "import numpy as np\nshuffle = np.random.permutation(100)\n");
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn python_randbytes_is_not_a_seed() {
+        let rules = rules_of(Grammar::Python, "import random\nbuf = random.randbytes(16)\n");
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn tensorflow_random_normal_is_not_a_seed() {
+        let rules = rules_of(Grammar::Python, "import tensorflow as tf\nnoise = tf.random.normal(3)\n");
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn csharp_random_shared_next_is_not_a_seed() {
+        let rules = rules_of(
+            Grammar::CSharp,
+            "class A {\n    int Code() {\n        return Random.Shared.Next(100);\n    }\n}\n",
+        );
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn secrets_systemrandom_is_not_a_noncrypto_generator() {
+        let rules = rules_of(
+            Grammar::Python,
+            "import secrets\nrng = secrets.SystemRandom()\ntoken = rng.randint(0, 999999)\nprint(token)\n",
+        );
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn setseed_requires_a_prng_receiver() {
+        let world = rules_of(
+            Grammar::Java,
+            "class A {\n    void spawn() {\n        world.setSeed(1);\n    }\n}\n",
+        );
+        assert!(world.is_empty(), "got {world:?}");
+        // The same call on a generator the declaration names as a
+        // Random family instance still fires.
+        let seeded = rules_of(
+            Grammar::Java,
+            "class A {\n    void seed() {\n        Random r = new Random();\n        r.setSeed(20180417);\n    }\n}\n",
+        );
+        assert_has(&seeded, "SINK-PRNG-INSECURE-RANDOMNESS");
+    }
+
+    // ---- Review fixes: M6, scope, per-declaration and case. ----
+
+    #[test]
+    fn a_parameter_does_not_resolve_to_another_functions_constant() {
+        let rules = rules_of(
+            Grammar::Python,
+            "import hmac\n\n\ndef outer():\n    salt = \"static-test-salt\"\n\n\ndef derive(salt, data):\n    return hmac.new(salt, data, \"sha256\")\n",
+        );
+        assert_lacks(&rules, "HARDCODED-SECRET", "the parameter shadows the other function's salt");
+    }
+
+    #[test]
+    fn every_declaration_is_evaluated_independently() {
+        let rules = rules_of(
+            Grammar::Python,
+            "BOARD_SEED = \"seed-98765432\"\n\n\ndef later():\n    seed = fetch_seed()\n    return seed\n",
+        );
+        assert_has(&rules, "SINK-SEED-HARDCODED-SECRET");
+    }
+
+    #[test]
+    fn different_case_names_do_not_resolve() {
+        let lowercase_use = rules_of(
+            Grammar::Python,
+            "import hmac\n\n\ndef holding():\n    Secret = \"material-salt-123456\"\n\n\ndef using():\n    return hmac.new(secret, b\"m\", \"sha256\")\n",
+        );
+        assert_lacks(&lowercase_use, "HARDCODED-SECRET", "secret (lowercase) is not Secret");
+        let same_case_use = rules_of(
+            Grammar::Python,
+            "import hmac\n\n\ndef holding():\n    Secret = \"material-salt-123456\"\n    return hmac.new(Secret, b\"m\", \"sha256\")\n",
+        );
+        assert_has(&same_case_use, "SINK-KEY-HARDCODED-SECRET");
+    }
+
+    // ---- Review fixes: M7, the generic name spaces. ----
+
+    #[test]
+    fn cache_key_is_not_declared_key_material() {
+        let rules = rules_of(Grammar::Python, "CACHE_KEY = \"user-profile-2024\"\n");
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn default_sort_key_is_not_declared_key_material() {
+        let rules = rules_of(Grammar::Python, "default_sort_key = \"created_at_desc\"\n");
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn sort_keys_map_is_not_key_material() {
+        let rules = rules_of(
+            Grammar::Python,
+            "SORT_KEYS = {\"name\": \"first_name\", \"age\": \"age\"}\n",
+        );
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn hmac_header_is_not_hmac_material() {
+        let rules = rules_of(Grammar::Python, "HMAC_HEADER = \"x-hub-signature-256\"\n");
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn a_map_selection_is_not_a_key_slice() {
+        let rules = rules_of(
+            Grammar::Python,
+            "secret = \"0123456789abcdef\"\niv = secret[\"iv\"]\ncipher = DES.new(master, DES.MODE_CBC, iv=iv)\n",
+        );
+        assert_lacks(&rules, "WEAK-IV", "secret[\"iv\"] is a map selection");
+    }
+
+    // ---- Review fixes: M8, the whole property name. ----
+
+    #[test]
+    fn setters_require_the_whole_property_name() {
+        let rules = rules_of(
+            Grammar::Ruby,
+            "cipher = OpenSSL::Cipher.new(\"aes-256-cbc\")\ncipher.key_alias = \"alias/prod-signing\"\ncipher.key_name = \"name/prod-signing\"\ncipher.encrypt\n",
+        );
+        assert_lacks(&rules, "HARDCODED-SECRET", "key_alias is not key");
+    }
+
+    // ---- Review fixes: M9, the block-mode type path. ----
+
+    #[test]
+    fn stream_encryptor_is_not_a_block_mode_encryptor() {
+        let rules = rules_of(
+            Grammar::Rust,
+            "fn f(out: &mut Vec<u8>) {\n    let mode = StreamEncryptor::new(out, \"report-header-v1\");\n    let _ = mode;\n}\n",
+        );
+        assert_lacks(&rules, "WEAK-IV", "StreamEncryptor takes a header, not an IV");
+    }
+
+    // ---- Review fixes: the minor misses, each a positive test. ----
+
+    #[test]
+    fn go_byte_slice_literal_key() {
+        let rules = rules_of(
+            Grammar::Go,
+            "package main\n\nfunc seal() {\n    block, _ := aes.NewCipher([]byte(\"0123456789abcdef\"))\n    _ = block\n}\n",
+        );
+        assert_has(&rules, "SINK-KEY-HARDCODED-SECRET");
+    }
+
+    #[test]
+    fn go_hmac_with_byte_slice_key() {
+        let rules = rules_of(
+            Grammar::Go,
+            "package main\n\nimport \"crypto/hmac\"\n\nfunc tag() {\n    mac := hmac.New(sha256.New, []byte(\"0123456789abcdef\"))\n    _ = mac\n}\n",
+        );
+        assert_has(&rules, "SINK-KEY-HARDCODED-SECRET");
+    }
+
+    #[test]
+    fn rust_lifetime_const_is_read() {
+        let rules = rules_of(
+            Grammar::Rust,
+            "pub(crate) const SIGNING: &'static [u8] = b\"material-98765432\";\n\nfn sign() {\n    let mut mac = Hmac::<Sha256>::new_from_slice(SIGNING).unwrap();\n    mac.update(b\"msg\");\n}\n",
+        );
+        assert_has(&rules, "SINK-KEY-HARDCODED-SECRET");
+    }
+
+    #[test]
+    fn cryptojs_hmacsha256_key() {
+        let rules = rules_of(
+            Grammar::Javascript,
+            "const sig = CryptoJS.HmacSHA256(\"message\", \"0123456789abcdef\");\n",
+        );
+        assert_has(&rules, "SINK-KEY-HARDCODED-SECRET");
+    }
+
+    #[test]
+    fn php_private_key_bits_below_the_threshold() {
+        let rules = rules_of(
+            Grammar::Php,
+            "<?php\n$res = openssl_pkey_new([\n    \"private_key_bits\" => 0x400,\n    \"private_key_type\" => OPENSSL_KEYTYPE_RSA,\n]);\n",
+        );
+        assert_has(&rules, "SINK-RSA-SHORT-KEY");
+    }
+
+    // ---- Review fixes: M11, exact line and column on multiline calls. ----
+
+    #[test]
+    fn multiline_call_positions_are_exact_javascript() {
+        let positions = positions_of(
+            Grammar::Javascript,
+            "const decipher = crypto.createDecipheriv(\n  \"bf-cbc\",\n  Buffer.from(keyHex, \"hex\"),\n  Buffer.from(\"0000000000000000\", \"hex\")\n);\n",
+        );
+        assert!(
+            positions.contains(&(3, 3, "SINK-IV-WEAK-IV".to_string())),
+            "the decoded IV anchors at its own line and column, got {positions:?}"
+        );
+    }
+
+    #[test]
+    fn multiline_call_positions_are_exact_java() {
+        let positions = positions_of(
+            Grammar::Java,
+            "class A {\n    void seal() throws Exception {\n        Cipher c = Cipher.getInstance(\"AES/CBC/PKCS5Padding\");\n        c.init(Cipher.ENCRYPT_MODE,\n                new SecretKeySpec(\"0123456789abcdef\".getBytes(), \"AES\"),\n                new IvParameterSpec(\"fedcba0987654321\".getBytes()));\n    }\n}\n",
+        );
+        assert!(
+            positions.contains(&(4, 35, "SINK-KEY-HARDCODED-SECRET".to_string())),
+            "got {positions:?}"
+        );
+        assert!(
+            positions.contains(&(5, 37, "SINK-IV-WEAK-IV".to_string())),
+            "got {positions:?}"
+        );
+    }
+
+    #[test]
+    fn multiline_call_positions_are_exact_go() {
+        let positions = positions_of(
+            Grammar::Go,
+            "package main\n\nimport \"crypto/cipher\"\n\nfunc seal(block cipher.Block) {\n    mode := cipher.NewCBCEncrypter(\n        block,\n        []byte(\"0123456789abcdef\"))\n    _ = mode\n}\n",
+        );
+        assert!(
+            positions.contains(&(7, 9, "SINK-IV-WEAK-IV".to_string())),
+            "got {positions:?}"
+        );
+    }
+
+    #[test]
+    fn multiline_call_positions_are_exact_c_with_comments() {
+        let positions = positions_of(
+            Grammar::C,
+            "int seal(void) {\n    EVP_EncryptInit_ex(ctx, EVP_aes_128_cbc(), NULL,\n        /* the key and the IV - don't shift */\n        \"0123456789abcdef\",\n        \"fedcba0987654321\");\n    return 0;\n}\n",
+        );
+        assert!(
+            positions.contains(&(3, 9, "SINK-KEY-HARDCODED-SECRET".to_string())),
+            "the comment does not shift the arguments, got {positions:?}"
+        );
+        assert!(
+            positions.contains(&(4, 9, "SINK-IV-WEAK-IV".to_string())),
+            "got {positions:?}"
+        );
+    }
+
+    #[test]
+    fn multiline_call_positions_are_exact_python() {
+        let positions = positions_of(
+            Grammar::Python,
+            "master = b\"0123456789abcdef\"\ncipher = DES.new(\n    master,\n    DES.MODE_CBC,\n    iv=master[:8])\n",
+        );
+        assert!(
+            positions.contains(&(4, 7, "SINK-IV-WEAK-IV".to_string())),
+            "the keyword value anchors where it is written, got {positions:?}"
+        );
+    }
+
+    #[test]
+    fn multiline_call_positions_are_exact_csharp() {
+        let positions = positions_of(
+            Grammar::CSharp,
+            "class A {\n    byte[] Seal() {\n        var aes = Aes.Create();\n        var enc = aes.CreateEncryptor(\n            Convert.FromBase64String(\"MDEyMzQ1Njc4OWFiY2RlZg==\"),\n            Convert.FromBase64String(\"YWJjZGVmMDEyMzQ1Njc4\"));\n        return enc.TransformFinalBlock(new byte[16], 0, 16);\n    }\n}\n",
+        );
+        assert!(
+            positions.contains(&(4, 13, "SINK-KEY-HARDCODED-SECRET".to_string())),
+            "got {positions:?}"
+        );
+        assert!(
+            positions.contains(&(5, 13, "SINK-IV-WEAK-IV".to_string())),
+            "got {positions:?}"
+        );
+    }
+
 }

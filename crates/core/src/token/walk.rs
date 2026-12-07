@@ -21,6 +21,11 @@ struct KindSets {
     strings: &'static [&'static str],
     calls: &'static [&'static str],
     assignments: &'static [&'static str],
+    /// The function-definition kinds: a declaration inside one is
+    /// invisible from outside it (the sink layer's scope
+    /// resolution), and a parameter of one shadows an outer
+    /// declaration of the same name.
+    functions: &'static [&'static str],
 }
 
 fn kind_sets(grammar: Grammar) -> KindSets {
@@ -30,6 +35,7 @@ fn kind_sets(grammar: Grammar) -> KindSets {
             strings: &["string"],
             calls: &["call"],
             assignments: &["assignment"],
+            functions: &["function_definition"],
         },
         Grammar::Javascript | Grammar::Typescript => KindSets {
             identifiers: &[
@@ -44,6 +50,12 @@ fn kind_sets(grammar: Grammar) -> KindSets {
                 "variable_declarator",
                 "assignment_expression",
                 "public_field_definition",
+            ],
+            functions: &[
+                "function_declaration",
+                "method_definition",
+                "function_expression",
+                "arrow_function",
             ],
         },
         Grammar::Java => KindSets {
@@ -61,12 +73,14 @@ fn kind_sets(grammar: Grammar) -> KindSets {
                 "local_variable_declaration",
                 "const_declaration",
             ],
+            functions: &["method_declaration", "constructor_declaration", "lambda_expression"],
         },
         Grammar::Kotlin => KindSets {
             identifiers: &["identifier"],
             strings: &["string_literal"],
             calls: &["call_expression", "constructor_invocation"],
             assignments: &["property_declaration", "assignment"],
+            functions: &["function_declaration"],
         },
         Grammar::Go => KindSets {
             identifiers: &["identifier", "field_identifier", "type_identifier"],
@@ -78,6 +92,7 @@ fn kind_sets(grammar: Grammar) -> KindSets {
                 "var_spec",
                 "const_spec",
             ],
+            functions: &["function_declaration", "method_declaration", "func_literal"],
         },
         Grammar::Rust => KindSets {
             identifiers: &["identifier", "field_identifier", "type_identifier"],
@@ -89,6 +104,7 @@ fn kind_sets(grammar: Grammar) -> KindSets {
                 "const_item",
                 "static_item",
             ],
+            functions: &["function_item"],
         },
         Grammar::CSharp => KindSets {
             identifiers: &["identifier", "identifier_token", "name_token"],
@@ -106,12 +122,20 @@ fn kind_sets(grammar: Grammar) -> KindSets {
                 "field_declaration",
                 "event_field_declaration",
             ],
+            functions: &[
+                "method_declaration",
+                "constructor_declaration",
+                "local_function_statement",
+                "lambda_expression",
+                "anonymous_method_expression",
+            ],
         },
         Grammar::C | Grammar::Cpp => KindSets {
             identifiers: &["identifier", "field_identifier", "type_identifier"],
             strings: &["string_literal", "raw_string_literal"],
             calls: &["call_expression"],
             assignments: &["init_declarator", "assignment_expression", "declaration"],
+            functions: &["function_definition", "lambda_expression"],
         },
         Grammar::Php => KindSets {
             identifiers: &["name"],
@@ -123,6 +147,12 @@ fn kind_sets(grammar: Grammar) -> KindSets {
                 "scoped_call_expression",
             ],
             assignments: &["assignment_expression", "const_declaration"],
+            functions: &[
+                "function_declaration",
+                "method_declaration",
+                "closure_expression",
+                "arrow_function",
+            ],
         },
         Grammar::Ruby => KindSets {
             // The `method` node kind is a whole method definition,
@@ -134,6 +164,7 @@ fn kind_sets(grammar: Grammar) -> KindSets {
             strings: &["string", "string_content"],
             calls: &["call", "method_call"],
             assignments: &["assignment"],
+            functions: &["method", "singleton_method"],
         },
     }
 }
@@ -147,6 +178,15 @@ pub(crate) struct CallFact {
     /// The offset of the first parenthesis within the call's text.
     pub(crate) open: usize,
     pub(crate) args: String,
+    /// The absolute byte offset of the argument list's first byte
+    /// AFTER the opening parenthesis and any newline and
+    /// indentation: an offset within `args` adds to this. It is NOT
+    /// `span.start + open + 1`, because the argument list of a
+    /// multiline call opens with a newline and spaces the stored
+    /// text trims away - computing positions from the untrimmed
+    /// offset lands a finding a line off. Read by the sink layer.
+    #[cfg_attr(not(feature = "sink"), allow(dead_code))]
+    pub(crate) args_start: usize,
     /// The callee's tokens plus the tokens of the code-position
     /// identifiers and strings inside the call: what the seeding and
     /// key-size facts and the ambiguous-spelling signal read.
@@ -157,6 +197,17 @@ pub(crate) struct CallFact {
 pub(crate) struct AssignFact {
     pub(crate) span: Range<usize>,
     pub(crate) text: String,
+}
+
+/// One function definition fact: the node's span and the names of
+/// its parameters. A declaration inside the span is invisible from
+/// outside it, and a parameter shadows an outer declaration of the
+/// same name - the scope rules of the sink layer's registry.
+pub(crate) struct FunctionFact {
+    #[cfg_attr(not(feature = "sink"), allow(dead_code))]
+    pub(crate) span: Range<usize>,
+    #[cfg_attr(not(feature = "sink"), allow(dead_code))]
+    pub(crate) params: Vec<String>,
 }
 
 /// One token occurrence: the span, its tokens, whether it comes
@@ -175,6 +226,7 @@ pub(crate) struct TokenSpan {
 pub(crate) struct FileFacts {
     pub(crate) calls: Vec<CallFact>,
     pub(crate) assigns: Vec<AssignFact>,
+    pub(crate) functions: Vec<FunctionFact>,
     pub(crate) tokens: Vec<TokenSpan>,
     /// Every code-position token of the file, for the file-level
     /// crypto-context signal.
@@ -188,6 +240,7 @@ impl FileFacts {
         Self {
             calls: Vec::new(),
             assigns: Vec::new(),
+            functions: Vec::new(),
             tokens: Vec::new(),
             all_tokens: HashSet::new(),
         }
@@ -209,6 +262,7 @@ pub(crate) fn walk(
     let mut facts = FileFacts {
         calls: Vec::new(),
         assigns: Vec::new(),
+        functions: Vec::new(),
         tokens: Vec::new(),
         all_tokens: HashSet::new(),
     };
@@ -227,6 +281,7 @@ pub(crate) fn walk(
             // the arguments are the rest, without the outer parens.
             if let Some(open) = raw.find('(') {
                 let args_raw = raw[open + 1..].trim();
+                let lead = raw[open + 1..].len() - args_raw.len();
                 let args = args_raw.strip_suffix(')').unwrap_or(args_raw);
                 let callee = raw[..open].trim().to_string();
                 let fact = CallFact {
@@ -235,6 +290,7 @@ pub(crate) fn walk(
                     open,
                     callee,
                     args: args.to_string(),
+                    args_start: span.start + open + 1 + lead,
                 };
                 facts.calls.push(fact);
                 call_stack.push((span, facts.calls.len() - 1));
@@ -244,6 +300,25 @@ pub(crate) fn walk(
                 span: span.clone(),
                 text: raw.to_string(),
             });
+        } else if kinds.functions.contains(&node.kind()) {
+            // The function's parameter list, whatever the grammar
+            // calls it: any child whose kind says "parameter". The
+            // parameter names are the words of each comma-separated
+            // part, first and last - name-before-type (Go) and
+            // type-before-name (C, Java) both land on one of them.
+            let mut params = Vec::new();
+            for index in 0..node.child_count() {
+                let Some(child) = node.child(index) else { continue };
+                if !child.kind().contains("parameter") {
+                    continue;
+                }
+                let start = child.start_byte();
+                let end = child.end_byte();
+                params.extend(parameter_names(
+                    text.get(start..end).unwrap_or(""),
+                ));
+            }
+            facts.functions.push(FunctionFact { span, params });
         } else if kinds.identifiers.contains(&node.kind()) {
             let tokens = tokenize(raw);
             if !tokens.is_empty() {
@@ -313,6 +388,63 @@ pub(crate) fn walk(
             }
         }
     }
+}
+
+/// The parameter names of a parameter list's raw text: each
+/// comma-separated part contributes its first and last identifier
+/// word, covering both name orders (Go's `salt string`, C's `const
+/// unsigned char *salt`). Over-collecting a type word only makes a
+/// use of that word resolve to unknown - silence, never a finding.
+pub(crate) fn parameter_names(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut part = String::new();
+    let flush = |part: &mut String, out: &mut Vec<String>| {
+        let words: Vec<&str> = part
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$')
+            .filter(|word| {
+                !word.is_empty()
+                    && word.chars().next().is_some_and(|c| !c.is_ascii_digit())
+            })
+            .collect();
+        if let Some(first) = words.first() {
+            out.push((*first).to_string());
+        }
+        if let Some((Some(first), Some(last))) = Some((words.first(), words.last()))
+            && first != last
+        {
+            out.push((*last).to_string());
+        }
+        part.clear();
+    };
+    for ch in raw.chars() {
+        if let Some(q) = quote {
+            part.push(ch);
+            if ch == q {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => {
+                quote = Some(ch);
+                part.push(ch);
+            }
+            '(' | '[' | '{' => {
+                depth += 1;
+                part.push(ch);
+            }
+            ')' | ']' | '}' => {
+                depth -= 1;
+                part.push(ch);
+            }
+            ',' if depth == 0 => flush(&mut part, &mut out),
+            _ => part.push(ch),
+        }
+    }
+    flush(&mut part, &mut out);
+    out
 }
 
 /// Split a raw identifier or string into normalized tokens: camelCase

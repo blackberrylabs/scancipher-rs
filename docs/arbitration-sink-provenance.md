@@ -26,7 +26,7 @@ this machine (AMD Ryzen 9 7950X3D, 32 logical CPUs, 61 GB RAM, rustc
 1.94.0 per `rust-toolchain.toml`) with the commands in the appendix;
 all measurement code is committed on the branch
 (`crates/core/tests/sink_measure.rs`), behind the non-default
-`sink-proto` feature, and the default build is byte-identical to
+`sink` feature, and the default build is byte-identical to
 `main` on every corpus measured.
 
 Answer up front: **adopt**. The layer catches **40 of the 43 blind4
@@ -37,7 +37,7 @@ built from API documentation with per-row citations, not code.
 
 ## 1. What was built
 
-The prototype has three parts, all behind `--features sink-proto`
+The prototype has three parts, all behind `--features sink`
 (`crates/core/Cargo.toml`; the default build does not compile any of
 it):
 
@@ -339,7 +339,7 @@ the data.
 | Configuration | default jobs | `--jobs 1` |
 |---|---|---|
 | CUR (default build = `main`) | 0.563 s | 5.115 s |
-| CUR+P (`sink-proto`) | 0.611 s | 5.600 s |
+| CUR+P (`sink`) | 0.611 s | 5.600 s |
 | overhead | +0.048 s (+8.5%) | +0.49 s (+9.5%) |
 
 The layer runs on the parse and walk the scan already produces (its
@@ -405,10 +405,10 @@ engine's existing margin.
 
 - **Phase 1 - merge the layer feature-gated** (this branch, minus
   nothing): the table, the classifier, the passes, the tests, the
-  measurement harness and this document, behind `sink-proto`. Exit
+  measurement harness and this document, behind `sink`. Exit
   criteria (all met on the branch): default build byte-identical to
   `main` on all twelve corpora; `cargo test --workspace` green with
-  default features and with `sink-proto`; healthy adds 0 items;
+  default features and with `sink`; healthy adds 0 items;
   blind4 339/342.
 - **Phase 2 - promote to default** after one full blind run (the
   next blind corpus stays untouched until then; blind4 is burned as a
@@ -451,7 +451,7 @@ after the next blind run.
 # The measurement (any corpus, any of the twelve):
 SINK_MEASURE_CORPUS=$PWD/corpus/<name> \
   env -u LD_LIBRARY_PATH cargo test -p scancipher-core \
-  --features sink-proto --test sink_measure --release \
+  --features sink --test sink_measure --release \
   -- --ignored --nocapture
 # with SINK_MEASURE_LIST=1 to print every item CUR+P adds over CUR
 
@@ -459,14 +459,14 @@ SINK_MEASURE_CORPUS=$PWD/corpus/<name> \
 python3 scripts/make_perf_corpus.py /tmp/sink-perf-100k 100000 10240 100
 SINK_MEASURE_PERF=/tmp/sink-perf-100k [SINK_MEASURE_JOBS=1] \
   env -u LD_LIBRARY_PATH cargo test -p scancipher-core \
-  --features sink-proto --test sink_measure --release \
+  --features sink --test sink_measure --release \
   -- --ignored --nocapture
 # CUR baseline on the same corpus: the token_measure harness
 # (TOKEN_MEASURE_PERF, TOKEN_MEASURE_JOBS) on the default build
 
 # Green suites:
 env -u LD_LIBRARY_PATH cargo test --workspace
-env -u LD_LIBRARY_PATH cargo test -p scancipher-core --features sink-proto
+env -u LD_LIBRARY_PATH cargo test -p scancipher-core --features sink
 env -u LD_LIBRARY_PATH cargo clippy --workspace --all-targets
-env -u LD_LIBRARY_PATH cargo clippy -p scancipher-core --features sink-proto --all-targets
+env -u LD_LIBRARY_PATH cargo clippy -p scancipher-core --features sink --all-targets
 ```

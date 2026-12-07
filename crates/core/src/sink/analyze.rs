@@ -7,13 +7,19 @@
 //! token layer's report shape, with `SINK-` rule ids, so the scan
 //! builds them into items through the same contract and the
 //! measurement splits them by prefix.
+//!
+//! A hardcoded-secret finding carries secret evidence - (kind,
+//! length), never an excerpt - and the scan hashes a redacted
+//! context into its stable id, exactly like the engine's own secret
+//! rules.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use super::provenance::{
-    arg_identifier, args_are_list, byte_array_of, covers, int_literal, leading_literal,
-    split_args, split_assignment, Classifier, Decl, Kind, Registry, Value,
+    arg_identifier, args_are_list, byte_array_of, comment_end, covers, int_literal,
+    leading_literal, split_args_opts, split_assignment, Classifier, Decl, Kind, Registry,
+    Value,
 };
 use super::table::ApiTable;
 use crate::models::{PqcState, Severity};
@@ -37,6 +43,19 @@ pub(crate) fn ecosystem_of(grammar: Grammar) -> &'static str {
         Grammar::Php => "php",
         Grammar::Ruby => "rb",
     }
+}
+
+/// True when the ecosystem reads `//` as a comment: in Python it is
+/// floor division and in Ruby an empty regex, so the argument
+/// scanners of those two keep the bytes.
+fn line_comments(ecosystem: &str) -> bool {
+    !matches!(ecosystem, "py" | "rb")
+}
+
+/// The argument list of a call, split with the ecosystem's comment
+/// shapes.
+fn call_args(ecosystem: &str, args: &str) -> Vec<(String, usize)> {
+    split_args_opts(args, line_comments(ecosystem))
 }
 
 /// Analyze one parsed file and return the sink findings.
@@ -74,9 +93,11 @@ pub(crate) fn analyze(
         .collect();
 
     // ---- Pass 0: the non-crypto generator marks.
-    // A constructor of the Random family (without `secure`/`crypto`)
-    // marks its name as a generator instance; a generator call marks
-    // its identifier arguments as holding its output.
+    // A constructor of the Random family (without `secure`,
+    // `crypto`, `secrets` or `system` - `secrets.SystemRandom()` is a
+    // cryptographic generator) marks its name as a generator
+    // instance; a generator call marks its identifier arguments as
+    // holding its output.
     let mut prng_filled: HashMap<String, usize> = HashMap::new();
     let instances: Vec<String> = registry
         .decls
@@ -85,14 +106,19 @@ pub(crate) fn analyze(
             let Some(decl) = decls.last() else { return false };
             // The declaration's right side must BE a Random-family
             // constructor: its last callee token is `random`, without
-            // `secure` or `crypto` - `RandomNumberGenerator.GetBytes`
-            // and `SecureRandom` stay out.
+            // a secure or system word - `SecureRandom`,
+            // `secrets.SystemRandom` and `RandomNumberGenerator`
+            // stay out.
             let value = decl.value.trim();
             let Some(open) = value.find('(') else { return false };
             let tokens = tokenize(&value[..open]);
             let last = tokens.last().cloned().unwrap_or_default();
             let set: HashSet<&str> = tokens.iter().map(|t| t.as_str()).collect();
-            last == "random" && !set.contains("secure") && !set.contains("crypto")
+            last == "random"
+                && !set.contains("secure")
+                && !set.contains("crypto")
+                && !set.contains("secrets")
+                && !set.contains("system")
         })
         .map(|(name, _)| name.clone())
         .collect();
@@ -111,35 +137,32 @@ pub(crate) fn analyze(
             if !prng_matches(row, ecosystem, &callee_set) {
                 continue;
             }
-            for (arg, offset) in split_args(&call.args) {
+            for (arg, offset) in call_args(ecosystem, &call.args) {
                 if let Some(name) = arg_identifier(&arg) {
-                    let folded = crate::token::table::fold(name);
-                    prng_filled.insert(
-                        folded,
-                        call.span.start + call.open + 1 + offset,
-                    );
+                    prng_filled.insert(name.to_string(), call.args_start + offset);
                 }
             }
             break;
         }
     }
     for (name, offset) in &prng_filled {
-        // The generator fills the declaration the code can see at the
-        // fill site, not a later shadow: mark the last declaration
-        // at or before the fill offset.
+        // The generator fills the declaration the code can see at
+        // the fill site, not a later shadow: every declaration of
+        // the name at or before the fill offset - the walk records
+        // a `byte[] buf` declaration twice (statement and
+        // declarator) - holds the generator's output.
         if let Some(decls) = registry.decls.get_mut(name) {
-            for decl in decls.iter_mut().rev() {
+            for decl in decls.iter_mut() {
                 if decl.span.start <= *offset {
                     decl.prng_filled = Some(*offset);
-                    break;
                 }
             }
         }
     }
     // A runtime fill from a secure or unknown source (a read, a
-    // randombytes, a fill) overwrites the initializer of its
-    // identifier arguments: the declared value never ships, so the
-    // name carries no static provenance. The non-crypto generator
+    // CSPRNG call, a copy into the buffer) overwrites the initializer
+    // of the buffer it writes: the declared value never ships, so
+    // the name carries no static provenance. The non-crypto generator
     // marks above take precedence (a generator fill is a fact, not a
     // neutralization).
     let mut secure_filled: Vec<(String, usize)> = Vec::new();
@@ -159,39 +182,56 @@ pub(crate) fn analyze(
             // and has no fact of its own.
             secure_filled.extend(chained_fill_marks(
                 &call.args,
-                call.span.start + call.open + 1,
+                call.args_start,
+                line_comments(ecosystem),
             ));
             continue;
         }
-        let fills = ["read", "fill", "rand", "randombytes", "nextbytes", "urandom"]
-            .iter()
-            .any(|marker| callee_set.iter().any(|t| t == marker));
-        if !fills {
+        // The writing calls: a read-style fill (any buffer argument
+        // becomes unknown) or a copy/encoder with a known destination
+        // position. `io.ReadFull(r, nonce)`, `rnd.nextBytes(buf)`,
+        // `rng.GetBytes(buf)`, `crypto.randomFillSync(buf)`,
+        // `copy(iv, blob)`, `binary.PutUint64(nonce[4:], v)`,
+        // `System.arraycopy(src, 0, dst, 0, n)`.
+        let Some(shape) = write_shape(ecosystem, &callee_set) else {
             continue;
+        };
+        let args = call_args(ecosystem, &call.args);
+        let is_fill = matches!(shape, WriteShape::Fill);
+        let positions: Vec<usize> = match shape {
+            WriteShape::Fill => (0..args.len()).collect(),
+            WriteShape::Positions(positions) => positions,
+        };
+        for position in positions {
+            let Some((arg, offset)) = args.get(position) else { continue };
+            if let Some(name) = arg_root(arg) {
+                secure_filled.push((name.to_string(), call.args_start + offset));
+            }
         }
-        // Only the buffer argument - the first identifier - is the
-        // fill's destination; the other arguments (a size, a seed)
-        // are inputs the fill does not overwrite.
-        for (arg, offset) in split_args(&call.args) {
-            if let Some(name) = arg_identifier(&arg) {
-                secure_filled.push((
-                    crate::token::table::fold(name),
-                    call.span.start + call.open + 1 + offset,
-                ));
-                break;
+        // A read-style fill also neutralizes the root identifier of
+        // EVERY argument: the reader, the size and the buffer all
+        // stop carrying their declared initializer.
+        if is_fill {
+            for (arg, offset) in &args {
+                if let Some(name) = arg_root(arg) {
+                    secure_filled.push((name.to_string(), call.args_start + offset));
+                }
             }
         }
     }
     for (name, offset) in &secure_filled {
         if let Some(decls) = registry.decls.get_mut(name) {
-            for decl in decls.iter_mut().rev() {
+            for decl in decls.iter_mut() {
                 if decl.span.start <= *offset {
                     // A non-crypto generator fill is a fact; only a
-                    // secure fill neutralizes.
+                    // secure fill neutralizes. Every visible
+                    // declaration of the name is marked: the walk
+                    // records one declaration as two facts
+                    // (statement and declarator), and the reader
+                    // may resolve through either.
                     if decl.prng_filled.is_none() {
                         decl.secure_filled = true;
                     }
-                    break;
                 }
             }
         }
@@ -227,7 +267,10 @@ pub(crate) fn analyze(
             if !row.receiver.is_empty() || !row.receiver_from.is_empty() {
                 let receiver = receiver_of(&call.callee);
                 let mut receiver_tokens = tokenize(&receiver);
-                if let Some(decl) = registry.get(&receiver) {
+                if let Some(decl) = registry.get_at(
+                    &receiver,
+                    call.span.start,
+                ) {
                     receiver_tokens.extend(tokenize(&decl.value));
                 }
                 let ok = |required: &[String]| {
@@ -242,16 +285,17 @@ pub(crate) fn analyze(
                     continue;
                 }
             }
-            let args = split_args(&call.args);
+            let args = call_args(ecosystem, &call.args);
             // The key scope of this call: an identifier sitting in a
             // key-role position makes its name key-shaped for the
             // slice classification of the other arguments.
             let mut key_scope: HashSet<String> = HashSet::new();
             for (position, (arg, _)) in args.iter().enumerate() {
                 if row.args.get(position).map(String::as_str) == Some("key")
-                    && let Some(name) = arg_identifier(arg) {
-                        key_scope.insert(crate::token::table::fold(name));
-                    }
+                    && let Some(name) = arg_identifier(arg)
+                {
+                    key_scope.insert(crate::token::table::fold(name));
+                }
             }
             let classifier = Classifier {
                 registry,
@@ -260,9 +304,14 @@ pub(crate) fn analyze(
                 key_scope,
                 aliases: &aliases,
             };
+            // The absolute offset of each argument: the walk's
+            // argument text is trimmed of the newline and
+            // indentation that follow the opening parenthesis, so
+            // the base is the fact's own `args_start`, never
+            // `span.start + open + 1` - and `split_args` already
+            // points at each argument's first non-space byte.
             for (position, (arg, offset)) in args.iter().enumerate() {
-                let lead = arg.len() - arg.trim_start().len();
-                let arg_offset = call.span.start + call.open + 1 + offset + lead;
+                let arg_offset = call.args_start + offset;
                 let trimmed = arg.trim();
                 if let Some(role) = row.args.get(position).map(String::as_str) {
                     let value = classifier.classify(
@@ -315,14 +364,18 @@ pub(crate) fn analyze(
             continue;
         };
         let property = property.trim().trim_end_matches('=').trim();
+        // The whole property name must match the row: `key` does not
+        // match `key_alias`, an unrelated property of an unrelated
+        // object.
         let property_tokens = tokenize(property);
-        let Some(property_token) = property_tokens.first() else { continue };
         let receiver_tokens = tokenize(receiver.trim());
         for row in &table.setters {
             if !row.ecosystems.iter().any(|e| e == ecosystem) {
                 continue;
             }
-            if row.property != *property_token {
+            if row.property.len() != property_tokens.len()
+                || row.property.iter().zip(&property_tokens).any(|(a, b)| a != b)
+            {
                 continue;
             }
             // The row's receiver list names alternatives: the
@@ -360,112 +413,123 @@ pub(crate) fn analyze(
     }
 
     // ---- Pass 3: the name roles at declarations, and the secret
-    // families. Both read the same registry, anchored at the
-    // declaration's line.
+    // families. Both read the same registry, and every declaration
+    // of a name is evaluated on its own: a top-level secret is not
+    // lost because a later function reassigns the name.
     for (name, decls) in &registry.decls {
-        let Some(decl) = decls.last() else { continue };
-        if decl.secure_filled {
-            // A runtime fill from a secure or unknown source
-            // overwrote the initializer: the declared value never
-            // ships, so the name carries no static provenance.
-            continue;
-        }
-        let name_tokens = tokenize(name);
-        let classifier = Classifier {
-            registry,
-            table,
-            ecosystem,
-            key_scope: HashSet::new(),
-            aliases: &aliases,
-        };
-        for role_row in &table.name_roles {
-            if role_row.exclude.iter().any(|t| name_tokens.iter().any(|n| n == t)) {
+        for decl in decls {
+            if decl.secure_filled {
+                // A runtime fill from a secure or unknown source
+                // overwrote the initializer: the declared value never
+                // ships, so the name carries no static provenance.
                 continue;
             }
-            if !role_row.names.iter().any(|t| name_tokens.iter().any(|n| n == t)) {
-                continue;
+            let name_tokens = tokenize(name);
+            let classifier = Classifier {
+                registry,
+                table,
+                ecosystem,
+                key_scope: HashSet::new(),
+                aliases: &aliases,
+            };
+            for role_row in &table.name_roles {
+                if role_row.exclude.iter().any(|t| name_tokens.iter().any(|n| n == t)) {
+                    continue;
+                }
+                if !role_row.names.iter().any(|t| name_tokens.iter().any(|n| n == t)) {
+                    continue;
+                }
+                let value = classifier.classify(&decl.value, decl.span.start);
+                if value.kind == Kind::Unknown {
+                    continue;
+                }
+                // A mutable binding initialized to zeros is a placeholder
+                // the code fills on the following lines (the CSPRNG fill):
+                // the zeros the declaration shows never ship.
+                if decl.mutable && value.kind == Kind::ZeroBuffer {
+                    continue;
+                }
+                if let Some(fact) = table.fact_of(&role_row.role, value.kind.name()) {
+                    let birth = value.birth.unwrap_or(decl.span.start);
+                    push_fact(
+                        fact,
+                        &value,
+                        birth,
+                        &starts,
+                        text,
+                        &role_subject(&role_row.role),
+                        None,
+                        &mut out,
+                        &mut seen,
+                    );
+                }
             }
-            let value = classifier.classify(&decl.value, decl.span.start);
-            if value.kind == Kind::Unknown {
-                continue;
-            }
-            // A mutable binding initialized to zeros is a placeholder
-            // the code fills on the following lines (the CSPRNG fill):
-            // the zeros the declaration shows never ship.
-            if decl.mutable && value.kind == Kind::ZeroBuffer {
-                continue;
-            }
-            if let Some(fact) = table.fact_of(&role_row.role, value.kind.name()) {
-                let birth = value.birth.unwrap_or(decl.span.start);
-                push_fact(
-                    fact,
-                    &value,
-                    birth,
+            for family in &table.secret_families {
+                let has_name = family
+                    .names
+                    .iter()
+                    .any(|t| name_tokens.iter().any(|n| n == t));
+                if !has_name {
+                    continue;
+                }
+                if family
+                    .exclude
+                    .iter()
+                    .any(|t| name_tokens.iter().any(|n| n == t))
+                {
+                    continue;
+                }
+                if !family.with.is_empty()
+                    && !family.with.iter().any(|t| name_tokens.iter().any(|n| n == t))
+                {
+                    continue;
+                }
+                // A map literal: one finding per entry's value
+                // literal, anchored at the entry's line.
+                if family.provenance.iter().any(|p| p == "map-literal") {
+                    let trimmed = decl.value.trim();
+                    if trimmed.starts_with(['{', '[']) {
+                        for (literal, offset) in map_entries(&decl.value) {
+                            if !family_gate(family, &literal) {
+                                continue;
+                            }
+                            push_secret(
+                                &family.family,
+                                literal.len() as u32,
+                                decl.span.start + decl.value_offset + offset,
+                                &starts,
+                                text,
+                                &mut out,
+                                &mut seen,
+                            );
+                        }
+                    }
+                }
+                let value = classifier.classify(&decl.value, decl.span.start);
+                if !family.provenance.iter().any(|p| p == value.kind.name()) {
+                    continue;
+                }
+                let passes = match &value.literal {
+                    Some(literal) => family_gate(family, literal),
+                    None => value.kind == Kind::ByteArray && value.length >= family.min_length,
+                };
+                if !passes {
+                    continue;
+                }
+                // The finding anchors on the declaration's line, the
+                // line that names the slot - the same anchor
+                // discipline the engine's own secret-binding
+                // analysis uses.
+                push_secret(
+                    &family.family,
+                    value.length,
+                    decl.span.start,
                     &starts,
                     text,
-                    &role_subject(&role_row.role),
                     &mut out,
                     &mut seen,
                 );
             }
-        }
-        for family in &table.secret_families {
-            let has_name = family
-                .names
-                .iter()
-                .any(|t| name_tokens.iter().any(|n| n == t));
-            if !has_name {
-                continue;
-            }
-            if !family.with.is_empty()
-                && !family.with.iter().any(|t| name_tokens.iter().any(|n| n == t))
-            {
-                continue;
-            }
-            // A map literal: one finding per entry's value literal,
-            // anchored at the entry's line.
-            if family.provenance.iter().any(|p| p == "map-literal") {
-                let trimmed = decl.value.trim();
-                if trimmed.starts_with(['{', '[']) {
-                    for (literal, offset) in map_entries(&decl.value) {
-                        if !family_gate(family, &literal) {
-                            continue;
-                        }
-                        push_secret(
-                            &family.family,
-                            literal.len() as u32,
-                            decl.span.start + decl.value_offset + offset,
-                            &starts,
-                            text,
-                            &mut out,
-                            &mut seen,
-                        );
-                    }
-                }
-            }
-            let value = classifier.classify(&decl.value, decl.span.start);
-            if !family.provenance.iter().any(|p| p == value.kind.name()) {
-                continue;
-            }
-            let passes = match &value.literal {
-                Some(literal) => family_gate(family, literal),
-                None => value.kind == Kind::ByteArray && value.length >= family.min_length,
-            };
-            if !passes {
-                continue;
-            }
-            // The finding anchors on the declaration's line, the
-            // line that names the slot - the same anchor discipline
-            // the engine's own secret-binding analysis uses.
-            push_secret(
-                &family.family,
-                value.length,
-                decl.span.start,
-                &starts,
-                text,
-                &mut out,
-                &mut seen,
-            );
         }
     }
 
@@ -527,22 +591,24 @@ pub(crate) fn analyze(
                     }
                 }
                 if let Some(&earliest) = candidates.iter().min()
-                    && let Some(fact) = table.fact_of("id", "prng-output") {
-                        let value = Value {
-                            kind: Kind::PrngOutput,
-                            ..Value::unknown()
-                        };
-                        push_fact(
-                            fact,
-                            &value,
-                            earliest,
-                            &starts,
-                            text,
-                            "identifier",
-                            &mut out,
-                            &mut seen,
-                        );
-                    }
+                    && let Some(fact) = table.fact_of("id", "prng-output")
+                {
+                    let value = Value {
+                        kind: Kind::PrngOutput,
+                        ..Value::unknown()
+                    };
+                    push_fact(
+                        fact,
+                        &value,
+                        earliest,
+                        &starts,
+                        text,
+                        "identifier",
+                        None,
+                        &mut out,
+                        &mut seen,
+                    );
+                }
             } else {
                 let value = classifier.classify(expr, getter.expr.start);
                 if value.kind == Kind::Unknown {
@@ -557,6 +623,7 @@ pub(crate) fn analyze(
                         &starts,
                         text,
                         &role_subject(&role_row.role),
+                        None,
                         &mut out,
                         &mut seen,
                     );
@@ -569,6 +636,96 @@ pub(crate) fn analyze(
         (a.line, a.column, a.rule_id.as_str()).cmp(&(b.line, b.column, b.rule_id.as_str()))
     });
     out
+}
+
+/// The shape of a writing call: a read-style fill (every identifier
+/// argument is a buffer the call overwrites) or a copy/encoder with
+/// a known destination position.
+enum WriteShape {
+    Fill,
+    Positions(Vec<usize>),
+}
+
+/// True when the callee's tokens contain a token sequence in order:
+/// `nextBytes` splits into next+bytes, `GetBytes` into get+bytes,
+/// and a bare-token match never sees the compound spellings.
+fn contains_seq(tokens: &[String], seq: &[&str]) -> bool {
+    if seq.len() > tokens.len() {
+        return false;
+    }
+    tokens
+        .windows(seq.len())
+        .any(|window| window.iter().zip(seq).all(|(t, s)| t == s))
+}
+
+/// The writing calls of the ten buckets: the read-style fills, the
+/// copy families and the binary encoders. A buffer a writing call
+/// fills never ships its declared initializer, so its provenance
+/// turns unknown; `Arrays.copyOf` (a reading call that RETURNS a
+/// copy) is deliberately absent.
+fn write_shape(ecosystem: &str, callee_set: &[String]) -> Option<WriteShape> {
+    const FILLS: &[&[&str]] = &[
+        &["read"],
+        &["read", "full"],
+        &["readall"],
+        &["fill"],
+        &["rand"],
+        &["random", "bytes"],
+        &["next", "bytes"],
+        &["get", "bytes"],
+        &["urandom"],
+    ];
+    if FILLS.iter().any(|seq| contains_seq(callee_set, seq)) {
+        return Some(WriteShape::Fill);
+    }
+    // Go copy(dst, src): the builtin, destination first.
+    if ecosystem == "go" && callee_set.len() == 1 && callee_set[0] == "copy" {
+        return Some(WriteShape::Positions(vec![0]));
+    }
+    // System.arraycopy(src, srcPos, dest, destPos, length).
+    if contains_seq(callee_set, &["arraycopy"]) {
+        return Some(WriteShape::Positions(vec![2]));
+    }
+    // Array.Copy(source, destination, length).
+    if contains_seq(callee_set, &["array", "copy"]) {
+        return Some(WriteShape::Positions(vec![1]));
+    }
+    // Buffer.BlockCopy(src, srcOfs, dst, dstOfs, count).
+    if contains_seq(callee_set, &["block", "copy"]) {
+        return Some(WriteShape::Positions(vec![2]));
+    }
+    // binary.BigEndian.PutUint64(buf, v): the encoding/binary put
+    // family, gated on the package's own tokens so a hash map's
+    // `put(key, value)` never reads as an encoder.
+    if callee_set.iter().any(|t| t == "put")
+        && callee_set
+            .iter()
+            .any(|t| matches!(t.as_str(), "endian" | "uint" | "varint"))
+    {
+        return Some(WriteShape::Positions(vec![0]));
+    }
+    None
+}
+
+/// The root identifier of an argument: the declared name a writing
+/// call fills, through decorations and indexing (`&mut nonce`,
+/// `nonce[4:]`, `dst.bytes`).
+fn arg_root(raw: &str) -> Option<&str> {
+    let mut rest = raw.trim();
+    while let Some(stripped) = rest
+        .strip_prefix('&')
+        .or_else(|| rest.strip_prefix('*'))
+        .or_else(|| rest.strip_prefix("mut "))
+        .or_else(|| rest.strip_prefix("ref "))
+    {
+        rest = stripped.trim_start();
+    }
+    let head = rest.split(['[', '(', '.']).next()?.trim();
+    if super::provenance::is_identifier(head) {
+        Some(head)
+    } else {
+        None
+    }
 }
 
 /// The callee's tokens, with the alias targets resolved inside it.
@@ -605,10 +762,21 @@ fn prng_matches(row: &super::table::PrngRow, ecosystem: &str, callee_set: &[Stri
 /// The identifiers a chain text fills with a runtime value: the
 /// `.fill(&mut nonce)` of `SystemRandom::new().fill(&mut nonce)`.
 /// A fill-shaped inner call is a word carrying a fill marker right
-/// before a paren; only its first identifier argument is the fill's
-/// destination. `args_start` is the byte offset of the text's start.
-fn chained_fill_marks(args: &str, args_start: usize) -> Vec<(String, usize)> {
-    const MARKERS: &[&str] = &["read", "fill", "rand", "randombytes", "nextbytes", "urandom"];
+/// before a paren; only its identifier arguments are the fill's
+/// destinations. `args_start` is the byte offset of the text's
+/// start.
+fn chained_fill_marks(args: &str, args_start: usize, line_comments: bool) -> Vec<(String, usize)> {
+    const FILLS: &[&[&str]] = &[
+        &["read"],
+        &["read", "full"],
+        &["readall"],
+        &["fill"],
+        &["rand"],
+        &["random", "bytes"],
+        &["next", "bytes"],
+        &["get", "bytes"],
+        &["urandom"],
+    ];
     let chars: Vec<(usize, char)> = args.char_indices().collect();
     let mut marks = Vec::new();
     let mut index = 0usize;
@@ -625,20 +793,28 @@ fn chained_fill_marks(args: &str, args_start: usize) -> Vec<(String, usize)> {
                 }
                 let word: String = chars[start..index].iter().map(|(_, c)| *c).collect();
                 let tokens = tokenize(&word);
-                let is_fill = MARKERS.iter().any(|m| tokens.iter().any(|t| t == m));
-                // The matching close paren, skipping quoted regions.
+                let is_fill = FILLS.iter().any(|seq| contains_seq(&tokens, seq));
+                // The matching close paren, skipping quoted regions
+                // and comments.
                 let mut depth = 1i32;
                 let mut quote: Option<char> = None;
                 let mut close = None;
-                for (scan, (_, c)) in chars.iter().enumerate().skip(index + 1) {
+                let mut scan = index + 1;
+                while scan < chars.len() {
+                    let (at, c) = chars[scan];
                     if let Some(q) = quote {
-                        if *c == q {
+                        if c == q {
                             quote = None;
                         }
+                        scan += 1;
                         continue;
                     }
                     match c {
-                        '"' | '\'' => quote = Some(*c),
+                        '"' | '\'' | '`' => quote = Some(c),
+                        '/' if comment_end(args, at, line_comments).is_some() => {
+                            scan = comment_end(args, at, line_comments).unwrap_or(args.len());
+                            continue;
+                        }
                         '(' => depth += 1,
                         ')' => {
                             depth -= 1;
@@ -649,22 +825,25 @@ fn chained_fill_marks(args: &str, args_start: usize) -> Vec<(String, usize)> {
                         }
                         _ => {}
                     }
+                    scan += 1;
                 }
-                let Some(close) = close else { break };
+                // No closing paren in the text: the fill is the
+                // call's own last inner call and its closing paren is
+                // the one the walk stripped - the inner list runs to
+                // the text's end.
+                let (inner_end, next) = match close {
+                    Some(close) => (chars[close].0, close + 1),
+                    None => (args.len(), chars.len()),
+                };
                 if is_fill {
-                    let inner = &args[offset + 1..chars[close].0];
-                    for (arg, arg_offset) in split_args(inner) {
-                        if let Some(name) = arg_identifier(&arg) {
-                            let lead = arg.len() - arg.trim_start().len();
-                            marks.push((
-                                crate::token::table::fold(name),
-                                args_start + offset + 1 + arg_offset + lead,
-                            ));
-                            break;
+                    let inner = &args[offset + 1..inner_end];
+                    for (arg, arg_offset) in split_args_opts(inner, line_comments) {
+                        if let Some(name) = arg_root(&arg) {
+                            marks.push((name.to_string(), args_start + offset + 1 + arg_offset));
                         }
                     }
                 }
-                index = close + 1;
+                index = next;
             }
             '"' | '\'' | '`' => {
                 let quote = ch;
@@ -673,6 +852,9 @@ fn chained_fill_marks(args: &str, args_start: usize) -> Vec<(String, usize)> {
                     index += 1;
                 }
                 index += 1;
+            }
+            '/' if comment_end(args, offset, line_comments).is_some() => {
+                index = comment_end(args, offset, line_comments).unwrap_or(args.len());
             }
             _ => index += 1,
         }
@@ -709,20 +891,20 @@ fn named_values_of(arg: &str, name: &str) -> Vec<(String, usize)> {
             let lead = value.len() - value.trim_start().len();
             out.push((
                 value[lead..].to_string(),
-                head.len() + (trimmed.len() - rest.len()) + lead,
+                (trimmed.len() - rest.len()) + lead,
             ));
             return out;
         }
     }
     let mut search = 0usize;
-    while let Some(position) = trimmed[search..].find(['"', '\'']) {
+    while let Some(position) = trimmed.get(search..).and_then(|rest| rest.find(['"', '\''])) {
         let absolute = search + position;
-        let rest = &trimmed[absolute..];
+        let rest = trimmed.get(absolute..).unwrap_or("");
         let Some((key, consumed, _)) = leading_literal(rest) else {
             search = absolute + 1;
             continue;
         };
-        let after = trimmed[absolute + consumed..].trim_start();
+        let after = trimmed.get(absolute + consumed..).unwrap_or("").trim_start();
         let separator = after
             .strip_prefix("=>")
             .map(|_| 2)
@@ -748,34 +930,43 @@ fn named_values_of(arg: &str, name: &str) -> Vec<(String, usize)> {
 
 /// The string-literal entry values of a map declaration, with their
 /// byte offsets within the declaration's text. An environment
-/// fallback's literal is the fallback.
+/// fallback's literal is the fallback. The search window always
+/// advances past the separator it read, never past the text's end:
+/// a map value ending in the separator (`[x] + ?:`) must not
+/// advance out of bounds.
 fn map_entries(value: &str) -> Vec<(String, usize)> {
     let mut out = Vec::new();
     let mut search = 0usize;
-    while let Some(position) = value[search..].find([':', '=']) {
+    while search < value.len() {
+        let Some(position) = value.get(search..).and_then(|rest| rest.find([':', '='])) else {
+            break;
+        };
         let absolute = search + position;
         let separator_len = if value[absolute..].starts_with("=>") { 2 } else { 1 };
         let value_start = absolute + separator_len;
-        let region = &value[value_start..];
+        let region = value.get(value_start..).unwrap_or("");
         let end = region.find([',', '}', ']']).unwrap_or(region.len());
         let region = &region[..end];
         // The fallback form: `env.X || "literal"` - the literal is the
         // fallback, the hardcoded default material.
-        let (candidate, within) = match region.rsplit_once("||") {
-            Some((_, fallback)) => {
-                let _lead = fallback.len() - fallback.trim_start().len();
-                (fallback.trim_start(), region.len() - fallback.trim_start().len())
-            }
-            None => {
-                let lead = region.len() - region.trim_start().len();
-                (region.trim_start(), lead)
-            }
+        let candidate = match region.rsplit_once("||") {
+            Some((_, fallback)) => fallback.trim_start(),
+            None => region.trim_start(),
         };
-        let _ = within;
         if let Some((literal, _, _)) = leading_literal(candidate) {
-            out.push((literal, value_start + (region.len() - candidate.len())));
+            out.push((
+                literal,
+                value_start + (region.len() - candidate.len()),
+            ));
         }
-        search = value_start + end.max(1);
+        // Past the separator's region, and always forward: the
+        // next search starts after the value the loop just read (or
+        // one byte past the separator when the region is empty),
+        // clamped to the text's end.
+        search = (value_start + end).max(search + 1).min(value.len());
+        if search == value.len() {
+            break;
+        }
     }
     out
 }
@@ -802,6 +993,10 @@ fn emit_role_fact(
     let Some(fact) = table.fact_of(role, value.kind.name()) else {
         return;
     };
+    // The line of the role-bearing site, for the duplicate collapse:
+    // a birth-anchored finding whose value flows through a name also
+    // names the line that consumes it.
+    let source_line = line_index(starts, arg_offset);
     match role {
         "key" | "salt" => {
             let length = value.length;
@@ -816,7 +1011,17 @@ fn emit_role_fact(
                 return;
             }
             let birth = value.birth.unwrap_or(arg_offset);
-            push_secret_arg(fact, birth, starts, text, role, out, seen);
+            push_secret_arg(
+                fact,
+                birth,
+                starts,
+                text,
+                role,
+                Some(source_line),
+                value.length,
+                out,
+                seen,
+            );
         }
         "key_size" => {
             let Some(int) = value.int else { return };
@@ -865,6 +1070,8 @@ fn emit_role_fact(
                     migration: spec.migration.clone(),
                     breakable_today: spec.category == "short-key",
                     reference: Some(spec.reference.clone()),
+                    secret: None,
+                    birth_line: None,
                 });
             }
         }
@@ -874,14 +1081,25 @@ fn emit_role_fact(
             } else {
                 value.birth.unwrap_or(arg_offset)
             };
-            push_fact(fact, value, anchor, starts, text, &role_subject(role), out, seen);
+            push_fact(
+                fact,
+                value,
+                anchor,
+                starts,
+                text,
+                &role_subject(role),
+                Some(source_line),
+                out,
+                seen,
+            );
         }
     }
 }
 
 /// The algorithm a key-size argument belongs to: the tokens of the
-/// call's callee (`EVP_PKEY_CTX_set_rsa_keygen_bits`), or the tokens
-/// of the constant's name (`kTicketRsaBits`).
+/// call's callee (`EVP_PKEY_CTX_set_rsa_keygen_bits`), the tokens of
+/// the constant's name (`kTicketRsaBits`), or the API's own default
+/// (`openssl_pkey_new` generates an RSA key by default).
 fn algorithm_of_size(callee_tokens: &[String], raw: &str) -> Option<String> {
     let mut tokens: Vec<&str> = callee_tokens.iter().map(String::as_str).collect();
     let raw_tokens = tokenize(raw);
@@ -893,6 +1111,7 @@ fn algorithm_of_size(callee_tokens: &[String], raw: &str) -> Option<String> {
         ("ecdh", "ECDH"),
         ("ecdsa", "ECDSA"),
         ("ecc", "ECDSA"),
+        ("pkey", "RSA"),
     ] {
         if tokens.contains(&token) {
             return Some(algorithm.to_string());
@@ -911,8 +1130,8 @@ fn role_subject(role: &str) -> String {
     }
 }
 
-/// The family value gate: length, word chains and the shape
-/// requirement.
+/// The family value gate: length, word chains, the exclusion terms
+/// and the shape requirement.
 fn family_gate(family: &super::table::SecretFamily, literal: &str) -> bool {
     if literal.chars().count() < family.min_length as usize {
         return false;
@@ -953,7 +1172,10 @@ pub(crate) fn is_word_chain(value: &str) -> bool {
     })
 }
 
-/// Push a generic fact finding.
+/// Push a generic fact finding. `source_line` is the line of the
+/// role-bearing site when it differs from the anchor: the scan's
+/// duplicate collapse reads it, so a birth-anchored finding and an
+/// engine finding that name the same value keep one item.
 #[allow(clippy::too_many_arguments)]
 fn push_fact(
     fact: &super::table::FactRow,
@@ -962,6 +1184,7 @@ fn push_fact(
     starts: &[usize],
     text: &str,
     subject: &str,
+    source_line: Option<usize>,
     out: &mut Vec<TokenFinding>,
     seen: &mut HashSet<(usize, String)>,
 ) {
@@ -997,6 +1220,7 @@ fn push_fact(
         ),
         other => (format!("{other}: {subject}"), format!("The {other} finding names the material; move it to a secret manager or derive it.")),
     };
+    let birth_line = source_line.filter(|source| *source != line);
     out.push(TokenFinding {
         line,
         column: column_of(text, starts, anchor),
@@ -1013,10 +1237,14 @@ fn push_fact(
         migration: None,
         breakable_today: false,
         reference: None,
+        secret: None,
+        birth_line,
     });
 }
 
-/// Push a hardcoded-secret finding for a secret family.
+/// Push a hardcoded-secret finding for a secret family: the
+/// evidence is (kind, length), never an excerpt.
+#[allow(clippy::too_many_arguments)]
 fn push_secret(
     family: &str,
     length: u32,
@@ -1039,19 +1267,25 @@ fn push_secret(
         starts,
         text,
         family,
+        None,
+        length,
         out,
         seen,
     );
-    let _ = length;
 }
 
-/// Push a hardcoded-secret finding at an anchor with a subject.
+/// Push a hardcoded-secret finding at an anchor with a subject: the
+/// evidence is the redacted (kind, length) pair - the literal never
+/// reaches a report, an excerpt or a stable id.
+#[allow(clippy::too_many_arguments)]
 fn push_secret_arg(
     fact: &super::table::FactRow,
     anchor: usize,
     starts: &[usize],
     text: &str,
     subject: &str,
+    source_line: Option<usize>,
+    length: u32,
     out: &mut Vec<TokenFinding>,
     seen: &mut HashSet<(usize, String)>,
 ) {
@@ -1064,6 +1298,7 @@ fn push_secret_arg(
     if !seen.insert((line, rule.clone())) {
         return;
     }
+    let birth_line = source_line.filter(|source| *source != line);
     out.push(TokenFinding {
         line,
         column: column_of(text, starts, anchor),
@@ -1080,6 +1315,8 @@ fn push_secret_arg(
         migration: None,
         breakable_today: false,
         reference: None,
+        secret: Some((format!("hardcoded-{subject}"), length)),
+        birth_line,
     });
 }
 
@@ -1122,6 +1359,8 @@ fn push_key_size(
             .and_then(|spec| spec.migration.clone()),
         breakable_today: true,
         reference: TokenTable::shared().reference_of(algorithm),
+        secret: None,
+        birth_line: None,
     });
 }
 

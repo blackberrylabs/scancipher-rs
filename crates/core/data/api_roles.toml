@@ -1,10 +1,12 @@
 # Sink API signature table: per ecosystem, the crypto calls whose
 # parameters carry a cryptographic ROLE, with the role of each
 # positional argument, each named argument, the receiver where it
-# matters, and a cited documentation source per row.
+# matters, the documented SIGNATURE of the call (the per-row
+# argument-index test checks the role positions against it), and a
+# cited documentation source per row.
 # (docs/arbitration-sink-provenance.md). Data only: the engine reads
 # it at load; nothing here is corpus-specific. Sources were fetched
-# with plain GET requests on 2026-12-14 (see [sources]); the rows
+# with plain GET requests on 2026-12-07 (see [sources]); the rows
 # cite them by key, the way algorithms.toml does.
 #
 # Roles: key, iv, nonce, salt, seed, key_size, algorithm, id.
@@ -13,10 +15,12 @@
 #
 # A [[call]] row matches a call of its ecosystems when the tokens of
 # its `callee` (tokenized with the engine's tokenizer) are a subset
-# of the call's callee tokens, none of `callee_none` appears, and
-# the `receiver` / `receiver_from` condition, when present, holds:
-# `receiver` tokens must appear in the receiver's own text, or in
-# the initializer of the receiver's in-file declaration.
+# of the call's callee tokens, none of `callee_none` appears (the
+# exclusion tokens are tokenized too: spell them as the tokenizer
+# splits them - `nextInt`, not `nextint`), and the `receiver` /
+# `receiver_from` condition, when present, holds: `receiver` tokens
+# must appear in the receiver's own text, or in the initializer of
+# the receiver's in-file declaration.
 #
 # A [[prng]] row names a non-cryptographic generator: its calls and
 # constructors mark provenance `prng-output` and its instances mark
@@ -27,7 +31,7 @@
 # import-alias resolution, so an aliased Go `mrand.Read` resolves to
 # math/rand and matches, while `rand.Read` under crypto/rand does not.
 
-version = "2026-12.1"
+version = "2026-12.2"
 
 [sources]
 node-crypto = { title = "Node.js crypto module", url = "https://nodejs.org/api/crypto.html" }
@@ -37,15 +41,17 @@ jca-ivspec = { title = "Java SE 21, javax.crypto.spec.IvParameterSpec", url = "h
 jca-gcmspec = { title = "Java SE 21, javax.crypto.spec.GCMParameterSpec", url = "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/javax/crypto/spec/GCMParameterSpec.html" }
 jca-securerandom = { title = "Java SE 21, java.security.SecureRandom", url = "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/security/SecureRandom.html" }
 jca-signature = { title = "Java SE 21, java.security.Signature", url = "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/security/Signature.html" }
-jca-standard-names = { title = "Java Security Standard Algorithm Names (signature algorithms)", url = "https://docs.oracle.com/en-java-javase-21-docs-specs/security/standard-names.html" }
+jca-standard-names = { title = "Java Security Standard Algorithm Names (signature algorithms)", url = "https://docs.oracle.com/en/java/javase/21/docs/specs/security/standard-names.html" }
 jca-random = { title = "Java SE 21, java.util.Random", url = "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Random.html" }
 go-cipher = { title = "Go standard library, crypto/cipher (source)", url = "https://raw.githubusercontent.com/golang/go/master/src/crypto/cipher/cbc.go" }
 go-aes = { title = "Go standard library, crypto/aes (source)", url = "https://raw.githubusercontent.com/golang/go/master/src/crypto/aes/aes.go" }
 go-hmac = { title = "Go standard library, crypto/hmac (source)", url = "https://raw.githubusercontent.com/golang/go/master/src/crypto/hmac/hmac.go" }
+go-ecdsa = { title = "Go standard library, crypto/ecdsa (source)", url = "https://raw.githubusercontent.com/golang/go/master/src/crypto/ecdsa/ecdsa.go" }
 go-mathrand = { title = "Go standard library, math/rand (source)", url = "https://raw.githubusercontent.com/golang/go/master/src/math/rand/rand.go" }
 python-cryptography = { title = "Python cryptography library, cipher modes", url = "https://cryptography.io/en/latest/hazmat/primitives/symmetric/" }
 pycryptodome-cipher = { title = "PyCryptodome, cipher modules (Crypto.Cipher.AES.new et al.)", url = "https://pycryptodome.readthedocs.io/en/latest/src/cipher/cipher.html" }
 python-random = { title = "Python standard library, random", url = "https://docs.python.org/3/library/random.html" }
+python-secrets = { title = "Python standard library, secrets (SystemRandom is the cryptographic generator)", url = "https://docs.python.org/3/library/secrets.html" }
 rustcrypto-aeads = { title = "RustCrypto AEADs (Aes256Gcm::new, ChaCha20Poly1305::new)", url = "https://github.com/RustCrypto/AEADs" }
 rustcrypto-block-modes = { title = "RustCrypto block modes (cbc::Encryptor::new(key, iv))", url = "https://github.com/RustCrypto/block-modes" }
 rustcrypto-signatures = { title = "RustCrypto signatures (hmac new_from_slice)", url = "https://github.com/RustCrypto/signatures" }
@@ -62,7 +68,7 @@ openssl-rand = { title = "OpenSSL RAND_bytes(3) - a cryptographic generator", ur
 c-stdlib-rand = { title = "C standard library, rand(3) - explicitly non-cryptographic", url = "https://en.cppreference.com/w/c/numeric/random/rand" }
 mbedtls-aes = { title = "Mbed TLS v3.6.0, aes.h (mbedtls_aes_setkey_enc, mbedtls_aes_crypt_cbc)", url = "https://github.com/Mbed-TLS/mbedtls/tree/v3.6.0/include/mbedtls" }
 mbedtls-rsa = { title = "Mbed TLS v3.6.0, rsa.h (mbedtls_rsa_gen_key)", url = "https://github.com/Mbed-TLS/mbedtls/tree/v3.6.0/include/mbedtls" }
-libsodium = { title = "libsodium documentation and headers (secretbox, box, aead, scalarmult, randombytes_buf_deterministic, sign seed keypair)", url = "https://github.com/jedisct1/libsodium/tree/master/src/libsodium/include/sodium" }
+libsodium = { title = "libsodium documentation and headers (secretbox, box, aead, scalarmult, randombytes_buf_deterministic, sign seed keypair)", url = "https://doc.libsodium.org" }
 php-openssl = { title = "PHP openssl_encrypt / openssl_sign", url = "https://www.php.net/manual/en/function.openssl-encrypt.php" }
 php-sodium = { title = "PHP Sodium (sodium_crypto_secretbox)", url = "https://www.php.net/manual/en/book.sodium.php" }
 ruby-openssl = { title = "Ruby OpenSSL::Cipher (new, key=, iv=), OpenSSL::HMAC.digest", url = "https://docs.ruby-lang.org/en/master/OpenSSL/Cipher.html" }
@@ -86,37 +92,43 @@ nist-sp800-38a = { title = "NIST SP 800-38A, block cipher modes (the initializat
 [[call]]
 ecosystems = ["node"]
 callee = "createCipheriv"
+signature = "createCipheriv(algorithm, key, iv)"
 args = ["algorithm", "key", "iv"]
 source = "node-crypto"
 
 [[call]]
 ecosystems = ["node"]
 callee = "createDecipheriv"
+signature = "createDecipheriv(algorithm, key, iv)"
 args = ["algorithm", "key", "iv"]
 source = "node-crypto"
 
 [[call]]
 ecosystems = ["node"]
 callee = "createHmac"
+signature = "createHmac(algorithm, key)"
 args = ["algorithm", "key"]
 source = "node-crypto"
 
 [[call]]
 ecosystems = ["node"]
 callee = "scrypt"
-args = ["password", "salt", "data"]
+signature = "scrypt(password, salt, keylen, options, callback)"
+args = ["password", "salt", "key_size", "data", "data"]
 source = "node-crypto"
 
 [[call]]
 ecosystems = ["node"]
 callee = "pbkdf2"
-args = ["password", "salt", "data"]
+signature = "pbkdf2(password, salt, iterations, keylen, digest, callback)"
+args = ["password", "salt", "data", "key_size", "data", "data"]
 source = "node-crypto"
 
 [[call]]
 ecosystems = ["node"]
 callee = "start"
 receiver = "hmac"
+signature = "start(algorithm, key)"
 args = ["algorithm", "key"]
 source = "node-forge"
 
@@ -124,13 +136,15 @@ source = "node-forge"
 ecosystems = ["node"]
 callee = "AES.encrypt"
 receiver = "AES"
+signature = "AES.encrypt(message, key)"
 args = ["data", "key"]
 source = "crypto-js-readme"
 
 [[call]]
 ecosystems = ["node"]
 callee = "HmacSHA256"
-receiver = "HMAC"
+receiver = "CryptoJS"
+signature = "HmacSHA256(message, key)"
 args = ["data", "key"]
 source = "crypto-js-readme"
 
@@ -147,30 +161,36 @@ source = "node-crypto"
 ecosystems = ["java", "kt"]
 callee = "Cipher.init"
 receiver = "Cipher"
+signature = "init(opmode, key, params)"
 args = ["opmode", "key", "params"]
 source = "jca-cipher"
 
 [[call]]
 ecosystems = ["java", "kt"]
 callee = "SecretKeySpec"
+signature = "SecretKeySpec(key, algorithm)"
 args = ["key", "algorithm"]
 source = "jca-secretkeyspec"
 
 [[call]]
 ecosystems = ["java", "kt"]
 callee = "IvParameterSpec"
+signature = "IvParameterSpec(iv)"
 args = ["iv"]
 source = "jca-ivspec"
 
 [[call]]
 ecosystems = ["java", "kt"]
 callee = "GCMParameterSpec"
+signature = "GCMParameterSpec(tlen, iv)"
 args = ["tag_len", "iv"]
 source = "jca-gcmspec"
 
 [[call]]
 ecosystems = ["java", "kt"]
 callee = "setSeed"
+receiver = "random"
+signature = "setSeed(seed)"
 args = ["seed"]
 source = "jca-securerandom"
 
@@ -178,37 +198,43 @@ source = "jca-securerandom"
 ecosystems = ["java", "kt"]
 callee = "SecureRandom"
 callee_none = ["generate", "set", "next", "instance", "get"]
+signature = "SecureRandom(seed)"
 args = ["seed"]
 source = "jca-securerandom"
 
 [[call]]
 ecosystems = ["java", "kt"]
 callee = "Random"
-callee_none = ["seed", "nextint", "nextlong", "nextfloat", "nextdouble", "nextgaussian", "nextboolean", "bytes", "number", "generator", "urandom", "string", "thread"]
+callee_none = ["seed", "next", "nextBytes", "number", "generator", "urandom", "string", "thread", "secure", "shared"]
+signature = "Random(seed)"
 args = ["seed"]
 source = "jca-random"
 
 [[call]]
 ecosystems = ["java", "kt"]
 callee = "Signature.getInstance"
+signature = "getInstance(algorithm)"
 args = ["algorithm"]
 source = "jca-signature"
 
 [[call]]
 ecosystems = ["java", "kt"]
 callee = "Cipher.getInstance"
+signature = "getInstance(transformation)"
 args = ["algorithm"]
 source = "jca-cipher"
 
 [[call]]
 ecosystems = ["java", "kt"]
 callee = "MessageDigest.getInstance"
+signature = "getInstance(algorithm)"
 args = ["algorithm"]
 source = "jca-standard-names"
 
 [[call]]
 ecosystems = ["java", "kt"]
 callee = "Mac.getInstance"
+signature = "getInstance(algorithm)"
 args = ["algorithm"]
 source = "jca-standard-names"
 
@@ -216,6 +242,7 @@ source = "jca-standard-names"
 ecosystems = ["java", "kt"]
 callee = "initialize"
 receiver = "KeyPairGenerator"
+signature = "initialize(keysize)"
 args = ["key_size"]
 source = "jca-standard-names"
 
@@ -223,6 +250,7 @@ source = "jca-standard-names"
 ecosystems = ["java", "kt"]
 callee = "init"
 receiver = "KeyGenerator"
+signature = "init(keysize)"
 args = ["key_size"]
 source = "jca-standard-names"
 
@@ -269,6 +297,7 @@ source = "kotlin-random"
 [[call]]
 ecosystems = ["py"]
 callee = "AES.new"
+signature = "new(key, mode, iv, nonce)"
 args = ["key", "mode"]
 kwargs = { iv = "iv", nonce = "nonce" }
 source = "pycryptodome-cipher"
@@ -276,6 +305,7 @@ source = "pycryptodome-cipher"
 [[call]]
 ecosystems = ["py"]
 callee = "DES.new"
+signature = "new(key, mode, iv, nonce)"
 args = ["key", "mode"]
 kwargs = { iv = "iv", nonce = "nonce" }
 source = "pycryptodome-cipher"
@@ -283,6 +313,7 @@ source = "pycryptodome-cipher"
 [[call]]
 ecosystems = ["py"]
 callee = "DES3.new"
+signature = "new(key, mode, iv, nonce)"
 args = ["key", "mode"]
 kwargs = { iv = "iv", nonce = "nonce" }
 source = "pycryptodome-cipher"
@@ -290,6 +321,7 @@ source = "pycryptodome-cipher"
 [[call]]
 ecosystems = ["py"]
 callee = "Blowfish.new"
+signature = "new(key, mode, iv, nonce)"
 args = ["key", "mode"]
 kwargs = { iv = "iv", nonce = "nonce" }
 source = "pycryptodome-cipher"
@@ -297,12 +329,14 @@ source = "pycryptodome-cipher"
 [[call]]
 ecosystems = ["py"]
 callee = "ARC4.new"
+signature = "new(key)"
 args = ["key"]
 source = "pycryptodome-cipher"
 
 [[call]]
 ecosystems = ["py"]
 callee = "ChaCha20.new"
+signature = "new(key, nonce)"
 args = ["key", "nonce"]
 source = "pycryptodome-cipher"
 
@@ -310,6 +344,7 @@ source = "pycryptodome-cipher"
 ecosystems = ["py"]
 callee = "CBC"
 receiver = "modes"
+signature = "CBC(iv)"
 args = ["iv"]
 source = "python-cryptography"
 
@@ -317,6 +352,7 @@ source = "python-cryptography"
 ecosystems = ["py"]
 callee = "CTR"
 receiver = "modes"
+signature = "CTR(nonce)"
 args = ["nonce"]
 source = "python-cryptography"
 
@@ -324,6 +360,7 @@ source = "python-cryptography"
 ecosystems = ["py"]
 callee = "GCM"
 receiver = "modes"
+signature = "GCM(nonce, tag)"
 args = ["nonce", "tag_len"]
 source = "python-cryptography"
 
@@ -331,6 +368,7 @@ source = "python-cryptography"
 ecosystems = ["py"]
 callee = "CFB"
 receiver = "modes"
+signature = "CFB(iv)"
 args = ["iv"]
 source = "python-cryptography"
 
@@ -338,25 +376,29 @@ source = "python-cryptography"
 ecosystems = ["py"]
 callee = "OFB"
 receiver = "modes"
+signature = "OFB(iv)"
 args = ["iv"]
 source = "python-cryptography"
 
 [[call]]
 ecosystems = ["py"]
 callee = "hmac.new"
+signature = "new(key, msg, digestmod)"
 args = ["key", "data", "digest"]
 source = "python-cryptography"
 
 [[call]]
 ecosystems = ["py"]
 callee = "random.seed"
-args = ["seed"]
+signature = "seed(seed, version)"
+args = ["seed", "data"]
 source = "python-random"
 
 [[call]]
 ecosystems = ["py"]
 callee = "Random"
-callee_none = ["seed", "bytes", "urandom", "token", "get", "string", "sample", "choice", "choices", "shuffle", "randint", "randrange", "uniform", "randbits", "triangular", "gauss", "normalvariate", "lognormvariate", "betavariate", "expovariate", "gammavariate", "vonmisesvariate", "paretovariate", "weibullvariate", "getstate", "setstate"]
+callee_none = ["seed", "bytes", "urandom", "token", "get", "string", "sample", "choice", "choices", "shuffle", "randint", "randrange", "randbytes", "permutation", "normal", "uniform", "randbits", "triangular", "gauss", "normalvariate", "lognormvariate", "betavariate", "expovariate", "gammavariate", "vonmisesvariate", "paretovariate", "weibullvariate", "getstate", "setstate", "secure", "secrets", "system"]
+signature = "Random(seed)"
 args = ["seed"]
 source = "python-random"
 
@@ -387,42 +429,49 @@ source = "python-random"
 [[call]]
 ecosystems = ["go"]
 callee = "NewCipher"
+signature = "NewCipher(key)"
 args = ["key"]
 source = "go-aes"
 
 [[call]]
 ecosystems = ["go"]
 callee = "NewCBCEncrypter"
+signature = "NewCBCEncrypter(block, iv)"
 args = ["block", "iv"]
 source = "go-cipher"
 
 [[call]]
 ecosystems = ["go"]
 callee = "NewCBCDecrypter"
+signature = "NewCBCDecrypter(block, iv)"
 args = ["block", "iv"]
 source = "go-cipher"
 
 [[call]]
 ecosystems = ["go"]
 callee = "NewCFBEncrypter"
+signature = "NewCFBEncrypter(block, iv)"
 args = ["block", "iv"]
 source = "go-cipher"
 
 [[call]]
 ecosystems = ["go"]
 callee = "NewCFBDecrypter"
+signature = "NewCFBDecrypter(block, iv)"
 args = ["block", "iv"]
 source = "go-cipher"
 
 [[call]]
 ecosystems = ["go"]
 callee = "NewOFB"
+signature = "NewOFB(block, iv)"
 args = ["block", "iv"]
 source = "go-cipher"
 
 [[call]]
 ecosystems = ["go"]
 callee = "NewCTR"
+signature = "NewCTR(block, iv)"
 args = ["block", "iv"]
 source = "go-cipher"
 
@@ -430,6 +479,7 @@ source = "go-cipher"
 ecosystems = ["go"]
 callee = "Seal"
 receiver_from = "NewGCM"
+signature = "Seal(dst, nonce, plaintext, additionalData)"
 args = ["data", "nonce", "data", "data"]
 source = "go-cipher"
 
@@ -437,38 +487,44 @@ source = "go-cipher"
 ecosystems = ["go"]
 callee = "Open"
 receiver_from = "NewGCM"
+signature = "Open(dst, nonce, ciphertext, additionalData)"
 args = ["data", "nonce", "data", "data"]
 source = "go-cipher"
 
 [[call]]
 ecosystems = ["go"]
 callee = "hmac.New"
+signature = "New(h, key)"
 args = ["digest", "key"]
 source = "go-hmac"
 
 [[call]]
 ecosystems = ["go"]
 callee = "NewSource"
+signature = "NewSource(seed)"
 args = ["seed"]
 source = "go-mathrand"
 
 [[call]]
 ecosystems = ["go"]
 callee = "rand.New"
+signature = "New(src)"
 args = ["source"]
 source = "go-mathrand"
 
 [[call]]
 ecosystems = ["go"]
 callee = "rsa.GenerateKey"
+signature = "GenerateKey(random, bits)"
 args = ["source", "key_size"]
 source = "go-cipher"
 
 [[call]]
 ecosystems = ["go"]
 callee = "ecdsa.GenerateKey"
-args = ["source", "key_size"]
-source = "go-cipher"
+signature = "GenerateKey(rand, curve)"
+args = ["source", "block"]
+source = "go-ecdsa"
 
 [[prng]]
 ecosystems = ["go"]
@@ -502,60 +558,102 @@ source = "go-mathrand"
 [[call]]
 ecosystems = ["rs"]
 callee = "Aes128Gcm::new"
+signature = "new(key)"
 args = ["key"]
 source = "rustcrypto-aeads"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "Aes256Gcm::new"
+signature = "new(key)"
 args = ["key"]
 source = "rustcrypto-aeads"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "Aes128GcmSiv::new"
+signature = "new(key)"
 args = ["key"]
 source = "rustcrypto-aeads"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "Aes256GcmSiv::new"
+signature = "new(key)"
 args = ["key"]
 source = "rustcrypto-aeads"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "ChaCha20Poly1305::new"
+signature = "new(key)"
 args = ["key"]
 source = "rustcrypto-aeads"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "XChaCha20Poly1305::new"
+signature = "new(key)"
 args = ["key"]
 source = "rustcrypto-aeads"
 
+# The block-mode encryptors carry the mode in the type path
+# (`cbc::Encryptor::new`): a bare `Encryptor::new` is any
+# encryptor, `StreamEncryptor::new` among them, and must not read
+# its arguments as key and IV.
 [[call]]
 ecosystems = ["rs"]
-callee = "Encryptor::new"
+callee = "cbc::Encryptor::new"
+signature = "new(key, iv)"
 args = ["key", "iv"]
 source = "rustcrypto-block-modes"
 
 [[call]]
 ecosystems = ["rs"]
-callee = "Decryptor::new"
+callee = "cbc::Decryptor::new"
+signature = "new(key, iv)"
+args = ["key", "iv"]
+source = "rustcrypto-block-modes"
+
+[[call]]
+ecosystems = ["rs"]
+callee = "cfb::Encryptor::new"
+signature = "new(key, iv)"
+args = ["key", "iv"]
+source = "rustcrypto-block-modes"
+
+[[call]]
+ecosystems = ["rs"]
+callee = "cfb::Decryptor::new"
+signature = "new(key, iv)"
+args = ["key", "iv"]
+source = "rustcrypto-block-modes"
+
+[[call]]
+ecosystems = ["rs"]
+callee = "ofb::Encryptor::new"
+signature = "new(key, iv)"
+args = ["key", "iv"]
+source = "rustcrypto-block-modes"
+
+[[call]]
+ecosystems = ["rs"]
+callee = "ofb::Decryptor::new"
+signature = "new(key, iv)"
 args = ["key", "iv"]
 source = "rustcrypto-block-modes"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "Nonce::from_slice"
+signature = "from_slice(nonce)"
 args = ["nonce"]
 source = "rustcrypto-aeads"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "Hmac::new"
+signature = "new(key)"
 args = ["key"]
 source = "rustcrypto-signatures"
 
@@ -563,36 +661,42 @@ source = "rustcrypto-signatures"
 ecosystems = ["rs"]
 callee = "new_from_slice"
 receiver = "Hmac"
+signature = "new_from_slice(key)"
 args = ["key"]
 source = "rustcrypto-signatures"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "seed_from_u64"
+signature = "seed_from_u64(state)"
 args = ["seed"]
 source = "rand-rs"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "from_seed"
+signature = "from_seed(seed)"
 args = ["seed"]
 source = "rand-chacha-rs"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "StepRng::new"
+signature = "new(iterated, error)"
 args = ["seed", "data"]
 source = "rand-rs"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "StaticSecret::from"
+signature = "from(bytes)"
 args = ["key"]
 source = "x25519-dalek"
 
 [[call]]
 ecosystems = ["rs"]
 callee = "UnboundKey::new"
+signature = "new(algorithm, key)"
 args = ["algorithm", "key"]
 source = "ring-docs"
 
@@ -603,61 +707,71 @@ source = "ring-docs"
 [[call]]
 ecosystems = ["dotnet"]
 callee = "CreateEncryptor"
+signature = "CreateEncryptor(rgbKey, rgbIV)"
 args = ["key", "iv"]
 source = "dotnet-aes"
 
 [[call]]
 ecosystems = ["dotnet"]
 callee = "CreateDecryptor"
+signature = "CreateDecryptor(rgbKey, rgbIV)"
 args = ["key", "iv"]
 source = "dotnet-aes"
 
 [[call]]
 ecosystems = ["dotnet"]
 callee = "RSA.Create"
+signature = "Create(keySize)"
 args = ["key_size"]
 source = "dotnet-rsa"
 
 [[call]]
 ecosystems = ["dotnet"]
 callee = "RSACryptoServiceProvider"
+signature = "RSACryptoServiceProvider(dwKeySize)"
 args = ["key_size"]
 source = "dotnet-rsa"
 
 [[call]]
 ecosystems = ["dotnet"]
 callee = "DSACryptoServiceProvider"
+signature = "DSACryptoServiceProvider(dwKeySize)"
 args = ["key_size"]
 source = "dotnet-rsa"
 
 [[call]]
 ecosystems = ["dotnet"]
 callee = "Rfc2898DeriveBytes"
+signature = "Rfc2898DeriveBytes(password, salt, iterations)"
 args = ["password", "salt", "data"]
 source = "dotnet-rfc2898"
 
 [[call]]
 ecosystems = ["dotnet"]
 callee = "HMACMD5"
+signature = "HMACMD5(key)"
 args = ["key"]
 source = "dotnet-aes"
 
 [[call]]
 ecosystems = ["dotnet"]
 callee = "HMACSHA1"
+signature = "HMACSHA1(key)"
 args = ["key"]
 source = "dotnet-aes"
 
 [[call]]
 ecosystems = ["dotnet"]
 callee = "HMACSHA256"
+signature = "HMACSHA256(key)"
 args = ["key"]
 source = "dotnet-aes"
 
 [[call]]
 ecosystems = ["dotnet"]
 callee = "Random"
-callee_none = ["seed", "bytes", "number", "generator", "urandom"]
+callee_none = ["seed", "next", "shared", "bytes", "number", "generator", "urandom"]
+signature = "Random(seed)"
 args = ["seed"]
 source = "dotnet-random"
 
@@ -669,12 +783,14 @@ source = "dotnet-random"
 [[call]]
 ecosystems = ["c"]
 callee = "EVP_EncryptInit_ex"
+signature = "EVP_EncryptInit_ex(ctx, cipher, impl, key, iv)"
 args = ["data", "algorithm", "data", "key", "iv"]
 source = "openssl-evp"
 
 [[call]]
 ecosystems = ["c"]
 callee = "EVP_DecryptInit_ex"
+signature = "EVP_DecryptInit_ex(ctx, cipher, impl, key, iv)"
 args = ["data", "algorithm", "data", "key", "iv"]
 source = "openssl-evp"
 
@@ -682,73 +798,90 @@ source = "openssl-evp"
 ecosystems = ["c"]
 callee = "EVP_EncryptInit"
 callee_none = ["ex"]
+signature = "EVP_EncryptInit(ctx, cipher, key, iv)"
 args = ["data", "algorithm", "key", "iv"]
 source = "openssl-evp"
 
 [[call]]
 ecosystems = ["c"]
 callee = "EVP_PKEY_CTX_set_rsa_keygen_bits"
+signature = "EVP_PKEY_CTX_set_rsa_keygen_bits(ctx, bits)"
 args = ["data", "key_size"]
 source = "openssl-evp"
 
 [[call]]
 ecosystems = ["c"]
 callee = "RAND_seed"
-args = ["seed"]
+signature = "RAND_seed(buf, num)"
+args = ["seed", "data"]
 source = "openssl-evp"
 
 [[call]]
 ecosystems = ["c"]
 callee = "mbedtls_aes_setkey"
+signature = "mbedtls_aes_setkey(ctx, key, keybits)"
 args = ["data", "key", "key_size"]
 source = "mbedtls-aes"
 
 [[call]]
 ecosystems = ["c"]
 callee = "mbedtls_aes_crypt_cbc"
+signature = "mbedtls_aes_crypt_cbc(ctx, mode, length, iv, input, output)"
 args = ["data", "mode", "data", "iv", "data", "data"]
 source = "mbedtls-aes"
 
 [[call]]
 ecosystems = ["c"]
 callee = "mbedtls_rsa_gen_key"
+signature = "mbedtls_rsa_gen_key(ctx, f_rng, p_rng, nbits, exponent)"
 args = ["data", "source", "data", "key_size", "data"]
 source = "mbedtls-rsa"
+
+# libsodium, verified against https://doc.libsodium.org: the AEAD
+# encryptors take NINE arguments (c, clen_p, m, mlen, ad, adlen,
+# nsec, npub, k) - npub is the nonce at position 7 and k the key at
+# position 8; the rows below carry the full nine.
 
 [[call]]
 ecosystems = ["c"]
 callee = "crypto_secretbox_easy"
+signature = "crypto_secretbox_easy(c, m, mlen, n, k)"
 args = ["data", "data", "data", "nonce", "key"]
 source = "libsodium"
 
 [[call]]
 ecosystems = ["c"]
 callee = "crypto_box_easy"
+signature = "crypto_box_easy(c, m, mlen, n, pk, sk)"
 args = ["data", "data", "data", "nonce", "data", "key"]
 source = "libsodium"
 
 [[call]]
 ecosystems = ["c"]
 callee = "crypto_aead_xchacha20poly1305_ietf_encrypt"
-args = ["data", "data", "data", "data", "data", "data", "nonce", "key"]
+signature = "crypto_aead_xchacha20poly1305_ietf_encrypt(c, clen_p, m, mlen, ad, adlen, nsec, npub, k)"
+args = ["data", "data", "data", "data", "data", "data", "data", "nonce", "key"]
 source = "libsodium"
 
 [[call]]
 ecosystems = ["c"]
 callee = "crypto_aead_chacha20poly1305_ietf_encrypt"
-args = ["data", "data", "data", "data", "data", "data", "nonce", "key"]
+signature = "crypto_aead_chacha20poly1305_ietf_encrypt(c, clen_p, m, mlen, ad, adlen, nsec, npub, k)"
+args = ["data", "data", "data", "data", "data", "data", "data", "nonce", "key"]
 source = "libsodium"
 
 [[call]]
 ecosystems = ["c"]
 callee = "randombytes_buf_deterministic"
+signature = "randombytes_buf_deterministic(buf, size, seed)"
 args = ["data", "data", "seed"]
 source = "libsodium"
 
 [[call]]
 ecosystems = ["c"]
 callee = "crypto_sign_seed_keypair"
-args = ["data", "data", "key"]
+signature = "crypto_sign_seed_keypair(pk, sk, seed)"
+args = ["data", "data", "seed"]
 source = "libsodium"
 
 [[prng]]
@@ -764,37 +897,43 @@ source = "c-stdlib-rand"
 [[call]]
 ecosystems = ["php"]
 callee = "openssl_encrypt"
+signature = "openssl_encrypt(data, cipher_algo, passphrase, options, iv)"
 args = ["data", "algorithm", "key", "data", "iv"]
 source = "php-openssl"
 
 [[call]]
 ecosystems = ["php"]
 callee = "openssl_decrypt"
+signature = "openssl_decrypt(data, cipher_algo, passphrase, options, iv)"
 args = ["data", "algorithm", "key", "data", "iv"]
 source = "php-openssl"
 
 [[call]]
 ecosystems = ["php"]
 callee = "openssl_sign"
+signature = "openssl_sign(data, signature, private_key, algorithm)"
 args = ["data", "data", "key", "algorithm"]
 source = "php-openssl"
 
 [[call]]
 ecosystems = ["php"]
 callee = "openssl_pkey_new"
+signature = "openssl_pkey_new(options)"
 kwargs = { private_key_bits = "key_size" }
 source = "php-openssl"
 
 [[call]]
 ecosystems = ["php"]
 callee = "sodium_crypto_secretbox"
+signature = "sodium_crypto_secretbox(plaintext, nonce, key)"
 args = ["data", "nonce", "key"]
 source = "php-sodium"
 
 [[call]]
 ecosystems = ["php"]
 callee = "mt_rand"
-args = ["data"]
+signature = "mt_rand(min, max)"
+args = ["data", "data"]
 source = "php-sodium"
 
 [[prng]]
@@ -815,6 +954,7 @@ source = "php-sodium"
 ecosystems = ["rb"]
 callee = "Cipher.new"
 receiver = "OpenSSL"
+signature = "new(name)"
 args = ["algorithm"]
 source = "ruby-openssl"
 
@@ -822,18 +962,21 @@ source = "ruby-openssl"
 ecosystems = ["rb"]
 callee = "HMAC.digest"
 receiver = "OpenSSL"
+signature = "digest(digest, key, data)"
 args = ["digest", "key", "data"]
 source = "ruby-openssl"
 
 [[call]]
 ecosystems = ["rb"]
 callee = "Random.new"
+signature = "new(seed)"
 args = ["seed"]
 source = "ruby-random"
 
 [[call]]
 ecosystems = ["rb"]
 callee = "srand"
+signature = "srand(seed)"
 args = ["seed"]
 source = "ruby-random"
 
@@ -843,7 +986,8 @@ callee = "rand"
 source = "ruby-random"
 
 # ---------------------------------------------------------------------------
-# Property-assignment sinks: `<receiver>.<property> = value`.
+# Property-assignment sinks: `<receiver>.<property> = value`. The
+# property must match WHOLE: `Key` matches `Key`, not `KeyAlias`.
 # ---------------------------------------------------------------------------
 
 [[setter]]
@@ -936,7 +1080,10 @@ source = "rfc6238"
 # Secret name families: a declared name whose tokens mark a secret
 # slot the secret-binding analysis does not carry, with the value
 # gate of the family. `families` extend the existing binding names;
-# they do not replace them.
+# they do not replace them. The `exclude` terms keep the generic
+# name spaces out: a cache key, a sort key, a header name or a
+# field/column name is not declared key material, whatever its
+# value looks like.
 # ---------------------------------------------------------------------------
 
 [[secret_name]]
@@ -966,6 +1113,7 @@ source = "nist-sp800-57pt1r5"
 [[secret_name]]
 family = "hmac-material"
 names = ["hmac"]
+exclude = ["header", "name"]
 min_length = 8
 accept_word_chains = false
 provenance = ["literal", "byte-array", "decoded-literal"]
@@ -983,6 +1131,7 @@ source = "rfc7519"
 [[secret_name]]
 family = "default-credential"
 names = ["default", "fallback"]
+exclude = ["cache", "sort", "header", "field", "column", "name"]
 min_length = 12
 accept_word_chains = true
 with = ["key", "secret", "password", "token"]
@@ -992,6 +1141,7 @@ source = "nist-sp800-57pt1r5"
 [[secret_name]]
 family = "declared-key-material"
 names = ["key"]
+exclude = ["cache", "sort", "header", "field", "column", "name"]
 min_length = 12
 accept_word_chains = false
 require = "digits"
@@ -1001,6 +1151,7 @@ source = "nist-sp800-57pt1r5"
 [[secret_name]]
 family = "map-key-material"
 names = ["key", "keys", "secret", "seed", "psk", "dek"]
+exclude = ["cache", "sort", "header", "field", "column", "name", "alias"]
 min_length = 8
 accept_word_chains = true
 provenance = ["map-literal"]
@@ -1015,7 +1166,7 @@ source = "nist-sp800-57pt1r5"
 
 [[fact]]
 role = "iv"
-provenance = ["literal", "decoded-literal", "byte-array", "constant", "zero-buffer", "key-slice", "counter"]
+provenance = ["literal", "converted-literal", "decoded-literal", "byte-array", "constant", "zero-buffer", "key-slice", "counter"]
 category = "weak-iv"
 severity = "high"
 cwe = "CWE-1204"
@@ -1023,7 +1174,7 @@ anchor = "birth"
 
 [[fact]]
 role = "nonce"
-provenance = ["literal", "decoded-literal", "byte-array", "constant", "zero-buffer", "key-slice", "counter"]
+provenance = ["literal", "converted-literal", "decoded-literal", "byte-array", "constant", "zero-buffer", "key-slice", "counter"]
 category = "weak-iv"
 severity = "high"
 cwe = "CWE-1204"
