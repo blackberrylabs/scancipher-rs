@@ -57,7 +57,7 @@
         },
         "assetType": "algorithm"
       },
-      "description": "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom().",
+      "description": "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom(). Seeding a Random from the clock does not make it cryptographic.",
       "evidence": {
         "occurrences": [
           {
@@ -523,7 +523,7 @@
       "name": "labeled",
       "type": "application"
     },
-    "timestamp": "2026-12-07T09:47:54.188043209Z",
+    "timestamp": "2026-12-07T10:44:45.700615294Z",
     "tools": {
       "components": [
         {
@@ -534,7 +534,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:882aa9c6-9c12-59f7-8155-002969e9c459",
+  "serialNumber": "urn:uuid:01d6a4da-842e-51d8-83a9-5383ef1f4b75",
   "specVersion": "1.6",
   "version": 1
 }
