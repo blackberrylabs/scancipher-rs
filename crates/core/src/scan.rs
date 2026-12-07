@@ -416,6 +416,21 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     if !engine.may_match(language, &text) {
         return FileOutcome::Scanned(items);
     }
+    // Tree pass, phase 1 plumbing (docs/arbitration-syntax-tree.md,
+    // section 6): only files the prefilter kept reach the parser -
+    // the tree confirms, enriches or suppresses what the regex
+    // already found, it never goes looking on its own. Phase 1
+    // parses and discards: no finding changes, the parsed-file
+    // count is recorded internally for the plumbing tests. A bucket
+    // without a grammar (config, material) and a file that fails to
+    // parse yield "no opinion" and the regex-only result stands.
+    // The 10 MB size cap is already enforced above, before reading.
+    #[cfg(feature = "tree")]
+    if let Some(grammar) =
+        crate::tree::grammar_for(language, path.extension().and_then(|e| e.to_str()))
+    {
+        crate::tree::parse_file(grammar, &text);
+    }
     for (index, line) in text.lines().enumerate() {
         let line_number = index as u32 + 1;
         if is_comment(language, line) {
