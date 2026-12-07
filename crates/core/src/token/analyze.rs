@@ -612,7 +612,7 @@ fn int_literal(raw: &str) -> Option<u64> {
 }
 
 /// A clock-derived expression: the clock names of the ten buckets.
-fn is_clock(raw: &str) -> bool {
+pub(crate) fn is_clock(raw: &str) -> bool {
     let folded = fold(raw);
     [
         "currenttimemillis",

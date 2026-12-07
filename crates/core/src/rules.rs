@@ -1925,6 +1925,33 @@ impl BucketFilter {
                 patterns.push(key);
             }
         }
+        // The sink-provenance prototype's own gate literals ride in
+        // the same range: with the feature on, a file carrying a
+        // crypto API callee of the sink table reaches the parser
+        // even when no rule and no spelling does.
+        #[cfg(all(feature = "tree", feature = "sink-proto"))]
+        for literal in &crate::sink::ApiTable::shared().gate_literals {
+            // A one-word callee names too much to gate on
+            // (`random` gates half of every corpus): the regex and
+            // token gates keep those files, the sink layer only
+            // misses the files nothing else reaches.
+            if literal.len() < 6
+                || matches!(
+                    literal.to_ascii_lowercase().as_str(),
+                    "random" | "seal" | "open" | "start" | "init" | "make" | "fill"
+                        | "digest" | "sign" | "rand" | "from" | "nextint" | "nextlong"
+                        | "nextfloat" | "nextdouble" | "nextgaussian" | "nextboolean"
+                )
+            {
+                continue;
+            }
+            let key: Vec<u8> = literal.bytes().collect();
+            let next = patterns.len() as u32;
+            let id = *literal_ids.entry(key.clone()).or_insert(next);
+            if id == next {
+                patterns.push(key);
+            }
+        }
         #[cfg(feature = "tree")]
         let token_ids = (token_start, patterns.len() as u32);
         // Extraction bounds every clause far below the automaton

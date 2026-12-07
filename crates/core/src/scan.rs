@@ -541,6 +541,38 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             findings.retain(|finding| {
                 !engine_slots.contains(&(finding.line, finding.category.as_str()))
             });
+            // The sink-provenance layer
+            // (docs/arbitration-sink-provenance.md): parameter role
+            // x value provenance over the same parse, the same walk
+            // shape and the same discrimination. A sink finding that
+            // lands on a line an engine item OR a token item of the
+            // same category already reports is one fact found twice;
+            // the established item stands and the sink finding
+            // drops, exactly as the token findings collapse against
+            // the engine's.
+            #[cfg(feature = "sink-proto")]
+            {
+                let walk = crate::token::walk::walk(grammar, tree, &text, analysis);
+                let mut sink_findings =
+                    crate::sink::find(grammar, &walk, &text, analysis, engine.profile());
+                let taken: Vec<(usize, String)> = findings
+                    .iter()
+                    .map(|finding| (finding.line, finding.category.clone()))
+                    .collect();
+                sink_findings.retain(|finding| {
+                    !engine_slots.contains(&(finding.line, finding.category.as_str()))
+                        && !taken.contains(&(finding.line, finding.category.clone()))
+                });
+                // Two passes of the layer can name the same fact
+                // under different rule ids (a secret family and a key
+                // name-role on one declaration): keep the first.
+                let mut sink_seen: std::collections::HashSet<(usize, String)> =
+                    std::collections::HashSet::new();
+                sink_findings.retain(|finding| {
+                    sink_seen.insert((finding.line, finding.category.clone()))
+                });
+                findings.extend(sink_findings);
+            }
         }
         (arbitrated, findings)
     };

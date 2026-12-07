@@ -51,9 +51,9 @@
 //! entirely, `rgs` raises the key-size thresholds, `quantum` raises
 //! the quantum-risk severity.
 
-mod analyze;
-mod table;
-mod walk;
+pub(crate) mod analyze;
+pub(crate) mod table;
+pub(crate) mod walk;
 
 pub(crate) use analyze::{rule_id, title};
 

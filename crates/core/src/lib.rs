@@ -26,5 +26,11 @@ pub mod tree;
 #[cfg(feature = "tree")]
 pub mod token;
 
+// The sink-provenance prototype layer rides the same parse and walk
+// behind a non-default feature: without it the engine is identical
+// to main (docs/arbitration-sink-provenance.md).
+#[cfg(feature = "sink-proto")]
+pub mod sink;
+
 /// Schema version of the report, bumped on every incompatible change.
 pub const SCHEMA_VERSION: u32 = 1;

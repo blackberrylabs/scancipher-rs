@@ -95,6 +95,13 @@ pub struct Discrimination {
     /// Getter facts: functions returning an expression that holds a
     /// string literal (phase 3b).
     getters: Vec<Getter>,
+    /// Every getter fact, including the returns without a string
+    /// literal - the sink-provenance layer's id/iv getter facts read
+    /// them (docs/arbitration-sink-provenance.md). Collected and kept
+    /// only under the `sink-proto` feature: the default build keeps
+    /// nothing it does not read.
+    #[cfg(feature = "sink-proto")]
+    plain_getters: Vec<Getter>,
     /// Calls with their argument spans (the multi-line-call
     /// iteration: `call_argument` and `argument_alias`).
     calls: Vec<CallFacts>,
@@ -538,6 +545,12 @@ impl Discrimination {
         &self.getters
     }
 
+    /// Every getter, string-bearing or not (the sink layer's facts).
+    #[cfg(feature = "sink-proto")]
+    pub(crate) fn plain_getters(&self) -> &[Getter] {
+        &self.plain_getters
+    }
+
     /// The calls with their argument spans (the multi-line-call
     /// iteration).
     pub(crate) fn calls(&self) -> &[CallFacts] {
@@ -651,6 +664,8 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     let mut funcs = Vec::new();
     let mut kwargs = Vec::new();
     let mut getters = Vec::new();
+    #[cfg(feature = "sink-proto")]
+    let mut plain_getters = Vec::new();
     let mut calls = Vec::new();
     let mut bindings = Vec::new();
     let mut matches = cursor.matches(query, tree.root_node(), text.as_bytes());
@@ -861,6 +876,11 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
         // expression. Only the returns that hold a string node
         // become facts, once every string capture is in.
         if let (Some(name), Some(expr)) = (getter_name, getter_return) {
+            #[cfg(feature = "sink-proto")]
+            plain_getters.push(Getter {
+                name: name.clone(),
+                expr: expr.clone(),
+            });
             getters.push(Getter { name, expr });
         }
         // One call with its argument spans (the multi-line-call
@@ -961,6 +981,11 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     // captured string node: the getter rules' patterns decide what
     // the name and the literal mean, the filter only bounds the
     // synthesis to the returns that carry one.
+    #[cfg(feature = "sink-proto")]
+    {
+        plain_getters.sort_by_key(|getter| (getter.name.start, getter.expr.start));
+        plain_getters.dedup_by(|a, b| a.name == b.name && a.expr == b.expr);
+    }
     getters.retain(|getter| {
         strings
             .iter()
@@ -973,6 +998,8 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     bindings.sort_by_key(|binding| (binding.name.start, binding.value.start));
     bindings.dedup_by(|a, b| a.name == b.name && a.value == b.value);
     Discrimination {
+        #[cfg(feature = "sink-proto")]
+        plain_getters,
         comments,
         strings,
         standalones,
