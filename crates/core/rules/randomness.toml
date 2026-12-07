@@ -9,7 +9,7 @@ severity = "medium"
 algorithm = "random"
 pqc = "n/a"
 languages = ["py"]
-pattern = '(?i)\brandom\.(random|randint|randrange|choice|shuffle|getrandbits|uniform)\s*\('
+pattern = '(?i)\brandom\.(random|randint|randrange|choice|choices|shuffle|getrandbits|uniform)\s*\(|\brandom\.seed\s*\(\s*(?:0[xX][0-9a-fA-F]+|\d+)'
 title = "Non-cryptographic randomness from Python's random module"
 recommendation = "Use the secrets module: secrets.token_bytes, secrets.token_hex, secrets.randbelow."
 replacement = "secrets"
@@ -27,7 +27,7 @@ referential = "NIST"
 # generator calls (`format(random.getrandbits(64), "x")`), so a
 # suppression there would eat true positives.
 analysis = "import_alias"
-resolved_pattern = '(?i)\brandom\.(?:random|randint|randrange|choice|shuffle|getrandbits|uniform)\s*\('
+resolved_pattern = '(?i)\brandom\.(?:random|randint|randrange|choice|choices|shuffle|getrandbits|uniform)\s*\('
 
 [[rule]]
 id = "RND-JS"
@@ -141,7 +141,7 @@ severity = "medium"
 algorithm = "rand"
 pqc = "n/a"
 languages = ["c"]
-pattern = "(?i)\\brand\\s*\\(\\s*\\)|\\bsrand\\s*\\([^;\\n]{0,60}\\btime\\b|\\bmt19937\\b"
+pattern = "(?i)\\brand\\s*\\(\\s*\\)|\\bsrand\\s*\\([^;\\n]{0,60}\\btime\\b|\\bmt19937\\b|\\bsrand\\s*\\(\\s*(?:0[xX][0-9a-fA-F]+|\\d+)"
 title = "Non-cryptographic randomness from C rand()"
 recommendation = "Use a CSPRNG: getrandom on Linux, arc4random_buf on BSD and macOS, BCryptGenRandom on Windows."
 replacement = "getrandom"
@@ -169,7 +169,7 @@ severity = "medium"
 algorithm = "Kernel#rand"
 pqc = "n/a"
 languages = ["rb"]
-pattern = "\\.sample\\b|\\brand\\s*\\("
+pattern = "\\.sample\\b|\\brand\\s*\\(|\\bsrand\\s*\\(\\s*(?:\\d|Time\\b)|\\bRandom\\s*\\.\\s*new\\s*\\(\\s*\\d"
 title = "Non-cryptographic randomness from Ruby's Kernel#rand or Array#sample"
 recommendation = "Use SecureRandom: SecureRandom.hex, SecureRandom.uuid, SecureRandom.random_bytes."
 replacement = "SecureRandom"
@@ -183,9 +183,23 @@ severity = "medium"
 algorithm = "SmallRng"
 pqc = "n/a"
 languages = ["rs"]
-pattern = "\\bSmallRng\\b|\\bfastrand::|\\b[A-Za-z0-9_]*(?:token|otp|nonce|seed)\\b\\s*(?::\\s*[^=\\n]{0,40})?\\s*=\\s*[^;\\n]{0,60}(?:SystemTime|Instant)::now|[:.]seed\\w*\\s*\\(\\s*[^;\\n]{0,60}(?:SystemTime|Instant)::now"
+pattern = "\\bSmallRng\\b|\\bfastrand::|\\b[A-Za-z0-9_]*(?:token|otp|nonce|seed)\\b\\s*(?::\\s*[^=\\n]{0,40})?\\s*=\\s*[^;\\n]{0,60}(?:SystemTime|Instant)::now|[:.]seed\\w*\\s*\\(\\s*[^;\\n]{0,60}(?:SystemTime|Instant)::now|\\b(?:StdRng|ChaCha\\d+Rng)\\s*::\\s*seed_from_u64\\s*\\("
 title = "Non-cryptographic randomness from SmallRng, fastrand, or a clock-derived token"
 recommendation = "Use a CSPRNG: rand::rngs::OsRng or rand::rngs::ThreadRng; SmallRng and fastrand are for simulations and tests, and a SystemTime or Instant value is not a random token."
 replacement = "OsRng"
+cwe = "CWE-338"
+referential = "NIST"
+
+[[rule]]
+id = "RND-JS-HAND"
+category = "insecure-randomness"
+severity = "medium"
+algorithm = "seeded PRNG"
+pqc = "n/a"
+languages = ["js"]
+pattern = "(?i)\\b(?:mulberry32|xorshift\\w*|sfc32|cyrb128|splitmix\\w*|prng)\\s*\\(\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\b|\\bseedrandom\\s*\\("
+title = "Hand-rolled PRNG seeded with a fixed value"
+recommendation = "A named PRNG helper seeded with a constant is deterministic: every value it draws can be recomputed. Use crypto.randomBytes or crypto.getRandomValues for security values."
+replacement = "crypto.randomBytes"
 cwe = "CWE-338"
 referential = "NIST"

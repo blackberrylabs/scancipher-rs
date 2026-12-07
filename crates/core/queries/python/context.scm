@@ -25,6 +25,15 @@
 ;; argument belongs to.
 (call arguments: (argument_list) @call.args)
 
+;; --- The multi-line-call facts (the `call_argument` and
+;; `argument_alias` analyses): every call node with its argument
+;; container, so the engine can flatten a call that spans lines and
+;; scan it as one, and confirm a key reused as an IV or nonce. The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(call arguments: (argument_list) @flat.args) @flat.call
+
 ;; print(...): the printing calls of the language.
 (call
   function: (identifier) @prose.fn
@@ -76,6 +85,10 @@
 (expression_statement (assignment left: (identifier) @prop.const.name right: (integer) @prop.const.value))
 (expression_statement (assignment left: (identifier) @prop.const.name right: (string) @prop.const.value))
 (function_definition) @func.scope
-(function_definition name: (identifier) @func.name parameters: (parameters [(identifier) @func.param (default_parameter (identifier) @func.param)])) @func.node
+(function_definition name: (identifier) @func.name parameters: (parameters [(identifier) @func.param (default_parameter (identifier) @func.param) (typed_parameter (identifier) @func.param) (typed_default_parameter (identifier) @func.param)])) @func.node
 (call arguments: (argument_list (keyword_argument value: (identifier) @prop.kwarg.value))) @prop.kwarg.call
+;; A positional argument that is a plain identifier binds the same
+;; way: the wrapper analysis reifies a call whose positional
+;; argument names a wrapper parameter with the caller's literal.
+(call arguments: (argument_list (identifier) @prop.kwarg.value)) @prop.kwarg.call
 (function_definition name: (identifier) @getter.name body: (block (return_statement (_) @getter.return)))

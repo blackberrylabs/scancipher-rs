@@ -23,6 +23,15 @@
 ;; argument belongs to.
 (call_expression arguments: (argument_list) @call.args)
 
+;; --- The multi-line-call facts (the `call_argument` and
+;; `argument_alias` analyses): every call node with its argument
+;; container, so the engine can flatten a call that spans lines and
+;; scan it as one, and confirm a key reused as an IV or nonce. The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(call_expression arguments: (argument_list) @flat.args) @flat.call
+
 ;; log.Printf(...), fmt.Println(...), t.Logf(...): a selector
 ;; whose field is the function name - the operand is arbitrary,
 ;; the field carries the semantics.
