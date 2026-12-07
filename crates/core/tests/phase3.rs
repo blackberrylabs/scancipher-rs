@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use scancipher_core::config::ScanConfig;
 use scancipher_core::export::{to_cbom, to_sarif};
 use scancipher_core::models::{
     CryptoItem, DataLifetime, Evidence, Location, MigrationPriority, Origin, PqcState,
@@ -288,6 +289,87 @@ fn dated_suppressions_count_and_expire() {
         "the expired suppression lets the finding reappear"
     );
     assert_eq!(expired.summary.suppressed, 0);
+}
+
+/// A `[[suppress]]` entry with a `path` only silences findings under
+/// that path (component-prefix, like `[exclude]`); without one it is
+/// project-wide. An expired scoped suppression lets the finding back,
+/// and an unknown field in an entry is refused.
+#[test]
+fn path_scoped_suppressions_scope_by_file() {
+    let dir = scratch_dir("scoped-suppress");
+    for module in ["src/legacy", "src/new"] {
+        std::fs::create_dir_all(dir.join(module)).unwrap();
+        std::fs::write(
+            dir.join(module).join("weak.py"),
+            "import hashlib\nh = hashlib.md5(b\"x\")\n",
+        )
+        .unwrap();
+    }
+
+    // Scoped: only src/legacy is silenced, src/new keeps reporting.
+    std::fs::write(
+        dir.join(".scancipher.toml"),
+        "[[suppress]]\nrule = \"MD5-CALL\"\nuntil = \"2099-12-31\"\npath = \"src/legacy\"\nreason = \"legacy module\"\n",
+    )
+    .unwrap();
+    let scoped = scan(&dir);
+    let files: Vec<&str> = scoped
+        .items
+        .iter()
+        .filter(|i| i.rule_id == "MD5-CALL")
+        .map(|i| match &i.location {
+            Location::Code { file, .. } => file.as_str(),
+            _ => "",
+        })
+        .collect();
+    assert_eq!(files, vec!["src/new/weak.py"], "only src/legacy is scoped");
+    assert_eq!(scoped.summary.suppressed, 1);
+
+    // Expired scoped suppression: the legacy finding comes back.
+    std::fs::write(
+        dir.join(".scancipher.toml"),
+        "[[suppress]]\nrule = \"MD5-CALL\"\nuntil = \"2020-01-01\"\npath = \"src/legacy\"\n",
+    )
+    .unwrap();
+    let expired = scan(&dir);
+    assert_eq!(expired.summary.suppressed, 0);
+    assert_eq!(
+        expired
+            .items
+            .iter()
+            .filter(|i| i.rule_id == "MD5-CALL")
+            .count(),
+        2,
+        "the expired scoped suppression lets the legacy finding reappear"
+    );
+
+    // Unscoped: the suppression is project-wide again.
+    std::fs::write(
+        dir.join(".scancipher.toml"),
+        "[[suppress]]\nrule = \"MD5-CALL\"\nuntil = \"2099-12-31\"\nreason = \"legacy checksum\"\n",
+    )
+    .unwrap();
+    let unscoped = scan(&dir);
+    assert_eq!(unscoped.summary.suppressed, 2);
+    assert!(
+        !unscoped.items.iter().any(|i| i.rule_id == "MD5-CALL"),
+        "the unscoped suppression silences both modules"
+    );
+
+    // An unknown field is refused: the config stays deny_unknown_fields.
+    std::fs::write(
+        dir.join(".scancipher.toml"),
+        "[[suppress]]\nrule = \"MD5-CALL\"\nuntil = \"2099-12-31\"\npaths = \"src/legacy\"\n",
+    )
+    .unwrap();
+    assert!(
+        matches!(
+            ScanConfig::load(&dir),
+            Err(scancipher_core::config::ConfigError::Parse { .. })
+        ),
+        "an unknown field in a [[suppress]] entry must fail to parse"
+    );
 }
 
 #[test]

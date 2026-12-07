@@ -127,10 +127,19 @@ paths = ["vendor/", "testdata/generated/"]
 
 # Dated suppressions: a silenced finding stays in the counters and
 # disappears from the detail. When the date passes, the finding returns.
+# An optional `path` scopes the suppression to findings under that
+# path (same prefix match as [exclude] paths); without it the
+# suppression is project-wide.
 [[suppress]]
 rule = "CBC-NO-MAC"
 until = "2027-06-30"
 reason = "migrating to GCM in Q2"
+
+[[suppress]]
+rule = "MD5-CALL"
+until = "2026-12-31"
+path = "src/legacy"
+reason = "legacy module, gone with the Q4 rewrite"
 
 # Secret rotation detection. Without a salt, two different secrets of the
 # same length share one identifier, so a rotation passes --baseline

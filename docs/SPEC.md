@@ -164,7 +164,7 @@ Hand-written code is not the majority of a project's cryptographic material: lib
 
 ### 6.7 Suppressions and profiles
 
-A single mechanism in v0.1: the project's `.scancipher.toml` file (ignored rules, excluded path patterns, dated suppression validity). Suppressed alerts are counted in the summary, without detail, to stay honest about what was ignored. An expired suppression changes the report although the target did not move: this is an assumed exception to determinism, specific to the code part and documented as such. Four predefined profiles carry the framework and the severity: `default` (NIST), `rgs` (annex B1 of the French framework), `strict`, `quantum`.
+A single mechanism in v0.1: the project's `.scancipher.toml` file (ignored rules, excluded path patterns, dated suppression validity). A suppression may carry a `path`: it then silences the rule only for findings whose file is under that path, with the same component-prefix semantics as the exclusions; without a `path` it is project-wide, and network findings - which carry no file - are only reachable by suppressions without one. Suppressed alerts are counted in the summary, without detail, to stay honest about what was ignored. An expired suppression changes the report although the target did not move: this is an assumed exception to determinism, specific to the code part and documented as such. Four predefined profiles carry the framework and the severity: `default` (NIST), `rgs` (annex B1 of the French framework), `strict`, `quantum`.
 
 ## 7. Network audit (scan-endpoint)
 

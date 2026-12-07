@@ -223,7 +223,7 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
             items
                 .into_iter()
                 .fold((Vec::new(), 0), |(mut kept, count), item| {
-                    if config.suppresses(&item.rule_id, today) {
+                    if config.suppresses(&item.rule_id, item_file(&item), today) {
                         (kept, count + 1)
                     } else {
                         kept.push(item);
@@ -326,7 +326,7 @@ pub fn scan_single_file_at(path: &Path, root: &Path) -> Result<ScanReport, ScanE
             items
                 .into_iter()
                 .fold((Vec::new(), 0), |(mut kept, count), item| {
-                    if config.suppresses(&item.rule_id, today) {
+                    if config.suppresses(&item.rule_id, item_file(&item), today) {
                         (kept, count + 1)
                     } else {
                         kept.push(item);
@@ -357,6 +357,16 @@ pub fn scan_single_file_at(path: &Path, root: &Path) -> Result<ScanReport, ScanE
         summary,
         quantum,
     })
+}
+
+/// The file of an item, for path-scoped suppressions: a code finding
+/// carries one, a network finding does not and is therefore only
+/// reachable by a suppression without a `path` scope.
+fn item_file(item: &CryptoItem) -> Option<&str> {
+    match &item.location {
+        Location::Code { file, .. } => Some(file.as_str()),
+        Location::Network { .. } => None,
+    }
 }
 
 /// The per-file scan outcome: matched items, or a skip (unknown

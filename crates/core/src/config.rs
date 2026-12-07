@@ -40,6 +40,12 @@ pub struct Suppression {
     pub rule: String,
     pub until: Date,
     pub reason: Option<String>,
+    /// Optional path scope: when set, the suppression only applies to
+    /// findings whose file is under this path (component-prefix match,
+    /// same semantics as `[exclude] paths). When absent, the
+    /// suppression is project-wide and also covers network findings,
+    /// which carry no file.
+    pub path: Option<String>,
 }
 
 impl ScanConfig {
@@ -75,6 +81,7 @@ impl ScanConfig {
                 rule: raw.rule,
                 until,
                 reason: raw.reason,
+                path: raw.path,
             });
         }
         let mut lifetimes = parsed
@@ -115,13 +122,23 @@ impl ScanConfig {
         DataLifetime::Unknown
     }
 
-    /// True when a rule id is currently suppressed: the suppression is
-    /// active today or later. An expired suppression lets the finding
-    /// reappear.
-    pub fn suppresses(&self, rule: &str, today: Date) -> bool {
-        self.suppressions
-            .iter()
-            .any(|s| s.rule == rule && today <= s.until)
+    /// True when a rule id is currently suppressed for a finding's
+    /// file: the suppression is active today or later, and its path
+    /// scope - when it has one - covers the file (component-prefix
+    /// match, same semantics as `[exclude] paths). A suppression
+    /// without a `path` is project-wide and covers network findings
+    /// too (`file` is then `None`); a scoped suppression never does.
+    /// An expired suppression lets the finding reappear.
+    pub fn suppresses(&self, rule: &str, file: Option<&str>, today: Date) -> bool {
+        self.suppressions.iter().any(|s| {
+            s.rule == rule
+                && today <= s.until
+                && match (&s.path, file) {
+                    (Some(prefix), Some(file)) => path_starts_with(file, prefix),
+                    (Some(_), None) => false,
+                    (None, _) => true,
+                }
+        })
     }
 }
 
@@ -176,6 +193,7 @@ struct RawSuppress {
     rule: String,
     until: String,
     reason: Option<String>,
+    path: Option<String>,
 }
 
 /// Today's date in UTC, the only date the engine looks at.
