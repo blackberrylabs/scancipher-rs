@@ -2,7 +2,7 @@
 
 You point scancipher-rs at a code base, or at a TLS endpoint, and it tells you which cryptography is in use, which of it a quantum computer would break, and what to replace each piece with. The scan runs on the machine it is installed on: no telemetry, no remote API, no report uploaded anywhere.
 
-The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in half a second while holding about 22 MB of memory (measured numbers and method below).
+The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in about 0.6 seconds while holding about 29 MB of memory (measured numbers and method below).
 
 ![Report view of the desktop application](docs/screenshots/report.png)
 
@@ -188,17 +188,17 @@ Measured, not claimed. Release build with the `tree` feature on (the default), 1
 
 | Measure | Value |
 |---|---|
-| Wall time, 3 runs, default threads | 0.49 s, 0.50 s, 0.49 s |
-| Wall time, 3 runs, `--jobs 1` | 4.31 s, 4.32 s, 4.33 s |
-| Throughput, default threads | about 200,000 files/s, about 2.0 GB/s |
-| Peak memory, default threads | 21.2 to 22.4 MB |
-| Peak memory, `--jobs 1` | 15.0 to 15.7 MB |
+| Wall time, 3 runs, default threads | 0.59 s, 0.59 s, 0.59 s |
+| Wall time, 3 runs, `--jobs 1` | 5.15 s, 5.16 s, 5.17 s |
+| Throughput, default threads | about 170,000 files/s, about 1.7 GB/s |
+| Peak memory, default threads | 28.4 to 29.2 MB |
+| Peak memory, `--jobs 1` | 16.9 to 17.7 MB |
 | Cold start (`--version`) | 1.0 ms median over 20 runs |
 | Release binary, default features | 33.8 MB |
 | Release binary, `tree` feature off | about 11 MB |
 | `unsafe` blocks in the source | none |
 
-The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput. The syntax-tree pass parses only the files the prefilter kept: 1,031 of the 100,000 files (1.03 percent) on this corpus, a count the test suite pins against the prefilter's own decision. The same corpus with the `tree` feature off (the regex prefilter and line engine alone) scans in about 0.35 s; the tree confirmation costs about 0.13 s of wall time.
+The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput. The numbers are the union engine's (the token-semantic layer on): the line engine of the same rules measures 0.52 to 0.53 s at default threads and 4.46 s with `--jobs 1` on the same machine and corpus, so the union costs about 13 percent of wall time; a file is read once, the bucket prefilter automaton carrying the rule literals and the token layer's spellings together. The same corpus with the `tree` feature off (the regex prefilter and line engine alone) scans in about 0.35 s.
 
 The same measure runs on every push on a pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted), on the same default-feature build, so the guard measures the tree pass: across six runs before the pass it scanned 100,000 files in 5.1 to 6.4 s, and the pass adds parse work confined to about one percent of the corpus - the guard's floor stays at 60 s, twice the specification target, with the same margin. The guard job asserts that the report says 100,000 files scanned before it looks at the clock, because a regression that skips files would otherwise read as speed.
 

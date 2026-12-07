@@ -271,7 +271,11 @@ fn perf_mode(root: &Path, jobs: usize) {
     } else {
         jobs.to_string()
     };
-    println!("=== perf corpus {} (jobs {}) ===", root.display(), jobs_label);
+    println!(
+        "=== perf corpus {} (jobs {}) ===",
+        root.display(),
+        jobs_label
+    );
     // C: the union engine, under the requested job count.
     let c = best_of_three(|| items(root, jobs).1.len());
     println!("C (union scan_repo): {:.3} s best of 3", c.as_secs_f64());

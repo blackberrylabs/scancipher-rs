@@ -417,10 +417,12 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     // layer only runs on buckets with a grammar, so a config or
     // material file stays under the rule prefilter alone.
     #[cfg(feature = "tree")]
-    let grammar =
-        crate::tree::grammar_for(language, path.extension().and_then(|e| e.to_str()));
+    let grammar = crate::tree::grammar_for(language, path.extension().and_then(|e| e.to_str()));
     #[cfg(feature = "tree")]
-    let token_gate = grammar.is_some() && crate::token::TokenTable::shared().may_match(&text);
+    let (regex_gate, token_present) = engine.gates(language, &text);
+    #[cfg(feature = "tree")]
+    let token_gate = grammar.is_some() && token_present;
+    #[cfg(not(feature = "tree"))]
     let regex_gate = engine.may_match(language, &text);
     #[cfg(feature = "tree")]
     if !regex_gate && !token_gate {
@@ -499,10 +501,9 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         let opted_in = matched
             .iter()
             .any(|(_, line_match)| line_match.rule.rule.tree.is_some());
-        let with_query =
-            opted_in || token_gate || engine.has_tree_analyses(language);
-        let parsed = grammar
-            .and_then(|grammar| crate::tree::analyze_file_full(grammar, &text, with_query));
+        let with_query = opted_in || token_gate || engine.has_tree_analyses(language);
+        let parsed =
+            grammar.and_then(|grammar| crate::tree::analyze_file_full(grammar, &text, with_query));
         let analysis = parsed.as_ref().and_then(|(_, analysis)| analysis.as_ref());
         let arbitrated = crate::tree::arbitrate(analysis, matched, &text);
         let arbitrated = crate::tree::compose(
@@ -678,8 +679,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             continue;
         };
         let line_number = finding.line as u32 + 1;
-        let severity = profile
-            .severity_override_for(&finding.category, finding.severity);
+        let severity = profile.severity_override_for(&finding.category, finding.severity);
         let context = normalize_line(line);
         let occurrence = {
             let counter = occurrences

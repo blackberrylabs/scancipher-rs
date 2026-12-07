@@ -273,7 +273,7 @@ mod tests {
                 migration_priority: None,
                 breakable_today: false,
                 alternatives: Vec::new(),
-            reference: None,
+                reference: None,
             });
         }
         ScanReport {

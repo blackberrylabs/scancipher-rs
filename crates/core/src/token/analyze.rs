@@ -13,10 +13,8 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use super::table::{AlgorithmSpec, TokenTable, fold};
-use super::walk::{
-    CallFact, FileFacts, TokenSpan, column_of, line_index, line_starts, tokenize,
-};
-use super::{Profile, TokenFinding, PqcState, Severity};
+use super::walk::{CallFact, FileFacts, TokenSpan, column_of, line_index, line_starts, tokenize};
+use super::{PqcState, Profile, Severity, TokenFinding};
 
 /// The classical asymmetric algorithms the key-generation fact
 /// binds, by the token that names them: the reference rows'
@@ -157,10 +155,7 @@ pub(crate) fn analyze(
         // F2 - a guard function: an identifier naming both a guard
         // verb and the algorithm (`checkRsaStrength`) checks the
         // algorithm, it does not use it.
-        let guard = token_span
-            .tokens
-            .iter()
-            .any(|token| table.is_guard(token));
+        let guard = token_span.tokens.iter().any(|token| table.is_guard(token));
         // F1 - a compound naming a URL or a path (`md5_index_url`)
         // names a location, not a use of the algorithm.
         let path_shaped = token_span
@@ -209,10 +204,7 @@ pub(crate) fn analyze(
             // instead, and only locally: the same identifier or the
             // same call.
             if ambiguous {
-                let local_only = spec
-                    .local_only
-                    .iter()
-                    .any(|a| fold(a) == fold(spelling));
+                let local_only = spec.local_only.iter().any(|a| fold(a) == fold(spelling));
                 let context: Vec<String> = if local_only {
                     spec.string_context.iter().map(|t| fold(t)).collect()
                 } else {
@@ -224,8 +216,8 @@ pub(crate) fn analyze(
                     .and_then(|index| facts.calls.get(index))
                     .map(|call| call.tokens.iter().any(|t| context.contains(t)))
                     .unwrap_or(false);
-                let file_signal = !local_only
-                    && facts.all_tokens.iter().any(|t| context.contains(t));
+                let file_signal =
+                    !local_only && facts.all_tokens.iter().any(|t| context.contains(t));
                 if !node_signal && !call_signal && !file_signal {
                     continue;
                 }
@@ -421,9 +413,7 @@ pub(crate) fn analyze(
 
     // A fact finding takes precedence over a token finding of the
     // same category on the same line: the fact names the mechanism.
-    out.retain(|finding| {
-        !fact_slots.contains(&(finding.line, finding.category.clone()))
-    });
+    out.retain(|finding| !fact_slots.contains(&(finding.line, finding.category.clone())));
     out.extend(fact_findings);
     out.sort_by(|a, b| {
         (a.line, a.column, a.rule_id.as_str()).cmp(&(b.line, b.column, b.rule_id.as_str()))
@@ -465,7 +455,9 @@ fn receiver_use_duplicates_declaration(
     }
     decl_binds.iter().any(|(bound, decl_span, canonicals)| {
         bound == &name
-            && canonicals.iter().any(|bound_canonical| bound_canonical == canonical)
+            && canonicals
+                .iter()
+                .any(|bound_canonical| bound_canonical == canonical)
             && decl_span.end <= span.span.start
     })
 }
@@ -851,15 +843,20 @@ fn iv_binding(assign: &super::walk::AssignFact, facts: &FileFacts) -> Option<(us
     if right.is_empty() {
         return None;
     }
+    // A mutable binding initialized to zeros is a placeholder the
+    // code fills on the following lines (`let mut nonce = [0u8; 12];`
+    // then the CSPRNG fill): a fixed IV is never rebound, so the
+    // zeros the declaration shows are not the IV that ships.
+    if left.contains("mut") && is_zero_fill(right) {
+        return None;
+    }
     // A literal whose own tokens name an IV or nonce
     // (`"<CSP_NONCE_SENTINEL>"`, `"{{nonce}}"`) is a placeholder
     // the middleware replaces, not fixed bytes: the healthy corpus
     // carries the CSP sentinel, and a fixed IV value never echoes
     // the word itself.
     let right_tokens = tokenize(right);
-    if is_literal_value(right)
-        && right_tokens.iter().any(|t| t == "iv" || t == "nonce")
-    {
+    if is_literal_value(right) && right_tokens.iter().any(|t| t == "iv" || t == "nonce") {
         return None;
     }
     if is_weak_iv_value(right, facts) {
@@ -1116,6 +1113,44 @@ fn is_weak_iv_value(right: &str, facts: &FileFacts) -> bool {
         }
     }
     false
+}
+
+/// True when the value is an array initializer of zeros: the Rust
+/// repeat form `[0u8; 12]`, or a comma list of zero literals.
+fn is_zero_fill(right: &str) -> bool {
+    let trimmed = right
+        .trim()
+        .trim_end_matches(';')
+        .trim_start_matches(['[', '{'])
+        .trim_end_matches([']', '}']);
+    if trimmed.is_empty() {
+        return false;
+    }
+    if let Some((element, count)) = trimmed.split_once(';') {
+        let count = count.trim().trim_end_matches(|c: char| c.is_ascii_alphabetic());
+        return zero_literal(element.trim()) && !count.is_empty() && count.chars().all(|c| c.is_ascii_digit());
+    }
+    trimmed.split(',').all(|element| zero_literal(element.trim()))
+}
+
+/// True when the literal is a zero: `0`, `00`, `0u8`, `0x00` - a
+/// run of zeros with an optional integer-type suffix.
+fn zero_literal(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if let Some(hex) = trimmed.strip_prefix("0x") {
+        return !hex.is_empty() && hex.chars().all(|c| c == '0');
+    }
+    let zeros: String = trimmed.chars().take_while(|c| *c == '0').collect();
+    if zeros.is_empty() {
+        return false;
+    }
+    let suffix = &trimmed[zeros.len()..];
+    suffix.is_empty()
+        || (suffix
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic())
+            && suffix.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 /// True when the text is a string or integer literal.

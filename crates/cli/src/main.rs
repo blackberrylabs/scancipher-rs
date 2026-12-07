@@ -311,7 +311,9 @@ fn explain_token(rule_id: &str) -> u8 {
         return usage_error(&format!("unknown rule: {rule_id}"));
     };
     let config = scancipher_core::config::ScanConfig::load(Path::new(".")).unwrap_or_default();
-    let effective = config.profile.severity_override_for(card.category, card.severity);
+    let effective = config
+        .profile
+        .severity_override_for(card.category, card.severity);
     println!("{}: {}", card.id, card.title);
     if effective > card.severity {
         println!(

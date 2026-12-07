@@ -837,6 +837,19 @@ impl Engine {
         BucketFilter::new(&rules)
     }
 
+    /// The union's whole-file gates from ONE literal scan: whether
+    /// any rule of the bucket might match (the line engine's own
+    /// gate, the `may_match` verdict) and whether any token-layer
+    /// spelling is present (the token gate). The bucket automaton
+    /// carries both literal sets, so a file is read once whatever
+    /// asks for it (docs/arbitration-token-semantics.md).
+    #[cfg(feature = "tree")]
+    pub fn gates(&self, language: &str, text: &str) -> (bool, bool) {
+        let filter = self.filter_for(language);
+        let present = filter.scan(text);
+        (filter.any_candidate(&present), filter.token_hit(&present))
+    }
+
     /// Whole-file prefilter: true when any rule of the language
     /// bucket or of the language-agnostic bucket might match
     /// somewhere in the text - a file no rule can match is dismissed
@@ -1476,6 +1489,12 @@ struct BucketFilter {
     ac: AhoCorasick,
     /// Number of distinct literals in the automaton.
     literals: usize,
+    /// The token-layer literals ride in the same automaton (the
+    /// union reads a file once): their pattern ids, none of which
+    /// any rule references, so the candidate semantics of the rule
+    /// prefilter are unchanged. None without the `tree` feature.
+    #[cfg(feature = "tree")]
+    token_ids: (u32, u32),
 }
 
 impl BucketFilter {
@@ -1515,6 +1534,24 @@ impl BucketFilter {
             }
             clause_ids.push(rule_branches);
         }
+        // The token layer's own literals ride in the same
+        // automaton under the `tree` feature: the union gates a
+        // file on one scan, the rule literals and the token
+        // spellings together. No rule references their ids, so the
+        // candidate logic never sees them.
+        #[cfg(feature = "tree")]
+        let token_start = patterns.len() as u32;
+        #[cfg(feature = "tree")]
+        for literal in crate::token::TokenTable::shared().prefilter_literals() {
+            let key: Vec<u8> = literal.bytes().collect();
+            let next = patterns.len() as u32;
+            let id = *literal_ids.entry(key.clone()).or_insert(next);
+            if id == next {
+                patterns.push(key);
+            }
+        }
+        #[cfg(feature = "tree")]
+        let token_ids = (token_start, patterns.len() as u32);
         // Extraction bounds every clause far below the automaton
         // builder's limits, so the build cannot fail; the panic is
         // unreachable and named for the reader. A flat DFA is the
@@ -1534,6 +1571,8 @@ impl BucketFilter {
             clause_ids,
             ac,
             literals,
+            #[cfg(feature = "tree")]
+            token_ids,
         }
     }
 
@@ -1559,6 +1598,15 @@ impl BucketFilter {
                     .any(|&id| present[(id / 64) as usize] & (1 << (id % 64)) != 0)
             })
         })
+    }
+
+    /// True when any token-layer literal matched the scan. No rule
+    /// references these ids, so the candidate logic above never
+    /// sees them.
+    #[cfg(feature = "tree")]
+    fn token_hit(&self, present: &[u64]) -> bool {
+        (self.token_ids.0..self.token_ids.1)
+            .any(|id| present[(id / 64) as usize] & (1 << (id % 64)) != 0)
     }
 
     /// True when any rule of the filter is a candidate.

@@ -125,7 +125,12 @@ fn kind_sets(grammar: Grammar) -> KindSets {
             assignments: &["assignment_expression", "const_declaration"],
         },
         Grammar::Ruby => KindSets {
-            identifiers: &["identifier", "constant", "method", "field_identifier"],
+            // The `method` node kind is a whole method definition,
+            // not a method name: walking it would fold a method's
+            // entire body into one token span and anchor its
+            // matches at the `def` line. The method name walks as
+            // its own identifier child.
+            identifiers: &["identifier", "constant", "field_identifier"],
             strings: &["string", "string_content"],
             calls: &["call", "method_call"],
             assignments: &["assignment"],

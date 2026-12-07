@@ -168,6 +168,13 @@ struct StopLists {
     /// that never fire, whoever claims them.
     #[serde(default)]
     forms: Vec<String>,
+    /// Tokens the prefilter omits although the table holds them
+    /// (`crypto`, `crypt`): substrings of the vocabulary of every
+    /// cryptography-adjacent file, which would walk the tree on
+    /// every file that mentions the field. The loader validates
+    /// the omission stays sound.
+    #[serde(default)]
+    prefilter: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -248,6 +255,9 @@ pub struct TokenTable {
     guards: Vec<String>,
     /// Path words (F1), folded.
     paths: Vec<String>,
+    /// Prefilter omissions, folded: tokens the literal prefilter
+    /// leaves out although the table holds them.
+    prefilter_stop: Vec<String>,
     /// The folded prefilter literals.
     prefilter: OnceLock<AhoCorasick>,
 }
@@ -257,24 +267,20 @@ impl TokenTable {
     /// doubles as error reporting for the data files, like the rule
     /// loader.
     pub fn load() -> Result<Self, String> {
-        let parsed: ReferenceFile = toml::from_str(EMBEDDED_REFERENCE)
-            .map_err(|e| format!("algorithm reference: {e}"))?;
-        let semantics: Semantics = toml::from_str(EMBEDDED_SEMANTICS)
-            .map_err(|e| format!("token semantics: {e}"))?;
-        let stop_canonicals: HashSet<&str> =
-            semantics.stop.canonicals.iter().map(String::as_str).collect();
-        let stop_words: HashSet<String> = semantics
+        let parsed: ReferenceFile =
+            toml::from_str(EMBEDDED_REFERENCE).map_err(|e| format!("algorithm reference: {e}"))?;
+        let semantics: Semantics =
+            toml::from_str(EMBEDDED_SEMANTICS).map_err(|e| format!("token semantics: {e}"))?;
+        let stop_canonicals: HashSet<&str> = semantics
             .stop
-            .words
+            .canonicals
             .iter()
-            .map(|w| fold(w))
+            .map(String::as_str)
             .collect();
-        let stop_forms: HashSet<String> = semantics
-            .stop
-            .forms
-            .iter()
-            .map(|w| fold(w))
-            .collect();
+        let stop_words: HashSet<String> = semantics.stop.words.iter().map(|w| fold(w)).collect();
+        let stop_forms: HashSet<String> = semantics.stop.forms.iter().map(|w| fold(w)).collect();
+        let prefilter_stop: HashSet<String> =
+            semantics.stop.prefilter.iter().map(|w| fold(w)).collect();
 
         let rows: HashMap<String, ReferenceRow> = parsed
             .algorithm
@@ -322,12 +328,68 @@ impl TokenTable {
                     .filter(|other| other.category == "quantum-risk")
                     .map(|other| (other.canonical.clone(), fold(&other.canonical)))
                     .filter(|(canonical, folded)| {
-                        folded.len() >= 2 && *folded != hybrid && hybrid.contains(folded.as_str())
+                        folded.len() >= 2
+                            && *folded != hybrid
+                            && hybrid.contains(folded.as_str())
                             && *canonical != specs[index].canonical
                     })
                     .map(|(canonical, _)| canonical)
                     .collect();
                 specs[index].masks = masks;
+            }
+        }
+        // The prefilter omission must stay sound: an omitted token
+        // can never be a whole-word spelling, a prefix or a seeding
+        // marker (a file holding only it could still fire), no
+        // sequence may rest on it alone (its other token must gate:
+        // at least two characters and a letter, itself not omitted),
+        // and the IV fact's own tokens are never omitted.
+        for excluded in &prefilter_stop {
+            if words.contains_key(excluded.as_str()) {
+                return Err(format!(
+                    "token semantics: the prefilter omission of {excluded} is unsound, it is a whole-word spelling"
+                ));
+            }
+            if prefixes.contains_key(excluded.as_str()) {
+                return Err(format!(
+                    "token semantics: the prefilter omission of {excluded} is unsound, it is a token prefix"
+                ));
+            }
+            if semantics
+                .seed_call
+                .iter()
+                .any(|spec| spec.all_of.iter().any(|token| fold(token) == *excluded))
+            {
+                return Err(format!(
+                    "token semantics: the prefilter omission of {excluded} is unsound, it is a seeding marker"
+                ));
+            }
+            if [
+                "iv", "nonce", "gcm", "cfb", "ofb", "des", "des3", "3des", "blowfish", "aes",
+                "rc4", "cast5", "bf",
+            ]
+            .contains(&excluded.as_str())
+            {
+                return Err(format!(
+                    "token semantics: the prefilter omission of {excluded} is unsound, the IV fact reads it"
+                ));
+            }
+            for sequence in bigrams.keys() {
+                let tokens: Vec<&str> = sequence.split(' ').collect();
+                if !tokens.contains(&excluded.as_str()) {
+                    continue;
+                }
+                let gates = tokens.iter().any(|token| {
+                    token != &excluded.as_str()
+                        && !prefilter_stop.contains(*token)
+                        && token.len() >= 2
+                        && token.chars().any(|c| c.is_ascii_alphabetic())
+                });
+                if !gates {
+                    return Err(format!(
+                        "token semantics: the prefilter omission of {excluded} is unsound, the sequence {sequence} gates on it alone"
+                    ));
+                }
             }
         }
         if semantics.seed_call.is_empty() {
@@ -352,6 +414,7 @@ impl TokenTable {
             ),
             guards: semantics.guard_tokens.iter().map(|t| fold(t)).collect(),
             paths: semantics.path_words.iter().map(|t| fold(t)).collect(),
+            prefilter_stop: semantics.stop.prefilter.iter().map(|t| fold(t)).collect(),
             prefilter: OnceLock::new(),
         })
     }
@@ -423,47 +486,79 @@ impl TokenTable {
     /// `sede`, not on the two-byte `de` that would match every
     /// `def`, and `kyber 768` gates on `kyber`, not on the
     /// random-number `768`).
-    pub fn prefilter(&self) -> &AhoCorasick {
-        self.prefilter.get_or_init(|| {
-            let mut literals: Vec<String> = Vec::new();
-            for key in self.words.keys() {
-                literals.push(key.clone());
-            }
-            for key in self.bigrams.keys() {
-                for token in key.split(' ') {
-                    // A short pure-digit token (`768`, `160`) matches
-                    // random numbers in ordinary code; the alphabetic
-                    // token of the sequence gates, and a digit run
-                    // gates only when it is long enough to be rare
-                    // (`25519`).
-                    let alphabetic = token.chars().any(|c| c.is_ascii_alphabetic());
-                    if token.len() >= 3 && alphabetic || token.len() >= 5 {
-                        literals.push(token.to_string());
-                    }
+    /// The prefilter's literal set, shared with the line engine's
+    /// bucket automata: the union scans each file once, the bucket
+    /// automaton holding both the rule literals and these.
+    pub fn prefilter_literals(&self) -> Vec<String> {
+        let mut literals: Vec<String> = Vec::new();
+        for key in self.words.keys() {
+            literals.push(key.clone());
+        }
+        for key in self.bigrams.keys() {
+            let tokens: Vec<&str> = key.split(' ').collect();
+            let omitted = tokens.iter().any(|token| {
+                self.prefilter_stop
+                    .iter()
+                    .any(|stop| stop.as_str() == *token)
+            });
+            for token in tokens {
+                // A short pure-digit token (`768`, `160`) matches
+                // random numbers in ordinary code; the alphabetic
+                // token of the sequence gates, and a digit run
+                // gates only when it is long enough to be rare
+                // (`25519`). A token whose partner is omitted gates
+                // at two characters already: it is the sequence's
+                // only gate left.
+                let alphabetic = token.chars().any(|c| c.is_ascii_alphabetic());
+                let retained = if omitted {
+                    !self
+                        .prefilter_stop
+                        .iter()
+                        .any(|stop| stop.as_str() == token)
+                        && token.len() >= 2
+                        && alphabetic
+                } else {
+                    token.len() >= 3 && alphabetic || token.len() >= 5
+                };
+                if retained {
+                    literals.push(token.to_string());
                 }
             }
-            for key in self.prefixes.keys() {
-                literals.push(key.clone());
-            }
-            for spec in &self.seed_calls {
-                literals.extend(
-                    spec.all_of
-                        .iter()
-                        .map(|t| fold(t))
-                        .filter(|t| t != "new" && t.len() >= 3),
-                );
-            }
-            // The IV fact reads its own tokens (an iv/nonce-named
-            // target, the mode names of the cipher-call form), which
-            // no algorithm spelling gates.
-            literals.extend(["iv", "nonce", "gcm", "cfb", "ofb"].map(String::from));
-            literals.retain(|literal| literal.len() >= 2);
+        }
+        for key in self.prefixes.keys() {
+            literals.push(key.clone());
+        }
+        for spec in &self.seed_calls {
+            literals.extend(
+                spec.all_of
+                    .iter()
+                    .map(|t| fold(t))
+                    .filter(|t| t != "new" && t.len() >= 3),
+            );
+        }
+        // The IV fact reads its own tokens (an iv/nonce-named
+        // target, the mode names of the cipher-call form), which
+        // no algorithm spelling gates.
+        literals.extend(["iv", "nonce", "gcm", "cfb", "ofb"].map(String::from));
+        literals.retain(|literal| literal.len() >= 2);
+        literals
+    }
+
+    /// The prefilter automaton over the table's own tokens, folded
+    /// to lowercase, built once. A file containing none of the
+    /// tokens as a substring cannot hold a token-layer finding: the
+    /// algorithm tokens and the seeding fact read the same tokens.
+    /// The scan path gates through the line engine's bucket
+    /// automata (they carry these literals too, so a file is read
+    /// once); this automaton serves the table's own tests.
+    pub fn prefilter(&self) -> &AhoCorasick {
+        self.prefilter.get_or_init(|| {
             let mut builder = AhoCorasick::builder();
             builder.ascii_case_insensitive(true);
             builder.kind(Some(AhoCorasickKind::DFA));
             builder.start_kind(StartKind::Unanchored);
             builder
-                .build(&literals)
+                .build(&self.prefilter_literals())
                 .expect("the token table's literal set is bounded")
         })
     }
@@ -690,9 +785,9 @@ fn recommendation_of(category: &str, canonical: &str, replacement: &str, pqc: &s
         "broken-algorithm" => format!(
             "Replace {canonical} with {replacement}; {canonical} is cryptographically broken and must not protect data."
         ),
-        "deprecated-algorithm" => format!(
-            "Replace {canonical} with {replacement}; {canonical} is deprecated."
-        ),
+        "deprecated-algorithm" => {
+            format!("Replace {canonical} with {replacement}; {canonical} is deprecated.")
+        }
         "weak-mode" => format!(
             "Replace the {canonical} mode with {replacement}; it leaks structure or carries no integrity."
         ),
@@ -709,9 +804,9 @@ fn recommendation_of(category: &str, canonical: &str, replacement: &str, pqc: &s
                 "{canonical} is a round-3 name; migrate the identifier to the standardized spelling ({replacement})."
             ),
         },
-        "insecure-randomness" => format!(
-            "Replace {canonical} with the platform's cryptographic generator."
-        ),
+        "insecure-randomness" => {
+            format!("Replace {canonical} with the platform's cryptographic generator.")
+        }
         _ => format!("Review the use of {canonical} against {replacement}."),
     }
 }

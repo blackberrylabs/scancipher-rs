@@ -65,7 +65,19 @@ words = ["rand", "random", "rng", "sha", "seed", "cast", "crypt"]
 # seeding fact cover the genuine shapes. `cast new`: the pycrypto
 # constructor's sequence fires on cast-to-new-object compounds;
 # the row's cipher names (`cast5`, `cast 128`) stay active.
-forms = ["system random", "new random", "cast new"]
+# `crypt 3`: the man-page reference is documentation prose, not a
+# code spelling; the row's own names (`crypt` gated, `des crypt`)
+# stay active.
+forms = ["system random", "new random", "cast new", "crypt 3"]
+# Tokens the literal prefilter omits although the table holds
+# them: `crypto` and `crypt` are substrings of the vocabulary of
+# every cryptography-adjacent file (they reach the prefilter as
+# the first token of the Go import paths and the DES-crypt
+# sequence), so gating on them walks the tree on every file that
+# mentions the field. Sound because every sequence that carries
+# them carries a second, specific token; the loader validates
+# this and refuses the table otherwise.
+prefilter = ["crypto", "crypt"]
 
 [defaults]
 context = ["key", "cipher", "crypto", "sign", "signature", "encrypt", "decrypt", "digest", "hash", "hmac", "mac", "mode", "pem", "cert", "x509", "jwt", "token", "algorithm", "alg", "curve", "kex", "exchange", "gen", "generate", "create", "new", "initialize", "provider", "factory", "pair", "params", "jce", "openssl", "evp", "mbedtls", "forge", "mcrypt"]

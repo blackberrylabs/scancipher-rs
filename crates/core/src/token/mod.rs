@@ -64,8 +64,8 @@ use tree_sitter::Tree;
 
 use crate::models::{AlgorithmReference, PqcState, Severity};
 use crate::rules::Profile;
-use crate::tree::discriminate::Discrimination;
 use crate::tree::Grammar;
+use crate::tree::discriminate::Discrimination;
 
 /// One finding of the token layer: the location and the full report
 /// field set, so the scan builds the same item shape as a rule
@@ -171,13 +171,19 @@ mod tests {
             tokenize("SHA1CryptoServiceProvider"),
             ["sha1", "crypto", "service", "provider"]
         );
-        assert_eq!(tokenize("SigningMethodRS256"), ["signing", "method", "rs256"]);
+        assert_eq!(
+            tokenize("SigningMethodRS256"),
+            ["signing", "method", "rs256"]
+        );
         assert_eq!(tokenize("seed_from_u64"), ["seed", "from", "u64"]);
         assert_eq!(tokenize("TripleDES"), ["triple", "des"]);
         assert_eq!(tokenize("DESede"), ["de", "sede"]);
         assert_eq!(tokenize("Ed25519"), ["ed25519"]);
         assert_eq!(tokenize("X25519MLKEM768"), ["x25519", "mlkem768"]);
-        assert_eq!(tokenize("BCryptPasswordEncoder"), ["b", "crypt", "password", "encoder"]);
+        assert_eq!(
+            tokenize("BCryptPasswordEncoder"),
+            ["b", "crypt", "password", "encoder"]
+        );
         assert_eq!(tokenize("DESCRIPTION"), ["description"]);
         assert_eq!(
             tokenize("mbedtls_rsa_gen_key"),
@@ -196,9 +202,12 @@ mod tests {
         assert!(!table.seed_calls.is_empty());
         assert!(!table.key_ops.is_empty());
         // Whole-token keys only: DESCRIPTION is not DES.
-        assert!(!table.match_tokens(&["description".to_string()])
-            .iter()
-            .any(|(index, _, _)| table.specs[*index].canonical == "DES"));
+        assert!(
+            !table
+                .match_tokens(&["description".to_string()])
+                .iter()
+                .any(|(index, _, _)| table.specs[*index].canonical == "DES")
+        );
         assert!(table.may_match("x = HmacSHA1(data)"));
         // The stop words never fire as bare spellings.
         for word in ["crypt", "random", "rand", "sha", "seed", "cast"] {
@@ -217,8 +226,10 @@ mod tests {
                 !table
                     .match_tokens(&form)
                     .iter()
-                    .any(|(index, _, _)| table.specs[*index].category == "insecure-randomness"
-                        || table.specs[*index].category == "deprecated-algorithm"),
+                    .any(
+                        |(index, _, _)| table.specs[*index].category == "insecure-randomness"
+                            || table.specs[*index].category == "deprecated-algorithm"
+                    ),
                 "the form {form:?} never fires"
             );
         }
@@ -247,18 +258,23 @@ mod tests {
         ] {
             let findings = findings_of(Grammar::Python, sample);
             assert!(
-                findings
-                    .iter()
-                    .any(|f| f.category == "broken-algorithm" && f.algorithm == "SHA-1" && f.line == 0),
+                findings.iter().any(|f| f.category == "broken-algorithm"
+                    && f.algorithm == "SHA-1"
+                    && f.line == 0),
                 "sample {sample:?} must yield the SHA-1 finding: {findings:?}"
             );
         }
         // The HMAC spelling reports both spellings it carries: the
         // HMAC construction (deprecated) and the SHA-1 it is built
         // on (broken).
-        let findings = findings_of(Grammar::Java, "class A { Mac m = Mac.getInstance(\"HmacSHA1\"); }");
+        let findings = findings_of(
+            Grammar::Java,
+            "class A { Mac m = Mac.getInstance(\"HmacSHA1\"); }",
+        );
         assert!(
-            findings.iter().any(|f| f.algorithm == "SHA-1" && f.category == "broken-algorithm"),
+            findings
+                .iter()
+                .any(|f| f.algorithm == "SHA-1" && f.category == "broken-algorithm"),
             "{findings:?}"
         );
         assert!(
@@ -288,24 +304,48 @@ mod tests {
         assert!(findings_of(Grammar::Python, "total = des + 1\n").is_empty());
         // The same ambiguous token with a crypto context token.
         let findings = findings_of(Grammar::Python, "cipher = DES.new(key)\n");
-        assert!(findings.iter().any(|f| f.category == "broken-algorithm"), "{findings:?}");
+        assert!(
+            findings.iter().any(|f| f.category == "broken-algorithm"),
+            "{findings:?}"
+        );
         // F2 - a guard function checks the algorithm, it does not use it.
-        assert!(findings_of(Grammar::Java, "class A { void f() { checkRsaStrength(rsa); } }").is_empty());
+        assert!(
+            findings_of(
+                Grammar::Java,
+                "class A { void f() { checkRsaStrength(rsa); } }"
+            )
+            .is_empty()
+        );
         // F1 - a path-shaped compound names a location.
         assert!(findings_of(Grammar::C, "static const char md5_index_url[] = \"u\";\n").is_empty());
         // The stop words: bcrypt's crypt hump, ring's SystemRandom.
         assert!(findings_of(Grammar::Rust, "let h = BCrypt::hashpw(pw, salt);\n").is_empty());
-        assert!(findings_of(Grammar::Rust, "let rng = ring::rand::SystemRandom::new();\n").is_empty());
-        assert!(findings_of(Grammar::Go, "x := NewRandomNameV1CustomResourceDefinition()\n").is_empty());
+        assert!(
+            findings_of(
+                Grammar::Rust,
+                "let rng = ring::rand::SystemRandom::new();\n"
+            )
+            .is_empty()
+        );
+        assert!(
+            findings_of(
+                Grammar::Go,
+                "x := NewRandomNameV1CustomResourceDefinition()\n"
+            )
+            .is_empty()
+        );
         // The local-only short names: bf without crypto context, rc2
         // as a second reference-counted value.
         assert!(findings_of(Grammar::Python, "bf = BoundField(form, field, name)\n").is_empty());
         assert!(findings_of(Grammar::Rust, "let rc2 = Rc::new(value);\n").is_empty());
         // A path string is never a pure spelling: the Go import path.
         assert!(
-            findings_of(Grammar::Go, "package main\n\nimport (\n\t\"crypto/sha1\"\n)\n\nfunc f() { g() }\n")
-                .iter()
-                .all(|f| f.category != "broken-algorithm"),
+            findings_of(
+                Grammar::Go,
+                "package main\n\nimport (\n\t\"crypto/sha1\"\n)\n\nfunc f() { g() }\n"
+            )
+            .iter()
+            .all(|f| f.category != "broken-algorithm"),
             "an import path is a location, not a use"
         );
         // The same local-only short name with its crypto context.
@@ -314,7 +354,10 @@ mod tests {
             findings.iter().any(|f| f.algorithm == "Blowfish"),
             "the composed Blowfish shape fires: {findings:?}"
         );
-        let findings = findings_of(Grammar::CSharp, "class A { void F() { R(c, RC2CryptoServiceProvider.Create()); } }");
+        let findings = findings_of(
+            Grammar::CSharp,
+            "class A { void F() { R(c, RC2CryptoServiceProvider.Create()); } }",
+        );
         assert!(
             findings.iter().any(|f| f.algorithm == "RC2"),
             "the composed RC2 shape fires: {findings:?}"
@@ -386,17 +429,23 @@ mod tests {
                 .any(|f| f.rule_id == "TOK-PRNG-INSECURE-RANDOMNESS")
         );
         assert!(
-            findings_of(Grammar::Java, "class A { java.util.Random r = new java.util.Random(1234); }")
-                .iter()
-                .any(|f| f.rule_id == "TOK-PRNG-INSECURE-RANDOMNESS")
+            findings_of(
+                Grammar::Java,
+                "class A { java.util.Random r = new java.util.Random(1234); }"
+            )
+            .iter()
+            .any(|f| f.rule_id == "TOK-PRNG-INSECURE-RANDOMNESS")
         );
         // A crypto generator is not flagged.
         assert!(findings_of(Grammar::Python, "x = secrets.token_bytes(16)\n").is_empty());
         assert!(findings_of(Grammar::Python, "x = SecureRandom()\n").is_empty());
         // A CSPRNG callback that merely carries the random token.
         assert!(
-            findings_of(Grammar::C, "int main() { return mbedtls_ctr_drbg_random(&drbg, nonce, 12); }")
-                .is_empty()
+            findings_of(
+                Grammar::C,
+                "int main() { return mbedtls_ctr_drbg_random(&drbg, nonce, 12); }"
+            )
+            .is_empty()
         );
         // Key size: a short key, a sound key, the DSA parameter set.
         let findings = findings_of(Grammar::Python, "k = rsa.generate_private_key(1024)\n");
@@ -413,8 +462,14 @@ mod tests {
                 .any(|f| f.category == "quantum-risk" && f.algorithm == "RSA"),
             "{findings:?}"
         );
-        let findings = findings_of(Grammar::Go, "err = dsa.GenerateParameters(params, rand.Reader, dsa.L1024N160)\n");
-        assert!(findings.iter().any(|f| f.category == "short-key"), "{findings:?}");
+        let findings = findings_of(
+            Grammar::Go,
+            "err = dsa.GenerateParameters(params, rand.Reader, dsa.L1024N160)\n",
+        );
+        assert!(
+            findings.iter().any(|f| f.category == "short-key"),
+            "{findings:?}"
+        );
         // IV binding: the literal, the alloc fill, the key slice,
         // the constant; and the negatives.
         for sample in [
@@ -464,9 +519,12 @@ mod tests {
     #[test]
     fn iv_facts_through_call_arguments() {
         assert!(
-            findings_of(Grammar::Python, "c = DES3.new(key, DES3.MODE_CBC, iv=b\"12345678\")\n")
-                .iter()
-                .any(|f| f.rule_id == "TOK-IV-WEAK-IV")
+            findings_of(
+                Grammar::Python,
+                "c = DES3.new(key, DES3.MODE_CBC, iv=b\"12345678\")\n"
+            )
+            .iter()
+            .any(|f| f.rule_id == "TOK-IV-WEAK-IV")
         );
         let text = "class A { static final byte[] FIXED_IV = {0, 1};\nvoid f() { c.init(1, spec, IvParameterSpec(FIXED_IV)); } }\n";
         assert!(
@@ -475,15 +533,21 @@ mod tests {
                 .any(|f| f.rule_id == "TOK-IV-WEAK-IV")
         );
         assert!(
-            findings_of(Grammar::Php, "x = openssl_encrypt($data, 'aes-128-cbc', $key, 4, 'fixediv123456')\n")
-                .iter()
-                .any(|f| f.rule_id == "TOK-IV-WEAK-IV")
+            findings_of(
+                Grammar::Php,
+                "x = openssl_encrypt($data, 'aes-128-cbc', $key, 4, 'fixediv123456')\n"
+            )
+            .iter()
+            .any(|f| f.rule_id == "TOK-IV-WEAK-IV")
         );
         // A secure random IV argument is not flagged.
         assert!(
-            !findings_of(Grammar::Python, "c = AES.new(key, AES.MODE_GCM, nonce=os.urandom(12))\n")
-                .iter()
-                .any(|f| f.rule_id == "TOK-IV-WEAK-IV")
+            !findings_of(
+                Grammar::Python,
+                "c = AES.new(key, AES.MODE_GCM, nonce=os.urandom(12))\n"
+            )
+            .iter()
+            .any(|f| f.rule_id == "TOK-IV-WEAK-IV")
         );
     }
 
@@ -502,7 +566,10 @@ mod tests {
             .iter()
             .filter(|f| f.line == 3)
             .any(|f| f.algorithm == "ML-DSA-65");
-        assert!(declaration, "the declaration keeps its finding: {findings:?}");
+        assert!(
+            declaration,
+            "the declaration keeps its finding: {findings:?}"
+        );
         assert!(!use_line, "the receiver use stays silent: {findings:?}");
     }
 
@@ -526,7 +593,10 @@ mod tests {
         let sample = "k = rsa.generate_private_key(2048)\n";
         let default = findings_under(Grammar::Python, sample, Profile::Default);
         let rgs = findings_under(Grammar::Python, sample, Profile::Rgs);
-        assert!(default.iter().any(|f| f.category == "quantum-risk"), "{default:?}");
+        assert!(
+            default.iter().any(|f| f.category == "quantum-risk"),
+            "{default:?}"
+        );
         assert!(rgs.iter().any(|f| f.category == "short-key"), "{rgs:?}");
         // Quantum raises the quantum-risk severity: the layer emits
         // the base severity, the scan applies the profile's raise.

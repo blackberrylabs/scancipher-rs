@@ -488,7 +488,7 @@ fn certificate_items(
         migration_priority: None,
         breakable_today: false,
         alternatives: Vec::new(),
-            reference: None,
+        reference: None,
     };
     if leaf.days_until_valid > 0 {
         items.push(item("CERT-NOT-YET-VALID", "Certificate is not valid yet", Severity::High,
@@ -617,7 +617,7 @@ fn protocol_item(
         migration_priority: None,
         breakable_today: false,
         alternatives: Vec::new(),
-            reference: None,
+        reference: None,
     }
 }
 
@@ -670,7 +670,7 @@ fn suite_item(
         migration_priority: None,
         breakable_today: false,
         alternatives: Vec::new(),
-            reference: None,
+        reference: None,
     }
 }
 
@@ -708,7 +708,7 @@ fn probe_item(
         migration_priority: None,
         breakable_today: false,
         alternatives: Vec::new(),
-            reference: None,
+        reference: None,
     }
 }
 

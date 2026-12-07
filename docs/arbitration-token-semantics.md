@@ -339,6 +339,88 @@ need different instruments. The precision failures found are data
 fixes (string-position gating, guard tokens, the Kotlin log allowlist)
 except F3, which is implementation; none are open design risks.
 
+## 9. Adoption measurement (December 7, 2026, at rules 2026-12.10)
+
+Two measurements, both against the line engine A of the same build.
+
+### The development corpora, after the catalog round
+
+The catalog round (main, merged into this branch) raises A to
+309/357 on blind3 with 0/139 clean lines flagged and 100% on every
+non-secret category there, saturating the development set. The union
+C still matches A everywhere and adds where the catalog's rules do
+not reach: recall 551/567 vs A 550/567 on the recall corpus, 199/201
+vs 197/201 on blind, and C = A on holdout (129/132), holdout2
+(171/171), blind2 (228/228) and blind3 (309/357), all at 0 clean
+lines flagged. The healthy corpus carries 35 added true detections
+(django's MD5/SHA-1/SHA-224 hasher, checksum and database-function
+machinery, five fixed-seed PRNGs) and no added false positive, each
+verdicted in corpus/healthy/ORIGINS.md.
+
+### The reference-alias corpus
+
+With the development set saturated, the union's remaining cost needs
+a different instrument: corpus/reference-aliases
+(scripts/make_reference_alias_corpus.py) generates one realistic
+code line per alias per ecosystem from the reference - every
+non-`ok` row's aliases as expect lines with the row's category,
+every `ok` row's aliases as clean code lines, and every non-`ok`
+alias once in a log string and once in a comment as clean. 584
+expect lines, 1546 clean lines, nine language files. The asserting
+test is crates/core/tests/reference_aliases.rs.
+
+| | A (line engine) | C (union) |
+|---|---|---|
+| Overall recall | 305/584 (52.2%) | 516/584 (88.4%) |
+| broken-algorithm | 42/96 | 90/96 |
+| deprecated-algorithm | 38/102 | 89/102 |
+| insecure-randomness | 10/34 | 24/34 |
+| pqc-detected | 56/87 | 83/87 |
+| quantum-risk | 97/185 | 158/185 |
+| short-key | 36/46 | 44/46 |
+| weak-mode | 26/34 | 28/34 |
+
+Per ecosystem (A -> C): c 15/33 -> 30/33, dotnet 24/40 -> 37/40,
+generic 73/169 -> 138/169, go 14/24 -> 16/24, java 38/61 -> 56/61,
+jose 18/27 -> 25/27, node 11/14 -> 13/14, openssl 27/56 -> 53/56,
+php 14/19 -> 18/19, python 26/45 -> 39/45, ruby 13/17 -> 16/17,
+rust 9/33 -> 31/33, ssh 23/46 -> 44/46.
+
+C catches 211 aliases A misses; A catches none that C misses. The
+largest A gaps the union closes are the C library surface
+(`mbedtls_*`, `EVP_PKEY_*`, `crypto_kx`), the .NET provider classes
+(`RC2CryptoServiceProvider`, `RSACng`, `ECDsa`), the RustCrypto
+crates (`sha1`, `des`, `cbc`), the OpenSSL cipher-name strings in
+PHP, the JOSE `algorithms` lists, and the SSH preference constants.
+
+Clean lines flagged: A 200/1546, C 202/1546. The 200 A flags are the
+line engine's own precision on this surface - regex rules firing on
+algorithm words inside log strings and on `ok`-row compound aliases
+(a `3DES-CFB8` mode name hits the 3DES rule), pre-existing behavior
+the corpus now measures. The 2 token-added flags are verdicted
+arguable-true: an `ok`-row alias can name a cipher built from a
+deprecated algorithm, and the token layer reports the inner
+algorithm the compound genuinely uses - `IDEA-OFB` in
+`openssl_encrypt` contains the deprecated IDEA, and `ES256K` in a JWT
+`algorithms` list is ECDSA over secp256k1. The test pins the margin
+at 2 so a wider drift fails the suite.
+
+The misses C keeps are deliberate precision gates, not coverage
+gaps: ambiguous spellings without a crypto context (`des`, `rsa`,
+`ec` as bare words), import paths (a string with a `/` is a
+location, never a spelling), the stop words (`crypt`, `random`,
+`sha`, `seed`, `cast`) and the stop forms (`system random`, `new
+random`, `cast new`). Each is measured as a miss on this corpus and
+documented here; removing a gate to raise this number would cost the
+healthy corpus its precision.
+
+The answer to the round's question - does the union still earn its
+cost now that the rules saturate the development corpora - is yes:
+the alias surface is 36 points ahead of the rules (52.2% -> 88.4%)
+at no measured precision cost, and the reference is now the single
+place a new spelling must be added for the token layer to cover
+every ecosystem at once.
+
 ## Appendix: commands run
 
 - Baseline reproduction: `env -u LD_LIBRARY_PATH cargo test -p
