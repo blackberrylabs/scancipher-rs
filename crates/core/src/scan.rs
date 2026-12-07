@@ -4,6 +4,7 @@
 //! exception is a dated suppression, which makes the report depend on
 //! the current date and is documented as such (specification 6.7).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -363,6 +364,10 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     };
 
     let mut items = Vec::new();
+    // Occurrence counter of the stable ids: findings sharing a rule,
+    // a file and a normalized context are numbered in line order so
+    // duplicates stay distinct.
+    let mut occurrences: HashMap<(String, String), u32> = HashMap::new();
     // Whole-file prefilter: the file sets are a superset of the
     // per-line matches, so a file no rule of its buckets can match
     // is dismissed with one pass instead of one pass per line.
@@ -389,6 +394,24 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             // Profile severity override (specification 6.7):
             // overrides only ever elevate.
             let severity = profile.severity_override(rule).unwrap_or(rule.severity);
+            // Stable id context (specification 8.1): the normalized
+            // line - for a secret, with the matched span replaced by
+            // a fixed placeholder - and an occurrence index in line
+            // order. The line number stays in the location, out of
+            // the id.
+            let context = if line_match.secret.is_some() {
+                normalize_line(&redacted_line(line, line_match.span))
+            } else {
+                normalize_line(line)
+            };
+            let occurrence = {
+                let counter = occurrences
+                    .entry((rule.id.clone(), context.clone()))
+                    .or_insert(0);
+                let index = *counter;
+                *counter += 1;
+                index
+            };
             // Secret rules: the matched text never leaves this loop.
             // Evidence is redacted to (kind, length) - for PEM
             // material, the length of the block body, not of the
@@ -435,7 +458,8 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                         stable_id(
                             &rule.id,
                             &relative,
-                            line_number,
+                            &context,
+                            occurrence,
                             Some((
                                 kind.as_str(),
                                 if kind.starts_with("pem-") { 0 } else { length },
@@ -448,7 +472,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                     Some(Evidence::Pattern {
                         excerpt: line_match.excerpt.clone(),
                     }),
-                    stable_id(&rule.id, &relative, line_number, None, None),
+                    stable_id(&rule.id, &relative, &context, occurrence, None, None),
                 ),
             };
             let item = CryptoItem {
@@ -618,20 +642,33 @@ fn is_comment(language: &str, line: &str) -> bool {
     matches!(language, "py" | "rb" | "php") && trimmed.starts_with('#')
 }
 
-/// Stable item id: rule, relative path, line number, short hash of the
-/// normalized context. Secret items hash only (kind, length): the
-/// secret bytes and the line text never enter the digest. When the
-/// project configures a salt, the full truncated HMAC of the bytes -
-/// twenty-four hex characters, 96 bits, above the MAC truncation
-/// floor of NIST SP 800-107 - is appended to the id verbatim, so the
-/// observable surface carries the promised 96 bits, not a 12-hex
-/// shadow of them: a rotated secret gets a new id, `--baseline` flags
-/// the rotation, and the HMAC is too short to invert
-/// (specification 8.1).
+/// Placeholder replacing the matched span of a secret line before the
+/// context is hashed: the secret bytes never enter the digest.
+const SECRET_PLACEHOLDER: &str = "<secret>";
+
+/// Stable item id: rule, relative path, short hash of the normalized
+/// context (specification 8.1). The context is the trimmed line with
+/// inner whitespace runs collapsed to one space - for a secret, with
+/// the matched span replaced by a fixed placeholder - and the digest
+/// also takes an occurrence index counting, in line order, the
+/// findings that share the same rule, file and normalized context, so
+/// identical lines stay distinct. Line numbers stay in `location`
+/// and out of the id: inserting lines above a finding no longer
+/// shifts the id of every finding below it, and `--baseline` reports
+/// only real changes. Secret items hash only (kind, length) besides
+/// the placeholder context: the secret bytes never enter the digest.
+/// When the project configures a salt, the full truncated HMAC of
+/// the bytes - twenty-four hex characters, 96 bits, above the MAC
+/// truncation floor of NIST SP 800-107 - is appended to the id
+/// verbatim, so the observable surface carries the promised 96 bits,
+/// not a 12-hex shadow of them: a rotated secret gets a new id,
+/// `--baseline` flags the rotation, and the HMAC is too short to
+/// invert (specification 8.1).
 fn stable_id(
     rule_id: &str,
     file: &str,
-    line_number: u32,
+    context: &str,
+    occurrence: u32,
     secret: Option<(&str, u32)>,
     fingerprint: Option<&str>,
 ) -> String {
@@ -640,7 +677,9 @@ fn stable_id(
     hasher.update(b"|");
     hasher.update(file.as_bytes());
     hasher.update(b"|");
-    hasher.update(line_number.to_string().as_bytes());
+    hasher.update(context.as_bytes());
+    hasher.update(b"|");
+    hasher.update(occurrence.to_string().as_bytes());
     hasher.update(b"|");
     if let Some((kind, length)) = secret {
         hasher.update(kind.as_bytes());
@@ -656,11 +695,25 @@ fn stable_id(
         // The salted id embeds the full 24-hex HMAC after the
         // context digest: the id itself is the verification oracle
         // the specification describes.
-        Some(fingerprint) => {
-            format!("{rule_id}:{file}:{line_number}:{digest:.12x}{fingerprint}")
-        }
-        None => format!("{rule_id}:{file}:{line_number}:{digest:.12x}"),
+        Some(fingerprint) => format!("{rule_id}:{file}:{digest:.12x}{fingerprint}"),
+        None => format!("{rule_id}:{file}:{digest:.12x}"),
     }
+}
+
+/// Normalized context of a line (specification 8.1): trimmed, inner
+/// whitespace runs collapsed to one space, so indentation and
+/// alignment edits do not change an id.
+fn normalize_line(line: &str) -> String {
+    line.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The line with the matched span replaced by the fixed placeholder:
+/// what a secret finding hashes as context. The bytes never enter
+/// the digest, and two different secrets at the same place share one
+/// id unless a salt tells them apart.
+fn redacted_line(line: &str, span: (usize, usize)) -> String {
+    let (start, end) = span;
+    format!("{}{SECRET_PLACEHOLDER}{}", &line[..start], &line[end..])
 }
 
 /// Truncated HMAC-SHA256 of the secret bytes under the project salt:
@@ -822,8 +875,8 @@ mod tests {
             }
         );
         assert!(
-            report.items[0].id.contains("weak.py:2:"),
-            "the item id carries the relative file and line"
+            report.items[0].id.contains("weak.py:"),
+            "the item id carries the relative file"
         );
         // Two runs: same id, determinism holds for the single file.
         let again = scan_single_file(&file).expect("the file scans");
@@ -919,7 +972,7 @@ mod tests {
         let report = scan_single_file_at(&kept, &dir).expect("the file scans");
         assert_eq!(report.files_scanned, 1);
         assert!(
-            report.items[0].id.contains("src/kept.py:2:"),
+            report.items[0].id.contains("src/kept.py:"),
             "the item id carries the project-relative path"
         );
     }
@@ -956,20 +1009,23 @@ mod tests {
     }
 
     #[test]
-    fn secret_ids_exclude_secret_bytes_and_line_text() {
-        // Two different secrets on the same rule, file and line must
-        // produce the same id: the digest never sees the bytes.
+    fn secret_ids_exclude_secret_bytes() {
+        // Two different secrets on the same rule, file and context
+        // must produce the same id: the digest never sees the bytes,
+        // only the placeholder-redacted context and (kind, length).
         let a = stable_id(
             "SECRET-KEY-LITERAL",
             "app/a.py",
-            3,
+            "api_key = <secret>",
+            0,
             Some(("symmetric-key", 43)),
             None,
         );
         let b = stable_id(
             "SECRET-KEY-LITERAL",
             "app/a.py",
-            3,
+            "api_key = <secret>",
+            0,
             Some(("symmetric-key", 43)),
             None,
         );
@@ -978,33 +1034,151 @@ mod tests {
         let c = stable_id(
             "SECRET-KEY-LITERAL",
             "app/a.py",
-            3,
+            "api_key = <secret>",
+            0,
             Some(("symmetric-key", 44)),
             None,
         );
         assert_ne!(a, c);
+        // A different context around the secret produces a different
+        // id: the placeholder is fixed, the line around it is hashed.
+        let d = stable_id(
+            "SECRET-KEY-LITERAL",
+            "app/a.py",
+            "db_password = <secret>",
+            0,
+            Some(("symmetric-key", 43)),
+            None,
+        );
+        assert_ne!(a, d);
+        // The occurrence index keeps identical lines distinct.
+        let e = stable_id(
+            "SECRET-KEY-LITERAL",
+            "app/a.py",
+            "api_key = <secret>",
+            1,
+            Some(("symmetric-key", 43)),
+            None,
+        );
+        assert_ne!(a, e);
         // A salted fingerprint changes the id without exposing bytes,
         // and the id carries the full 24-hex HMAC verbatim: the
         // observable surface is 96 bits, as specification 8.1
         // promises, not a 12-hex shadow of it (review I3).
-        let e = stable_id(
+        let f = stable_id(
             "SECRET-KEY-LITERAL",
             "app/a.py",
-            3,
+            "api_key = <secret>",
+            0,
             Some(("symmetric-key", 43)),
             Some("a1b2c3d4e5f6"),
         );
-        assert_ne!(a, e);
+        assert_ne!(a, f);
         assert!(
-            e.ends_with("a1b2c3d4e5f6"),
+            f.ends_with("a1b2c3d4e5f6"),
             "the salted id embeds the HMAC verbatim"
         );
         assert!(
-            e.len() > a.len(),
+            f.len() > a.len(),
             "the salted id is longer than the unsalted one"
         );
         // Non-secret ids stay content-hashed.
-        let d = stable_id("MD5-CALL", "app/a.py", 3, None, None);
-        assert!(d.contains(':'));
+        let g = stable_id(
+            "MD5-CALL",
+            "app/a.py",
+            "h = hashlib.md5(b\"x\")",
+            0,
+            None,
+            None,
+        );
+        assert!(g.contains(':'));
+    }
+
+    /// The id is derived from the context, not the line number
+    /// (specification 8.1): inserting lines above a finding keeps
+    /// its id, so `--baseline` reports no phantom change.
+    #[test]
+    fn inserting_lines_above_a_finding_keeps_its_id() {
+        let dir = scratch("insert");
+        let file = dir.join("weak.py");
+        std::fs::write(&file, "import hashlib\nh = hashlib.md5(b\"x\")\n").unwrap();
+        let before = scan_single_file(&file).expect("the file scans");
+        assert_eq!(before.items.len(), 1);
+
+        // Two lines inserted above the finding.
+        std::fs::write(
+            &file,
+            "import hashlib\n\n# inserted above the finding\nh = hashlib.md5(b\"x\")\n",
+        )
+        .unwrap();
+        let after = scan_single_file(&file).expect("the file scans");
+        assert_eq!(after.items.len(), 1);
+        assert_eq!(
+            before.items[0].id, after.items[0].id,
+            "the id ignores the line number"
+        );
+        assert_eq!(before.id, after.id, "the report id follows the item ids");
+        // The location still carries the real line number.
+        assert!(
+            matches!(
+                &after.items[0].location,
+                crate::models::Location::Code { line: 4, .. }
+            ),
+            "the location keeps the line number: {:?}",
+            after.items[0].location
+        );
+    }
+
+    /// Two identical lines are two findings: the occurrence index
+    /// keeps their ids distinct while the context stays identical.
+    #[test]
+    fn identical_lines_get_distinct_ids() {
+        let dir = scratch("duplicates");
+        let file = dir.join("twice.py");
+        std::fs::write(&file, "h = hashlib.md5(b\"x\")\nh = hashlib.md5(b\"x\")\n").unwrap();
+        let report = scan_single_file(&file).expect("the file scans");
+        assert_eq!(report.items.len(), 2, "both lines are findings");
+        let first = &report.items[0];
+        let second = &report.items[1];
+        assert_eq!(first.rule_id, second.rule_id);
+        assert_ne!(first.id, second.id, "duplicates stay distinct");
+        // Both lines carry their own line number.
+        assert!(matches!(
+            &first.location,
+            crate::models::Location::Code { line: 1, .. }
+        ));
+        assert!(matches!(
+            &second.location,
+            crate::models::Location::Code { line: 2, .. }
+        ));
+    }
+
+    /// A secret id is unchanged when only the secret bytes change
+    /// (unsalted): the matched span is replaced by a placeholder
+    /// before hashing, so the digest never sees the bytes.
+    #[test]
+    fn secret_id_is_unchanged_when_only_the_secret_bytes_change() {
+        let dir = scratch("rotation");
+        let file = dir.join("hardcoded.py");
+        std::fs::write(&file, "api_key = \"0f1e2d3c4b5a69788796a5b4c3d2e1f0\"\n").unwrap();
+        let before = scan_single_file(&file).expect("the file scans");
+        let finding = before
+            .items
+            .iter()
+            .find(|i| i.rule_id == "SECRET-KEY-LITERAL")
+            .expect("the secret literal is detected");
+
+        // Same slot, same length, different bytes: same id.
+        std::fs::write(&file, "api_key = \"ffeeddccbbaa99887766554433221100\"\n").unwrap();
+        let after = scan_single_file(&file).expect("the file scans");
+        let rotated = after
+            .items
+            .iter()
+            .find(|i| i.rule_id == "SECRET-KEY-LITERAL")
+            .expect("the rotated secret is detected");
+        assert_eq!(
+            finding.id, rotated.id,
+            "the unsalted id never sees the secret bytes"
+        );
     }
 }

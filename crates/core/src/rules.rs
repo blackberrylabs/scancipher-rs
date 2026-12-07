@@ -244,6 +244,10 @@ pub struct CompiledRule {
 pub struct LineMatch<'a> {
     pub rule: &'a CompiledRule,
     pub column: usize,
+    /// Byte offsets (start, end) of the match in the line. The id of
+    /// a secret finding replaces this span with a fixed placeholder
+    /// before hashing, so the matched bytes never enter the digest.
+    pub span: (usize, usize),
     pub excerpt: String,
     /// Redacted evidence for secret rules.
     pub secret: Option<(String, u32)>,
@@ -423,6 +427,10 @@ impl Engine {
                     out.push(LineMatch {
                         rule: compiled,
                         column,
+                        span: captures
+                            .get(0)
+                            .map(|m| (m.start(), m.end()))
+                            .unwrap_or((0, 0)),
                         excerpt: String::new(),
                         secret,
                         secret_bytes: Some(literal.to_string()),
@@ -445,6 +453,7 @@ impl Engine {
                     out.push(LineMatch {
                         rule: compiled,
                         column,
+                        span: (m.start(), m.end()),
                         excerpt,
                         secret,
                         secret_bytes: None,
