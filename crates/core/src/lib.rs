@@ -15,5 +15,10 @@ pub mod scan;
 #[cfg(feature = "network")]
 pub mod tls;
 
+// The syntax-tree pass lives behind the `tree` feature: without
+// it the engine is the regex-only line engine, byte for byte.
+#[cfg(feature = "tree")]
+pub mod tree;
+
 /// Schema version of the report, bumped on every incompatible change.
 pub const SCHEMA_VERSION: u32 = 1;

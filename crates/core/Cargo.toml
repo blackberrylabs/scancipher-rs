@@ -12,9 +12,27 @@ keywords = ["cryptography", "post-quantum", "cbom", "inventory", "scanner"]
 categories = ["cryptography", "development-tools", "security"]
 
 [features]
-default = ["network"]
+default = ["network", "tree"]
 # Network and TLS stack (phase 4). Code scanning does not need it.
 network = ["dep:rustls", "dep:x509-parser", "dep:webpki-roots"]
+# Syntax-tree confirmation (docs/arbitration-syntax-tree.md): twelve
+# grammars behind one tree-sitter core, parsing only prefiltered
+# candidate files. Off, the engine is the regex-only line engine.
+tree = [
+    "dep:tree-sitter",
+    "dep:tree-sitter-python",
+    "dep:tree-sitter-javascript",
+    "dep:tree-sitter-typescript",
+    "dep:tree-sitter-java",
+    "dep:tree-sitter-kotlin-ng",
+    "dep:tree-sitter-go",
+    "dep:tree-sitter-rust",
+    "dep:tree-sitter-c-sharp",
+    "dep:tree-sitter-c",
+    "dep:tree-sitter-cpp",
+    "dep:tree-sitter-php",
+    "dep:tree-sitter-ruby",
+]
 
 [dependencies]
 serde = { workspace = true }
@@ -31,6 +49,20 @@ quick-xml = { workspace = true }
 rustls = { workspace = true, optional = true }
 x509-parser = { workspace = true, optional = true }
 webpki-roots = { workspace = true, optional = true }
+# Syntax-tree grammars, all behind the `tree` feature.
+tree-sitter = { workspace = true, optional = true }
+tree-sitter-python = { workspace = true, optional = true }
+tree-sitter-javascript = { workspace = true, optional = true }
+tree-sitter-typescript = { workspace = true, optional = true }
+tree-sitter-java = { workspace = true, optional = true }
+tree-sitter-kotlin-ng = { workspace = true, optional = true }
+tree-sitter-go = { workspace = true, optional = true }
+tree-sitter-rust = { workspace = true, optional = true }
+tree-sitter-c-sharp = { workspace = true, optional = true }
+tree-sitter-c = { workspace = true, optional = true }
+tree-sitter-cpp = { workspace = true, optional = true }
+tree-sitter-php = { workspace = true, optional = true }
+tree-sitter-ruby = { workspace = true, optional = true }
 
 [dev-dependencies]
 jsonschema = { workspace = true }

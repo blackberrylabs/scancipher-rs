@@ -38,6 +38,31 @@ pub struct AlternativeSpec {
     pub cost: String,
 }
 
+/// Optional syntax-tree block of a rule
+/// (docs/arbitration-syntax-tree.md, section 5): `analysis` names
+/// the tree analysis that can confirm, enrich or suppress the
+/// rule's regex findings, `suppress_in` lists the node contexts a
+/// finding is suppressed in. Phase 1 parses and validates the
+/// table; no rule carries one yet, and the behavior of every
+/// existing rule is unchanged until one opts in.
+#[derive(Debug, Clone, Deserialize)]
+pub struct TreeSpec {
+    /// Name of the tree analysis the rule opts into, a lowercase
+    /// snake_case identifier (for instance `jca_keypair` or
+    /// `positional_size`).
+    pub analysis: String,
+    /// Node contexts a finding is suppressed in (for instance
+    /// `["string", "comment"]`); the discrimination analysis makes
+    /// it the default for every rule in phase 2.
+    #[serde(default)]
+    pub suppress_in: Vec<String>,
+}
+
+/// Node contexts the tree classifies a finding into
+/// (docs/arbitration-syntax-tree.md, section 5a); the only values
+/// `suppress_in` accepts.
+pub const KNOWN_TREE_CONTEXTS: &[&str] = &["string", "comment", "code"];
+
 /// One detection rule, deserialized from TOML.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Rule {
@@ -89,6 +114,11 @@ pub struct Rule {
     /// At most two conditional alternatives (specification 6.5).
     #[serde(default)]
     pub alternatives: Vec<AlternativeSpec>,
+    /// Optional syntax-tree block (arbitration section 5). None is
+    /// every rule's state today: the tree pass changes no rule's
+    /// behavior until the rule opts in.
+    #[serde(default)]
+    pub tree: Option<TreeSpec>,
 }
 
 /// Language buckets a rule may target; any other value fails to
@@ -201,8 +231,45 @@ pub fn load_rules() -> Result<Vec<Rule>, RuleError> {
             id: rule.id.clone(),
             source: e,
         })?;
+        validate_tree(rule)?;
     }
     Ok(rules)
+}
+
+/// Validate a rule's optional syntax-tree block (arbitration
+/// section 5): the analysis name is a lowercase snake_case
+/// identifier and every suppressed context is one the tree actually
+/// classifies into. A block a phase 2 analysis would silently
+/// misread must fail at startup, never at scan time.
+fn validate_tree(rule: &Rule) -> Result<(), RuleError> {
+    let Some(spec) = &rule.tree else {
+        return Ok(());
+    };
+    let valid_name = !spec.analysis.is_empty()
+        && spec
+            .analysis
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase())
+        && spec
+            .analysis
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if !valid_name {
+        return Err(RuleError::BadTreeAnalysis {
+            id: rule.id.clone(),
+            analysis: spec.analysis.clone(),
+        });
+    }
+    for context in &spec.suppress_in {
+        if !KNOWN_TREE_CONTEXTS.contains(&context.as_str()) {
+            return Err(RuleError::UnknownTreeContext {
+                id: rule.id.clone(),
+                context: context.clone(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Error while loading the rule set.
@@ -226,6 +293,10 @@ pub enum RuleError {
         #[source]
         source: regex::Error,
     },
+    #[error("rule {id} has an invalid tree analysis name {analysis:?}")]
+    BadTreeAnalysis { id: String, analysis: String },
+    #[error("rule {id} suppresses in unknown tree context {context:?}")]
+    UnknownTreeContext { id: String, context: String },
 }
 
 /// One compiled rule. The regex is compiled lazily, on the first
@@ -1198,7 +1269,67 @@ mod tests {
             to_confirm: false,
             profiles: Vec::new(),
             alternatives: Vec::new(),
+            tree: None,
         }
+    }
+
+    /// A minimal valid rule body, with `extra` appended before the
+    /// optional tree block: the raw TOML of one `[[rule]]` element.
+    fn rule_toml(extra: &str) -> String {
+        format!(
+            r#"id = "TEST-001"
+category = "test"
+severity = "high"
+algorithm = "Test"
+pqc = "n/a"
+pattern = "test"
+title = "test"
+recommendation = "test"
+replacement = "test"
+{extra}"#
+        )
+    }
+
+    /// The optional `[rule.tree]` block parses and validates
+    /// (arbitration section 5): the analysis name and the
+    /// suppressed contexts are checked at load time, and no
+    /// embedded rule carries one yet.
+    #[test]
+    fn tree_block_parses_and_validates() {
+        let spec: Rule = toml::from_str(&rule_toml(
+            "[tree]\nanalysis = \"jca_keypair\"\nsuppress_in = [\"string\", \"comment\"]\n",
+        ))
+        .expect("a well-formed tree block parses");
+        assert!(validate_tree(&spec).is_ok(), "a valid block validates");
+        let tree = spec.tree.expect("the tree block deserializes");
+        assert_eq!(tree.analysis, "jca_keypair");
+        assert_eq!(tree.suppress_in, ["string", "comment"]);
+        // No embedded rule opts in: phase 1 changes no rule's
+        // behavior, so the block must stay absent from the rule
+        // set the engine loads.
+        for rule in load_rules().expect("embedded rules load") {
+            assert!(rule.tree.is_none(), "rule {} opts into the tree", rule.id);
+        }
+    }
+
+    /// A malformed analysis name or an unknown suppressed context
+    /// fails at load time, never at scan time.
+    #[test]
+    fn a_bad_tree_block_fails_to_load() {
+        let bad_name: Rule = toml::from_str(&rule_toml("[tree]\nanalysis = \"Jca KeyPair\"\n"))
+            .expect("the TOML itself parses; the name is rejected by validation");
+        assert!(matches!(
+            validate_tree(&bad_name),
+            Err(RuleError::BadTreeAnalysis { .. })
+        ));
+        let bad_context: Rule = toml::from_str(&rule_toml(
+            "[tree]\nanalysis = \"jca_keypair\"\nsuppress_in = [\"prose\"]\n",
+        ))
+        .expect("the TOML itself parses; the context is rejected by validation");
+        assert!(matches!(
+            validate_tree(&bad_context),
+            Err(RuleError::UnknownTreeContext { .. })
+        ));
     }
 
     /// Clauses of a pattern, flattened for comparison: one
