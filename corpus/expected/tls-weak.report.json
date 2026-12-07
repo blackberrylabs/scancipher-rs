@@ -328,7 +328,7 @@
     "pqc_ready_usages": 0
   },
   "scanner": {
-    "rules_version": "2026-12.3",
+    "rules_version": "2026-12.4",
     "version": "0.1.0-alpha.1"
   },
   "schema_version": 1,

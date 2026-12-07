@@ -2773,3 +2773,847 @@ line = 22
 [[clean]]
 file = "rb/openssl_legacy.rb"
 line = 26
+
+# c/mbedtls_legacy.c (mbedTLS and EVP id families, round 3)
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 11
+category = "hardcoded-secret"
+algorithm = "firmware key bytes"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 15
+category = "weak-iv"
+algorithm = "gcm nonce bytes"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 23
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 24
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 24
+category = "weak-mode"
+algorithm = "DES-ECB"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 29
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 30
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 36
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 37
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 43
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 48
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 53
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 59
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 65
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 70
+category = "short-key"
+algorithm = "secp192r1"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 75
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "c/mbedtls_legacy.c"
+line = 80
+category = "quantum-risk"
+algorithm = "ED448"
+
+[[clean]]
+file = "c/mbedtls_legacy.c"
+line = 84
+
+# cs/BouncyLegacy.cs (Bouncy Castle .NET engines and providers, round 3)
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 9
+category = "hardcoded-secret"
+algorithm = "legacy key bytes"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 16
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 25
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 34
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 43
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 52
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 61
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 70
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 77
+category = "quantum-risk"
+algorithm = "ECC"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 84
+category = "short-key"
+algorithm = "RSA-512"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 84
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 89
+category = "short-key"
+algorithm = "nistP192"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 94
+category = "short-key"
+algorithm = "brainpoolP160r1"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 99
+category = "short-key"
+algorithm = "DSA-1024"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 99
+category = "quantum-risk"
+algorithm = "DSA"
+
+[[expect]]
+file = "cs/BouncyLegacy.cs"
+line = 104
+category = "quantum-risk"
+algorithm = "RSA-4096"
+
+[[clean]]
+file = "cs/BouncyLegacy.cs"
+line = 110
+
+[[clean]]
+file = "cs/BouncyLegacy.cs"
+line = 115
+
+[[clean]]
+file = "cs/BouncyLegacy.cs"
+line = 123
+
+[[clean]]
+file = "cs/BouncyLegacy.cs"
+line = 128
+
+[[clean]]
+file = "cs/BouncyLegacy.cs"
+line = 134
+
+# java/SpringLegacy.java (Spring Security encoders, round 3)
+[[expect]]
+file = "java/SpringLegacy.java"
+line = 6
+category = "hardcoded-secret"
+algorithm = "boot key bytes"
+
+[[expect]]
+file = "java/SpringLegacy.java"
+line = 10
+category = "weak-iv"
+algorithm = "session IV bytes"
+
+[[expect]]
+file = "java/SpringLegacy.java"
+line = 15
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "java/SpringLegacy.java"
+line = 20
+category = "broken-algorithm"
+algorithm = "MD5 password encoder"
+
+[[expect]]
+file = "java/SpringLegacy.java"
+line = 24
+category = "broken-algorithm"
+algorithm = "SHA-1 ldap encoder"
+
+[[expect]]
+file = "java/SpringLegacy.java"
+line = 28
+category = "broken-algorithm"
+algorithm = "MD5 digest encoder"
+
+[[expect]]
+file = "java/SpringLegacy.java"
+line = 32
+category = "broken-algorithm"
+algorithm = "SHA-1 digest encoder"
+
+[[expect]]
+file = "java/SpringLegacy.java"
+line = 36
+category = "broken-algorithm"
+algorithm = "SHA password encoder"
+
+[[clean]]
+file = "java/SpringLegacy.java"
+line = 40
+
+[[clean]]
+file = "java/SpringLegacy.java"
+line = 44
+
+# kt/JcaKotlin.kt (JCA through Kotlin, round 3)
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 10
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 15
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 15
+category = "weak-mode"
+algorithm = "DES-ECB"
+
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 20
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 21
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 25
+category = "insecure-randomness"
+algorithm = "kotlin.random.Random seeded"
+
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 29
+category = "insecure-randomness"
+algorithm = "kotlin.random.Random seeded"
+
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 32
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 35
+category = "quantum-risk"
+algorithm = "RSA signature"
+
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 39
+category = "hardcoded-secret"
+algorithm = "master secret bytes"
+
+[[expect]]
+file = "kt/JcaKotlin.kt"
+line = 46
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[clean]]
+file = "kt/JcaKotlin.kt"
+line = 43
+
+# js/forge_legacy.js (node-forge and Node key generation, round 3)
+[[expect]]
+file = "js/forge_legacy.js"
+line = 6
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 14
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 14
+category = "weak-mode"
+algorithm = "CBC without MAC"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 22
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 22
+category = "weak-mode"
+algorithm = "CBC without MAC"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 30
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 38
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 42
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 46
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 46
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 50
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 54
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "js/forge_legacy.js"
+line = 58
+category = "quantum-risk"
+algorithm = "DSA"
+
+[[clean]]
+file = "js/forge_legacy.js"
+line = 62
+
+[[clean]]
+file = "js/forge_legacy.js"
+line = 70
+
+[[clean]]
+file = "js/forge_legacy.js"
+line = 74
+
+# go/legacy_agent.go (third-party ECB, aliased math/rand, array secrets)
+[[expect]]
+file = "go/legacy_agent.go"
+line = 12
+category = "hardcoded-secret"
+algorithm = "agent key bytes"
+
+[[expect]]
+file = "go/legacy_agent.go"
+line = 19
+category = "weak-iv"
+algorithm = "agent IV bytes"
+
+[[expect]]
+file = "go/legacy_agent.go"
+line = 29
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "go/legacy_agent.go"
+line = 40
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "go/legacy_agent.go"
+line = 47
+category = "insecure-randomness"
+algorithm = "math/rand"
+
+[[expect]]
+file = "go/legacy_agent.go"
+line = 52
+category = "insecure-randomness"
+algorithm = "math/rand"
+
+[[expect]]
+file = "go/legacy_agent.go"
+line = 56
+category = "weak-iv"
+algorithm = "fixed IV literal"
+
+# The aliased math/rand import itself stays clean: flagging it would
+# fire on every legitimate math/rand use (documented limit).
+[[clean]]
+file = "go/legacy_agent.go"
+line = 9
+
+[[clean]]
+file = "go/legacy_agent.go"
+line = 63
+
+# php/phpseclib_legacy.php (phpseclib and the PHP hash functions)
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 5
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 6
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 13
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 19
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 25
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 31
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 37
+category = "short-key"
+algorithm = "RSA-512"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 37
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 42
+category = "short-key"
+algorithm = "secp112r2"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 42
+category = "quantum-risk"
+algorithm = "ECC"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 47
+category = "quantum-risk"
+algorithm = "ECDSA P-256"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 50
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 57
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 62
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 67
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[expect]]
+file = "php/phpseclib_legacy.php"
+line = 72
+category = "broken-algorithm"
+algorithm = "SHA-1"
+
+[[clean]]
+file = "php/phpseclib_legacy.php"
+line = 77
+
+[[clean]]
+file = "php/phpseclib_legacy.php"
+line = 82
+
+[[clean]]
+file = "php/phpseclib_legacy.php"
+line = 87
+
+# py/pkcs_legacy.py (PyCryptodome padding and aliased imports)
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 4
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 4
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 4
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 7
+category = "quantum-risk"
+algorithm = "RSA padding schemes"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 12
+category = "weak-mode"
+algorithm = "DES-ECB"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 22
+category = "weak-iv"
+algorithm = "3DES-CBC fixed IV"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 22
+category = "weak-mode"
+algorithm = "CBC without MAC"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 27
+category = "quantum-risk"
+algorithm = "RSA-OAEP"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 28
+category = "quantum-risk"
+algorithm = "RSA-OAEP"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 33
+category = "quantum-risk"
+algorithm = "RSA-PKCS1 v1.5"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 34
+category = "quantum-risk"
+algorithm = "RSA-PSS"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 39
+category = "quantum-risk"
+algorithm = "ECDSA DSS"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 43
+category = "quantum-risk"
+algorithm = "ECC P-192"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 48
+category = "quantum-risk"
+algorithm = "ECC"
+
+[[expect]]
+file = "py/pkcs_legacy.py"
+line = 52
+category = "broken-algorithm"
+algorithm = "MD5"
+
+[[clean]]
+file = "py/pkcs_legacy.py"
+line = 56
+
+[[clean]]
+file = "py/pkcs_legacy.py"
+line = 61
+
+[[clean]]
+file = "py/pkcs_legacy.py"
+line = 67
+
+# rb/cipher_legacy.rb (OpenSSL::Cipher legacy names and RbNaCl keys)
+[[expect]]
+file = "rb/cipher_legacy.rb"
+line = 7
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "rb/cipher_legacy.rb"
+line = 13
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "rb/cipher_legacy.rb"
+line = 19
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "rb/cipher_legacy.rb"
+line = 25
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "rb/cipher_legacy.rb"
+line = 31
+category = "quantum-risk"
+algorithm = "Ed25519 (RbNaCl)"
+
+[[expect]]
+file = "rb/cipher_legacy.rb"
+line = 35
+category = "quantum-risk"
+algorithm = "X25519 (RbNaCl)"
+
+[[clean]]
+file = "rb/cipher_legacy.rb"
+line = 39
+
+[[clean]]
+file = "rb/cipher_legacy.rb"
+line = 46
+
+# Digest::RMD160 stays unflagged by design: RIPEMD-160 detection is
+# scoped to the ripemd160 spellings, per the round-3 arbitration.
+[[clean]]
+file = "rb/cipher_legacy.rb"
+line = 50
+
+# rs/rustcrypto_legacy.rs (RustCrypto type names, rust-openssl)
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 2
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 3
+category = "weak-mode"
+algorithm = "ecb::Encryptor"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 7
+category = "short-key"
+algorithm = "P-192"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 10
+category = "weak-mode"
+algorithm = "Aes128Ecb"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 13
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 18
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 23
+category = "weak-mode"
+algorithm = "Aes128Ecb"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 28
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 33
+category = "short-key"
+algorithm = "prime192v1"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 36
+category = "short-key"
+algorithm = "P-192"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 37
+category = "short-key"
+algorithm = "P-192"
+
+[[expect]]
+file = "rs/rustcrypto_legacy.rs"
+line = 37
+category = "quantum-risk"
+algorithm = "ECDSA P-192"
+
+[[clean]]
+file = "rs/rustcrypto_legacy.rs"
+line = 40
+
+[[clean]]
+file = "rs/rustcrypto_legacy.rs"
+line = 43
+
+[[clean]]
+file = "rs/rustcrypto_legacy.rs"
+line = 48
