@@ -33,6 +33,10 @@ tree = [
     "dep:tree-sitter-php",
     "dep:tree-sitter-ruby",
 ]
+# Algorithm-token semantic layer prototype
+# (docs/arbitration-token-semantics.md). Not on by default: this is
+# a measured prototype, not shipped behavior. Requires the tree.
+token-proto = ["tree"]
 
 [dependencies]
 serde = { workspace = true }
@@ -74,3 +78,7 @@ rcgen = "0.13"
 
 [lints]
 workspace = true
+
+[[test]]
+name = "token_measure"
+required-features = ["token-proto"]
