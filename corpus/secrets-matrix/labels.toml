@@ -1,0 +1,324 @@
+# Labels of the secrets matrix: per language, strong-name
+# low-entropy secrets (expect, hardcoded-secret) and the shapes
+# that are not secrets (clean) - placeholders, lookup keys, URLs,
+# keyboard and label names, env reads without a fallback, prose.
+
+[[expect]]
+file = "c/gateway.c"
+line = 3
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "c/gateway.c"
+line = 4
+category = "hardcoded-secret"
+algorithm = "Private key"
+
+[[expect]]
+file = "cs/Vault.cs"
+line = 6
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "cs/Vault.cs"
+line = 7
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "cs/Vault.cs"
+line = 8
+category = "hardcoded-secret"
+algorithm = "Symmetric key"
+
+[[expect]]
+file = "go/service.go"
+line = 8
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "go/service.go"
+line = 9
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "go/service.go"
+line = 12
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "java/Vault.java"
+line = 5
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "java/Vault.java"
+line = 6
+category = "hardcoded-secret"
+algorithm = "Symmetric key"
+
+[[expect]]
+file = "java/Vault.java"
+line = 8
+category = "hardcoded-secret"
+algorithm = "Symmetric key"
+
+[[expect]]
+file = "java/Vault.java"
+line = 12
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "java/Vault.java"
+line = 16
+category = "versioned-material"
+algorithm = "Public key"
+
+[[expect]]
+file = "js/gateway.js"
+line = 3
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "js/gateway.js"
+line = 4
+category = "hardcoded-secret"
+algorithm = "Symmetric key"
+
+[[expect]]
+file = "js/gateway.js"
+line = 8
+category = "hardcoded-secret"
+algorithm = "API token"
+
+[[expect]]
+file = "kt/Mobile.kt"
+line = 3
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "kt/Mobile.kt"
+line = 4
+category = "hardcoded-secret"
+algorithm = "Symmetric key"
+
+[[expect]]
+file = "kt/Mobile.kt"
+line = 8
+category = "hardcoded-secret"
+algorithm = "Symmetric key"
+
+[[expect]]
+file = "php/Service.php"
+line = 6
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "php/Service.php"
+line = 7
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "py/service.py"
+line = 6
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "py/service.py"
+line = 7
+category = "hardcoded-secret"
+algorithm = "Symmetric key"
+
+[[expect]]
+file = "py/service.py"
+line = 8
+category = "hardcoded-secret"
+algorithm = "Symmetric key"
+
+[[expect]]
+file = "py/service.py"
+line = 10
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "py/service.py"
+line = 11
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "rb/store.rb"
+line = 3
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "rb/store.rb"
+line = 4
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "rs/service.rs"
+line = 3
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "rs/service.rs"
+line = 4
+category = "hardcoded-secret"
+algorithm = "Symmetric key"
+
+[[expect]]
+file = "rs/service.rs"
+line = 8
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[expect]]
+file = "rs/service.rs"
+line = 11
+category = "hardcoded-secret"
+algorithm = "Secret"
+
+[[clean]]
+file = "c/gateway.c"
+line = 9
+
+[[clean]]
+file = "c/gateway.c"
+line = 10
+
+[[clean]]
+file = "cs/Vault.cs"
+line = 14
+
+[[clean]]
+file = "cs/Vault.cs"
+line = 15
+
+[[clean]]
+file = "cs/Vault.cs"
+line = 16
+
+[[clean]]
+file = "go/service.go"
+line = 15
+
+[[clean]]
+file = "go/service.go"
+line = 19
+
+[[clean]]
+file = "go/service.go"
+line = 22
+
+[[clean]]
+file = "go/service.go"
+line = 23
+
+[[clean]]
+file = "java/Vault.java"
+line = 14
+
+[[clean]]
+file = "java/Vault.java"
+line = 15
+
+[[clean]]
+file = "js/gateway.js"
+line = 10
+
+[[clean]]
+file = "js/gateway.js"
+line = 11
+
+[[clean]]
+file = "js/gateway.js"
+line = 12
+
+[[clean]]
+file = "js/gateway.js"
+line = 13
+
+[[clean]]
+file = "js/gateway.js"
+line = 14
+
+[[clean]]
+file = "kt/Mobile.kt"
+line = 10
+
+[[clean]]
+file = "kt/Mobile.kt"
+line = 11
+
+[[clean]]
+file = "kt/Mobile.kt"
+line = 12
+
+[[clean]]
+file = "php/Service.php"
+line = 9
+
+[[clean]]
+file = "php/Service.php"
+line = 10
+
+[[clean]]
+file = "php/Service.php"
+line = 11
+
+[[clean]]
+file = "py/service.py"
+line = 13
+
+[[clean]]
+file = "py/service.py"
+line = 14
+
+[[clean]]
+file = "py/service.py"
+line = 15
+
+[[clean]]
+file = "py/service.py"
+line = 16
+
+[[clean]]
+file = "py/service.py"
+line = 17
+
+[[clean]]
+file = "py/service.py"
+line = 18
+
+[[clean]]
+file = "rb/store.rb"
+line = 6
+
+[[clean]]
+file = "rb/store.rb"
+line = 7
+
+[[clean]]
+file = "rs/service.rs"
+line = 14
+
+[[clean]]
+file = "rs/service.rs"
+line = 15
