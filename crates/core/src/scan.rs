@@ -29,6 +29,35 @@ const REPORT_NAMESPACE: Uuid = Uuid::from_bytes([
 /// Scanned file size cap, per the specification (section 6.3).
 pub const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 
+/// Hidden directories the walk prunes: VCS metadata, virtualenvs and
+/// tool caches, the ones that are never first-party code. Every
+/// other hidden directory is walked, because `.github/workflows`,
+/// `.aws`, `.docker`, `.circleci`, `.gitlab-ci`, `.kube` and friends
+/// are prime secret locations (specification 6.3).
+const SKIPPED_HIDDEN_DIRS: &[&str] = &[
+    ".git",
+    ".hg",
+    ".svn",
+    ".bzr",
+    ".venv",
+    ".tox",
+    ".nox",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".cache",
+    ".gradle",
+    ".idea",
+    ".vscode",
+    ".next",
+    ".nuxt",
+    ".terraform",
+    ".direnv",
+    ".yarn",
+    ".pnpm-store",
+    ".cargo",
+];
+
 /// Options of a repository scan.
 #[derive(Clone, Default)]
 pub struct ScanOptions {
@@ -91,10 +120,12 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
         walker.threads(options.jobs);
     }
     // Hidden files (.env, .npmrc, .netrc) are prime secret locations:
-    // they must be walked. Hidden directories (.git, .venv, caches)
-    // stay out. The ignore crate's default hides both, so the walker
-    // includes hidden entries and a filter keeps hidden directories
-    // out by name.
+    // they must be walked. Hidden directories that are VCS metadata,
+    // virtualenvs or caches (SKIPPED_HIDDEN_DIRS) stay out; every other
+    // hidden directory (.github/workflows, .aws, .docker...) is
+    // walked, because it is first-party code too. The ignore crate's
+    // default hides both, so the walker includes hidden entries and a
+    // filter keeps the deny-listed directories out by name.
     walker.hidden(false);
     let exclude_config = Arc::clone(&config);
     let walker_root = root.to_path_buf();
@@ -102,12 +133,13 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
         if entry.depth() == 0 {
             return true;
         }
-        // Hidden directories stay out, hidden files stay in.
+        // Deny-listed hidden directories stay out, everything else
+        // (hidden files included) stays in.
         if entry.file_type().is_some_and(|t| t.is_dir())
             && entry
                 .file_name()
                 .to_str()
-                .is_some_and(|name| name.starts_with('.'))
+                .is_some_and(|name| name.starts_with('.') && SKIPPED_HIDDEN_DIRS.contains(&name))
         {
             return false;
         }

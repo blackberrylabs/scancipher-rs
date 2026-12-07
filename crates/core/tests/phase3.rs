@@ -312,6 +312,36 @@ fn excluded_paths_are_not_walked() {
     assert_eq!(after.summary.high, 0, "the excluded path is not walked");
 }
 
+/// Hidden directories are walked unless they are VCS metadata,
+/// virtualenvs or caches: a secret in `.github/workflows` is prime
+/// first-party material, while `.git` and `.venv` are machinery.
+#[test]
+fn hidden_directories_follow_the_deny_list() {
+    let dir = scratch_dir("hidden");
+    let secret = "aws_secret_access_key: \"Xk9mVk3qPz7bN2wRs8tYc1uJh4Gd6Ae\"\n";
+    std::fs::create_dir_all(dir.join(".github").join("workflows")).unwrap();
+    std::fs::write(dir.join(".github/workflows/x.yml"), secret).unwrap();
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    std::fs::write(dir.join(".git/leaked.yml"), secret).unwrap();
+    std::fs::create_dir_all(dir.join(".venv")).unwrap();
+    std::fs::write(dir.join(".venv/leaked.yml"), secret).unwrap();
+    let report = scan(&dir);
+    let files: Vec<&str> = report
+        .items
+        .iter()
+        .filter(|i| i.rule_id == "SECRET-KEY-LITERAL")
+        .map(|i| match &i.location {
+            Location::Code { file, .. } => file.as_str(),
+            _ => "",
+        })
+        .collect();
+    assert_eq!(
+        files,
+        vec![".github/workflows/x.yml"],
+        "the walked hidden directory is reported, the deny-listed ones are not"
+    );
+}
+
 // --- exit criterion: golden reports validate against pinned schemas ---
 
 /// Serves the pinned schemas for the schema's external references:
