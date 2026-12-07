@@ -415,7 +415,10 @@ fn parse_go_sum(raw: &str) -> Vec<Dependency> {
 }
 
 /// `requirements.txt`: one package per line, name followed by a
-/// version operator.
+/// version operator. Names are normalized per PEP 503 (lowercase,
+/// runs of `-`, `_` and `.` collapsed to one `-`), the same
+/// normalization pip and the dependency table apply, so `PyNaCl`
+/// and `pycryptodome` spellings resolve to the same entry.
 fn parse_requirements(raw: &str) -> Vec<Dependency> {
     raw.lines()
         .enumerate()
@@ -432,12 +435,36 @@ fn parse_requirements(raw: &str) -> Vec<Dependency> {
                 .split_once(['=', '<', '>', '~', '!'])
                 .unwrap_or((line, ""));
             Some(Dependency {
-                name: name.trim().to_lowercase(),
+                name: pep503(name.trim()),
                 version: version.trim().trim_matches('=').trim().to_string(),
                 line: index as u32 + 1,
             })
         })
         .collect()
+}
+
+/// PEP 503 normalization of a PyPI name: lowercase, every run of
+/// `-`, `_` and `.` replaced by a single `-`. `Py_Crypto_Dome` is a
+/// different project from `pycryptodome`, the same way pip treats
+/// them; only true spelling variants of one name collide.
+fn pep503(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut pending_dash = false;
+    for character in name.chars() {
+        if matches!(character, '-' | '_' | '.') {
+            pending_dash = true;
+        } else {
+            if pending_dash {
+                out.push('-');
+                pending_dash = false;
+            }
+            out.extend(character.to_lowercase());
+        }
+    }
+    if pending_dash {
+        out.push('-');
+    }
+    out
 }
 
 /// `pom.xml`: <dependency> entries with groupId:artifactId

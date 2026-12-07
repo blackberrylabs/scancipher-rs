@@ -121,3 +121,44 @@ fn large_package_lock_inventories_within_the_budget() {
         "a 50,000-package package-lock.json inventories in well under {BUDGET:?}, took {elapsed:?}"
     );
 }
+
+/// PyPI names are normalized per PEP 503 before they are matched
+/// against the known-library table: `PyNaCl` resolves to the `pynacl`
+/// entry (the table once carried a `nacl` spelling that could never
+/// match), casing variants of `pycryptodome` resolve too, and a
+/// `Py_Crypto_Dome` spelling normalizes to a genuinely different
+/// project name instead of matching.
+#[test]
+fn requirements_names_are_normalized_per_pep_503() {
+    let dir = scratch_dir("pep503");
+    std::fs::write(
+        dir.join("requirements.txt"),
+        "PyNaCl==1.5.0\nPyCryptoDome==3.20.0\npycryptodome\nPy_Crypto_Dome==0.9.0\ncryptography==42.0.8\n",
+    )
+    .unwrap();
+
+    let (items, _skipped) = scan_dependencies(&dir, &ScanConfig::default());
+
+    let pynacl = items
+        .iter()
+        .find(|i| i.algorithm == "pynacl")
+        .expect("PyNaCl is inventoried: the table entry matches the PEP 503 name");
+    assert_eq!(pynacl.id, "DEP-PIP:pynacl:1.5.0");
+    assert_eq!(line_of(pynacl), 1, "the line is the real requirement line");
+    assert_eq!(
+        items
+            .iter()
+            .filter(|i| i.algorithm == "pycryptodome")
+            .count(),
+        2,
+        "the two pycryptodome spellings (versioned and bare) are inventoried"
+    );
+    assert!(
+        !items.iter().any(|i| i.id.contains("py-crypto-dome")),
+        "Py_Crypto_Dome normalizes to py-crypto-dome, a different project than pycryptodome"
+    );
+    assert!(
+        items.iter().any(|i| i.id == "DEP-PIP:cryptography:42.0.8"),
+        "the ordinary lowercase spelling keeps matching"
+    );
+}

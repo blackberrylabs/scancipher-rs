@@ -127,7 +127,7 @@ provides = "SSHv2: AES, RSA, ECDSA, Ed25519"
 
 [[lib]]
 manager = "pip"
-match = "nacl"
+match = "pynacl"
 name = "pynacl"
 provides = "NaCl bindings: XSalsa20-Poly1305, Ed25519, X25519"
 
