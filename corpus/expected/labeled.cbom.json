@@ -25,6 +25,26 @@
         "assetType": "algorithm"
       },
       "description": "Replace MD5 with SHA-256 at minimum; MD5 is broken for integrity and signatures.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 6,
+            "location": "app/CryptoService.java"
+          },
+          {
+            "line": 3,
+            "location": "app/hashlib_new.py"
+          },
+          {
+            "line": 6,
+            "location": "app/legacy.py"
+          },
+          {
+            "line": 2,
+            "location": "app/node_app.js"
+          }
+        ]
+      },
       "name": "MD5",
       "type": "cryptographic-asset"
     },
@@ -38,6 +58,14 @@
         "assetType": "algorithm"
       },
       "description": "Use SecureRandom: SecureRandom.getInstanceStrong() or new SecureRandom().",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 10,
+            "location": "app/CryptoService.java"
+          }
+        ]
+      },
       "name": "java.util.Random",
       "type": "cryptographic-asset"
     },
@@ -51,6 +79,14 @@
         "assetType": "algorithm"
       },
       "description": "CBC without authentication is vulnerable to padding oracles. Confirm the encrypted data reaches an HMAC or an AEAD; if not, switch to AES-GCM.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 5,
+            "location": "app/cbc_mode.py"
+          }
+        ]
+      },
       "name": "CBC",
       "type": "cryptographic-asset"
     },
@@ -64,6 +100,18 @@
         "assetType": "algorithm"
       },
       "description": "Replace Blowfish with AES-256 in GCM; its 64-bit block size and unstandardized mode use make it a poor choice.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 1,
+            "location": "app/deprecated_crypto.py"
+          },
+          {
+            "line": 4,
+            "location": "app/deprecated_crypto.py"
+          }
+        ]
+      },
       "name": "Blowfish",
       "type": "cryptographic-asset"
     },
@@ -77,6 +125,14 @@
         "assetType": "algorithm"
       },
       "description": "Replace 3DES with AES-256 in GCM; the 64-bit block size exposes it to birthday attacks.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 3,
+            "location": "app/deprecated_crypto.py"
+          }
+        ]
+      },
       "name": "3DES",
       "type": "cryptographic-asset"
     },
@@ -90,6 +146,18 @@
         "assetType": "algorithm"
       },
       "description": "Replace ECB with an authenticated mode: ECB leaks patterns and never composes into a secure channel.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 3,
+            "location": "app/deprecated_crypto.py"
+          },
+          {
+            "line": 3,
+            "location": "app/modes.js"
+          }
+        ]
+      },
       "name": "AES-ECB",
       "type": "cryptographic-asset"
     },
@@ -103,6 +171,14 @@
         "assetType": "algorithm"
       },
       "description": "EdDSA is excellent against classical adversaries and still falls to a quantum one. Plan the move to ML-DSA.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 1,
+            "location": "app/eddsa.py"
+          }
+        ]
+      },
       "name": "EdDSA",
       "type": "cryptographic-asset"
     },
@@ -142,6 +218,18 @@
         "assetType": "algorithm"
       },
       "description": "Replace SHA-1 with SHA-256; SHA-1 collisions are practical.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 4,
+            "location": "app/hashlib_new.py"
+          },
+          {
+            "line": 13,
+            "location": "app/keys.go"
+          }
+        ]
+      },
       "name": "SHA-1",
       "type": "cryptographic-asset"
     },
@@ -168,6 +256,14 @@
         "assetType": "algorithm"
       },
       "description": "Use crypto/rand: crypto/rand.Read or math/big.Int with crypto/rand sources.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 9,
+            "location": "app/keys.go"
+          }
+        ]
+      },
       "name": "math/rand",
       "type": "cryptographic-asset"
     },
@@ -181,6 +277,14 @@
         "assetType": "algorithm"
       },
       "description": "Use the secrets module: secrets.token_bytes, secrets.token_hex, secrets.randbelow.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 10,
+            "location": "app/legacy.py"
+          }
+        ]
+      },
       "name": "random",
       "type": "cryptographic-asset"
     },
@@ -194,6 +298,14 @@
         "assetType": "algorithm"
       },
       "description": "Replace RC4 with AES-256 in GCM; RC4 is broken in practice.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 3,
+            "location": "app/node_app.js"
+          }
+        ]
+      },
       "name": "RC4",
       "type": "cryptographic-asset"
     },
@@ -207,6 +319,14 @@
         "assetType": "algorithm"
       },
       "description": "Use crypto.getRandomValues in the browser, crypto.randomBytes or crypto.randomInt in Node.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 4,
+            "location": "app/node_app.js"
+          }
+        ]
+      },
       "name": "Math.random",
       "type": "cryptographic-asset"
     },
@@ -220,6 +340,14 @@
         "assetType": "algorithm"
       },
       "description": "Kyber is the pre-standardization name of ML-KEM. Rename to ML-KEM and align the implementation with FIPS 203.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 3,
+            "location": "app/pqc_research.go"
+          }
+        ]
+      },
       "name": "Kyber",
       "type": "cryptographic-asset"
     },
@@ -233,6 +361,14 @@
         "assetType": "algorithm"
       },
       "description": "Dilithium is the pre-standardization name of ML-DSA. Rename to ML-DSA and align the implementation with FIPS 204.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 4,
+            "location": "app/pqc_research.go"
+          }
+        ]
+      },
       "name": "Dilithium",
       "type": "cryptographic-asset"
     },
@@ -259,6 +395,14 @@
         "assetType": "algorithm"
       },
       "description": "Good: a hybrid classical and ML-KEM key exchange. Keep it in place.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 2,
+            "location": "app/server.rs"
+          }
+        ]
+      },
       "name": "X25519MLKEM768",
       "type": "cryptographic-asset"
     },
@@ -284,6 +428,18 @@
         "assetType": "algorithm"
       },
       "description": "RSA falls to a quantum adversary. Inventory every use behind this import and plan the migration to ML-KEM or ML-DSA.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 1,
+            "location": "app/small_rsa.py"
+          },
+          {
+            "line": 3,
+            "location": "app/small_rsa.py"
+          }
+        ]
+      },
       "name": "RSA",
       "type": "cryptographic-asset"
     },
@@ -297,6 +453,14 @@
         "assetType": "algorithm"
       },
       "description": "A fixed IV or nonce breaks the security contract of the cipher; with GCM, nonce reuse is catastrophic. Generate a fresh IV per message.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 3,
+            "location": "app/static_iv.py"
+          }
+        ]
+      },
       "name": "IV",
       "type": "cryptographic-asset"
     },
@@ -310,6 +474,14 @@
         "assetType": "algorithm"
       },
       "description": "The curve offers less than 112 bits of security and is breakable today; move to P-256 or X25519, and plan the post-quantum migration.",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 3,
+            "location": "app/weak_curve.py"
+          }
+        ]
+      },
       "name": "ECC",
       "type": "cryptographic-asset"
     }
@@ -351,7 +523,7 @@
       "name": "labeled",
       "type": "application"
     },
-    "timestamp": "2026-12-06T11:16:53.121823103Z",
+    "timestamp": "2026-12-07T09:47:54.188043209Z",
     "tools": {
       "components": [
         {
@@ -362,7 +534,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:94400e8d-0b00-5e7b-8f55-64022fc66198",
+  "serialNumber": "urn:uuid:882aa9c6-9c12-59f7-8155-002969e9c459",
   "specVersion": "1.6",
   "version": 1
 }

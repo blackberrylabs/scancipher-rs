@@ -492,16 +492,28 @@ fn golden_reports_validate_and_stay_frozen() {
         .validate(&sarif)
         .expect("the SARIF log validates against SARIF 2.1.0");
 
-    // Golden comparison, volatile fields aside.
+    // Golden comparison, volatile fields aside. Regeneration writes
+    // only the goldens that drifted (volatile fields aside), so the
+    // committed timestamps of unchanged reports stay put:
+    // SCANCIPHER_REGENERATE=1 cargo test -p scancipher-core --test phase3
     let expected = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../corpus/expected");
     for (name, actual) in [
         ("labeled.report.json", json),
         ("labeled.cbom.json", cbom),
         ("labeled.sarif.json", sarif),
     ] {
-        let golden = std::fs::read_to_string(expected.join(name))
+        let path = expected.join(name);
+        let golden = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("golden report {name} exists: {e}"));
         let golden: Value = serde_json::from_str(&golden).unwrap();
+        if std::env::var_os("SCANCIPHER_REGENERATE").is_some()
+            && strip_volatile(actual.clone()) != strip_volatile(golden.clone())
+        {
+            let pretty = serde_json::to_string_pretty(&actual).unwrap();
+            std::fs::write(&path, pretty + "\n")
+                .unwrap_or_else(|e| panic!("golden report {name} regenerates: {e}"));
+            continue;
+        }
         assert_eq!(
             strip_volatile(actual.clone()),
             strip_volatile(golden),

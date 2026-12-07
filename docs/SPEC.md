@@ -236,10 +236,10 @@ Severity measures classical risk (MD5, short key), exposure measures quantum ris
 
 The mapping strictly follows the 1.6 schema:
 
-- one component per distinct algorithm (deduplicated by primitive, parameter set and OID), not one entry per occurrence; occurrences are references from material and protocols,
+- one component per distinct algorithm (deduplicated by primitive, parameter set and OID), not one entry per occurrence; each first-party algorithm component carries `evidence.occurrences`, one reference per finding (relative file path and line, deduplicated, sorted),
 - `assetType` takes its values from the schema: `algorithm`, `certificate`, `protocol`, `related-crypto-material`,
 - certificates are `certificate` assets with `certificateProperties` (subject, issuer, validity, signature algorithm, format); `related-crypto-material` covers keys and material (private, public, symmetric), never carrying their value,
-- origin (first-party or dependency) accompanies occurrences as references; the deduplication key remains the triple (primitive, parameter set, OID),
+- origin accompanies the inventory: first-party algorithm components reference their findings through their `evidence.occurrences`, and dependency components (type `library`) record their origin as a component property (`scancipher:origin` = `dependency`); certificates, protocols and cryptographic material carry neither, and secret values never enter the document; the deduplication key remains the triple (primitive, parameter set, OID),
 - audited endpoints become `protocol` assets with `protocolProperties` (type `tls`, version, negotiated and accepted suites), emitted from the TLS phase onward.
 
 The produced document is validated in tests against the official CycloneDX 1.6 JSON Schema and its referenced files (`spdx.schema.json`, `jsf-0.82.schema.json`), embedded and pinned under `crates/core/data/cyclonedx/` (inside the crate, not at the repository root, so that `cargo publish` ships them) so that validation does not depend on the network. The CBOM serial number is a UUID version 5 derived from the content, so that two exports of the same target differ only by timestamp. The CBOM is the inventory format post-quantum transition programs expect: it is the output to aim for when the inventory must leave the security team.
