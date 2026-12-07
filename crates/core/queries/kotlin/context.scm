@@ -25,6 +25,15 @@
 ;; argument belongs to.
 (call_expression (value_arguments) @call.args)
 
+;; --- The multi-line-call facts (the `call_argument` and
+;; `argument_alias` analyses): every call node with its argument
+;; container, so the engine can flatten a call that spans lines and
+;; scan it as one, and confirm a key reused as an IV or nonce. The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(call_expression (value_arguments) @flat.args) @flat.call
+
 ;; log.info(...): a navigation expression whose last identifier is
 ;; the method name - the receiver is arbitrary, the method name
 ;; carries the semantics.
@@ -49,6 +58,15 @@
   (identifier) @prose.fn
   (value_arguments) @prose.args
   (#match? @prose.fn "^(?i)(println|print|log|format)$"))
+
+;; Log.i(...): Android's logging class carries the level in a
+;; single-letter method name, so the receiver names the call - the
+;; method name alone matches nothing of the allowlist above.
+(call_expression
+  (navigation_expression (identifier) @prose.log . (identifier) @prose.fn)
+  (value_arguments) @prose.args
+  (#match? @prose.log "^(?i)log$")
+  (#match? @prose.fn "^(?i)(i|d|v|w|e|wtf)$"))
 
 ;; Receiver attribution: obj.method(...), and val/var name =
 ;; initializer property declarations.

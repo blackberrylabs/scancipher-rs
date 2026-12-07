@@ -284,6 +284,13 @@ pub(crate) fn compose<'a>(
                         .expect("validated at rule load");
                     analysis.confirms_receiver_factory(span, &factory.sources, text)
                 }
+                "argument_alias" => {
+                    let alias = spec
+                        .argument_alias
+                        .as_ref()
+                        .expect("validated at rule load");
+                    analysis.confirms_argument_alias(span, alias, text)
+                }
                 // Unreachable: confirms() names the confirming set.
                 _ => false,
             };
@@ -327,6 +334,14 @@ pub(crate) fn compose<'a>(
     // category already reports collapses the same way (pass 1b):
     // the regex item stands, the addition drops.
     let mut additions = alias_additions(analysis, lines, &starts, &reported, &scan_resolved);
+    additions.extend(call_argument_additions(
+        analysis,
+        text,
+        &starts,
+        &reported,
+        &additions,
+        &scan_analysis,
+    ));
     additions.extend(initializer_additions(
         analysis,
         lines,
@@ -460,6 +475,86 @@ fn alias_additions<'a>(
                     rule: line_match.rule,
                     column,
                     span,
+                    excerpt,
+                    secret: None,
+                    secret_bytes: None,
+                },
+            ));
+        }
+    }
+    out
+}
+
+/// The multi-line call additions (the `call_argument` analysis):
+/// a call that spans lines is flattened to one - the newline and
+/// carriage-return bytes each become one space, so every offset of
+/// the flattened text maps back to the file - and the opted-in
+/// rules' own patterns run over it. The finding anchors on the
+/// argument the match carries: the overlapping argument with the
+/// highest end, and the call's own span when the match holds no
+/// argument at all. A rule that already reported the anchor line
+/// keeps its own finding, and a flattened match whose line and
+/// category a plain regex item already reports collapses onto it
+/// (phase 4).
+fn call_argument_additions<'a>(
+    analysis: &Discrimination,
+    text: &str,
+    starts: &[usize],
+    reported: &Reported<'_>,
+    added: &[(usize, crate::rules::LineMatch<'a>)],
+    scan_analysis: &dyn Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
+) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
+    let mut out = Vec::new();
+    for call in analysis.calls().iter().filter(|call| call.multiline) {
+        let Some(call_text) = text.get(call.span.clone()) else {
+            continue;
+        };
+        let synthetic = call_text.replace(['\n', '\r'], " ");
+        for line_match in scan_analysis(&synthetic, "call_argument") {
+            let rule = &line_match.rule.rule;
+            let start = call.span.start + line_match.span.0;
+            let end = call.span.start + line_match.span.1;
+            // The argument the match carries: the overlapping
+            // argument with the highest end, whether the match
+            // swallows it whole (a whole-call pattern carries its
+            // last argument, the literal that made it a finding)
+            // or stops inside it (an IV literal cut short by the
+            // call's closing parenthesis).
+            let anchor = call
+                .args
+                .iter()
+                .filter(|arg| arg.start < end && start < arg.end)
+                .max_by_key(|arg| arg.end);
+            let anchor = anchor.cloned().unwrap_or_else(|| call.span.clone());
+            let line = line_index(starts, anchor.start);
+            if reported.rules.contains(&(line, rule.id.as_str()))
+                || reported
+                    .categories
+                    .contains(&(line, rule.category.as_str()))
+                || added.iter().chain(out.iter()).any(
+                    |(kept_line, kept): &(usize, LineMatch<'_>)| {
+                        *kept_line == line && kept.rule.rule.id == rule.id
+                    },
+                )
+            {
+                continue;
+            }
+            let line_start = starts.get(line).copied().unwrap_or(0);
+            let start = anchor.start.saturating_sub(line_start);
+            let end = anchor.end.saturating_sub(line_start).max(start);
+            let column = text
+                .get(line_start..anchor.start)
+                .unwrap_or("")
+                .chars()
+                .count()
+                + 1;
+            let excerpt = line_match.excerpt.clone();
+            out.push((
+                line,
+                crate::rules::LineMatch {
+                    rule: line_match.rule,
+                    column,
+                    span: (start, end),
                     excerpt,
                     secret: None,
                     secret_bytes: None,

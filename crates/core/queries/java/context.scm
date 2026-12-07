@@ -23,6 +23,15 @@
 ;; argument belongs to.
 (method_invocation arguments: (argument_list) @call.args)
 
+;; --- The multi-line-call facts (the `call_argument` and
+;; `argument_alias` analyses): every call node with its argument
+;; container, so the engine can flatten a call that spans lines and
+;; scan it as one, and confirm a key reused as an IV or nonce. The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(method_invocation arguments: (argument_list) @flat.args) @flat.call
+
 ;; log.debug(...), System.out.println(...), String.format(...):
 ;; the receiver is arbitrary, the method name carries the
 ;; semantics.

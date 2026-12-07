@@ -8,7 +8,7 @@ category = "weak-mode"
 severity = "high"
 algorithm = "AES-ECB"
 pqc = "n/a"
-pattern = "(?i)mode[s]?[._]?ecb\\b|[-._/]ecb\\b|[\\\"']ecb[\\\"']|(?:^|[^A-Za-z0-9])ecb[-_](?:encrypt|decrypt)\\b|\\becb::|\\bNewECB[A-Za-z0-9_]*\\b|\\b[Aa]es[0-9]+[Ee]cb[A-Za-z0-9_]*\\b|\\becb::(?:Encryptor|Decryptor)\\b|\\bEcb(?:Encryptor|Decryptor)\\b|\\bMCRYPT_MODE_ECB\\b"
+pattern = "(?i)mode[s]?[._]?ecb\\b|[-._/]ecb\\b|[\\\"']ecb[\\\"']|(?:^|[^A-Za-z0-9])ecb[-_](?:encrypt|decrypt)\\b|\\becb::|\\bNewECB[A-Za-z0-9_]*\\b|\\b[Aa]es[0-9]+[Ee]cb[A-Za-z0-9_]*\\b|\\becb::(?:Encryptor|Decryptor)\\b|\\bEcb(?:Encryptor|Decryptor)\\b|\\bMCRYPT_MODE_ECB\\b|\\bProcessBlock\\s*\\("
 title = "ECB mode in use"
 recommendation = "Replace ECB with an authenticated mode: ECB leaks patterns and never composes into a secure channel."
 replacement = "AES-GCM"
@@ -28,6 +28,12 @@ recommendation = "Replace ECB with an authenticated mode: ECB leaks patterns and
 replacement = "AES-GCM"
 cwe = "CWE-327"
 referential = "NIST"
+
+[rule.tree]
+# Multi-line call arguments (the `call_argument` analysis): the
+# ECB transformation of a multi-line Cipher.getInstance reaches the
+# rule once the flattened call is scanned as one line.
+analysis = "call_argument"
 
 [[rule]]
 id = "CBC-NO-MAC"
@@ -62,12 +68,21 @@ category = "weak-iv"
 severity = "high"
 algorithm = "IV"
 pqc = "n/a"
-pattern = "(?i:modes\\.(?:cbc|cfb|ofb|ctr)\\s*\\(\\s*b?[\\\"'][A-Za-z0-9+/=._-]{4,}[\\\"'])|IvParameterSpec\\(\\s*[\\\"'][^\\\"']{4,}[\\\"']\\s*\\.|(?:iv|nonce)\\s*=\\s*Buffer\\.from\\(\\s*[\\\"'][^\\\"']{4,}[\\\"']|createCipheriv\\w*\\s*\\([^,]+,\\s*[^,]+,\\s*Buffer\\.from\\(\\s*[\\\"'][^\\\"']{4,}[\\\"']|\\.IV\\s*=\\s*Encoding\\.\\w+\\.GetBytes\\(\\s*[\\\"'][^\\\"']{4,}[\\\"']|\\.iv\\s*=\\s*[\\\"'][^\\\"']{4,}[\\\"']|openssl_encrypt\\([^)]*,\\s*[\\\"'][a-z0-9+/=._!-]{4,32}[\\\"']\\s*\\)|\\w*iv\\w*\\s*\\[\\d+\\]\\s*=\\s*[\\\"'][A-Za-z0-9+/=._!-]{4,}[\\\"']|\\bencrypt\\w*\\s*\\(\\s*[^\\n]{0,200}?\\bSome\\(\\s*b?[\\\"'][A-Za-z0-9+/=._!-]{4,32}[\\\"']\\s*\\)|\\b(?:iv|nonce)\\w*\\s*[:=]\\s*\\w+(?:\\.\\w+)*\\s*\\(\\s*[\\\"'][A-Za-z0-9+/=._!-]{4,}[\\\"']\\s*\\)|\\b(?:iv|nonce)[A-Za-z0-9_]*[ \\t]*:=?[ \\t]*\\[[ \\t]*\\][ \\t]*byte[ \\t]*\\([ \\t]*[\"'][A-Za-z0-9+/=._!-]{4,}[\"']"
+pattern = "(?i:modes\\.(?:cbc|cfb|ofb|ctr)\\s*\\(\\s*b?[\\\"'][A-Za-z0-9+/=._-]{4,}[\\\"'])|IvParameterSpec\\(\\s*[\\\"'][^\\\"']{4,}[\\\"']\\s*\\.|(?:iv|nonce)\\s*=\\s*Buffer\\.from\\(\\s*[\\\"'][^\\\"']{4,}[\\\"']|createCipheriv\\w*\\s*\\([^,]+,\\s*[^,]+,\\s*Buffer\\.from\\(\\s*[\\\"'][^\\\"']{4,}[\\\"']|\\.IV\\s*=\\s*Encoding\\.\\w+\\.GetBytes\\(\\s*[\\\"'][^\\\"']{4,}[\\\"']|\\.iv\\s*=\\s*[\\\"'][^\\\"']{4,}[\\\"']|openssl_encrypt\\([^)]*,\\s*[\\\"'][a-z0-9+/=._!-]{4,32}[\\\"']\\s*\\)|\\w*iv\\w*\\s*\\[\\d+\\]\\s*=\\s*[\\\"'][A-Za-z0-9+/=._!-]{4,}[\\\"']|\\bencrypt\\w*\\s*\\(\\s*[^\\n]{0,200}?\\bSome\\(\\s*b?[\\\"'][A-Za-z0-9+/=._!-]{4,32}[\\\"']\\s*\\)|\\b(?:iv|nonce)\\w*\\s*[:=]\\s*\\w+(?:\\.\\w+)*\\s*\\(\\s*[\\\"'][A-Za-z0-9+/=._!-]{4,}[\\\"']\\s*\\)|\\b(?:iv|nonce)[A-Za-z0-9_]*[ \\t]*:=?[ \\t]*\\[[ \\t]*\\][ \\t]*byte[ \\t]*\\([ \\t]*[\"'][A-Za-z0-9+/=._!-]{4,}[\"']|Buffer\\.alloc\\s*\\(\\s*\\d+\\s*,\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|\\b(?:DES|DES3|Blowfish|CAST|ARC2|AES)\\.new\\s*\\(\\s*[^,()]+,[^,()]*,[^,()]*b?[\"'][A-Za-z0-9+/=._-]{4,}[\"']"
 title = "Hardcoded IV passed to a cipher constructor"
 recommendation = "A fixed IV or nonce passed to the cipher breaks the security contract of the mode; with GCM, nonce reuse is catastrophic. Generate a fresh IV per message."
 replacement = "random IV per message"
 cwe = "CWE-329"
 referential = "NIST"
+
+[rule.tree]
+# Multi-line call arguments (the `call_argument` analysis): a
+# cipher constructor whose arguments sit on the lines below the
+# call's opening - a common shape of PHP's openssl_encrypt, whose
+# literal IV is the last argument - is flattened to one line and
+# scanned with this same pattern, the finding anchored on the
+# argument that carries the literal.
+analysis = "call_argument"
 
 [[rule]]
 id = "WEAK-IV-CONST"
@@ -172,3 +187,68 @@ referential = "NIST"
 # engine names nothing. The rule never matches a real line, so it
 # sits outside the line scan entirely.
 analysis = "getter"
+
+[[rule]]
+id = "WEAK-IV-KEY"
+category = "weak-iv"
+severity = "high"
+algorithm = "IV"
+pqc = "n/a"
+pattern = "(?i)\\.(?:iv|nonce)\\s*=\\s*[A-Za-z0-9_]*(?:key|secret|pwd|passphrase|password)[A-Za-z0-9_]*"
+title = "IV or nonce set from the key"
+recommendation = "An IV or nonce taken from the key material is static and predictable: it defeats the mode's contract, catastrophically so with GCM. Generate a fresh IV or nonce from a CSPRNG."
+replacement = "random IV per message"
+cwe = "CWE-329"
+referential = "NIST"
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a): the
+# value is an identifier whose name can appear in prose (a log line
+# or a comment describing the assignment), so a finding inside a
+# comment or a prose string is suppressed; the setter of real code
+# stays a finding.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
+[[rule]]
+id = "WEAK-IV-ALIAS"
+category = "weak-iv"
+severity = "high"
+algorithm = "IV"
+pqc = "n/a"
+languages = ["js"]
+pattern = "(?i)\\bcreate(?:de)?cipheriv\\b"
+title = "IV or nonce derived from the key"
+recommendation = "The cipher is constructed with an IV or nonce expression that names the key: the IV is deterministic and predictable, catastrophically so with GCM. Generate a fresh IV or nonce from a CSPRNG."
+replacement = "random IV per message"
+cwe = "CWE-329"
+referential = "NIST"
+
+[rule.tree]
+# Shared identifier between two arguments (the `argument_alias`
+# analysis): the regex names the constructor call, and the finding
+# exists only when the tree confirms the IV or nonce argument
+# starts with the same identifier as the key argument - a slice, an
+# index or a method chain of the key still names the key. Without
+# the tree (feature off, parse failure) the candidate is dropped,
+# so the call name alone never fires.
+analysis = "argument_alias"
+suppress_in = ["string", "comment"]
+
+[rule.tree.argument_alias]
+key_index = 2
+iv_index = 3
+
+[[rule]]
+id = "RS-AES-RAW"
+category = "weak-mode"
+severity = "high"
+algorithm = "AES-ECB"
+pqc = "n/a"
+languages = ["rs"]
+pattern = "\\bAes(?:128|192|256)\\s*::"
+title = "Raw AES block cipher used outside a mode"
+recommendation = "The raw AES block type of the RustCrypto aes crate encrypts one block at a time: without a mode wrapper it is ECB built by hand, and without authentication it leaks structure. Use an AEAD (AesGcm or Aes256Gcm) instead."
+replacement = "AES-GCM"
+cwe = "CWE-327"
+referential = "NIST"

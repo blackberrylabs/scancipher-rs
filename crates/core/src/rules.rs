@@ -17,11 +17,17 @@ use serde::Deserialize;
 use crate::models::{PqcState, Severity};
 
 /// Version of the embedded rule set, bumped when rules change behavior.
-/// The token-semantic union (docs/arbitration-token-semantics.md,
-/// phase 2) changes report content without retiring a rule, and the
-/// version rides along: the report id derives from it, so a
-/// baseline sees the token findings as additions, not as a silent
-/// drift.
+/// Version of the embedded rule set, bumped when rules change behavior.
+/// The catalog-coverage iteration widens the broken, weak-IV and
+/// randomness families (JCA Mac spellings, .NET provider classes,
+/// Node createHmac, RustCrypto Hmac type parameters, seeded PRNGs,
+/// key-derived IVs) and adds two tree analyses (`call_argument`,
+/// `argument_alias`), and the token-semantic union
+/// (docs/arbitration-token-semantics.md) joins the tree feature as
+/// a second detection basis: both change report content without
+/// retiring a rule, and the version rides along either way - the
+/// report id derives from it, so a baseline sees the change, not a
+/// silent drift.
 pub const RULES_VERSION: &str = "2026-12.10";
 
 const RULE_FILES: &[(&str, &str)] = &[
@@ -69,7 +75,13 @@ pub struct AlternativeSpec {
 /// the call-site literal) and `getter` (a synthetic-only rule: its
 /// pattern runs against the `<name> = <returned literal>` form of
 /// an IV/nonce-named getter function, never against real lines).
-/// Every rule without a block keeps its regex-only behavior.
+/// The multi-line-call iteration adds `call_argument` (the rule's
+/// pattern runs against a call that spans lines flattened to one,
+/// anchored on the argument the match carries) and the confirming
+/// `argument_alias` (a candidate call is a finding only when two of
+/// its arguments share their leading identifier - the key reused
+/// as the IV or nonce). Every rule without a block keeps its
+/// regex-only behavior.
 #[derive(Debug, Clone, Deserialize)]
 pub struct TreeSpec {
     /// Name of the tree analysis the rule opts into, one of
@@ -102,6 +114,23 @@ pub struct TreeSpec {
     /// for the candidate call to be a finding.
     #[serde(default)]
     pub receiver_factory: Option<ReceiverFactory>,
+    /// Shared-identifier fact (analysis `argument_alias` only): the
+    /// two 1-based argument positions that must carry the same
+    /// leading identifier for the candidate call to be a finding -
+    /// the key reused as the IV or nonce of a cipher call.
+    #[serde(default)]
+    pub argument_alias: Option<ArgumentAlias>,
+}
+
+/// A shared-identifier fact (analysis `argument_alias`): the two
+/// 1-based argument positions whose leading identifier must agree.
+/// Data of the rule file, so the tree pass names no API itself.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ArgumentAlias {
+    /// 1-based index of the first argument (the key).
+    pub key_index: usize,
+    /// 1-based index of the second argument (the IV or nonce).
+    pub iv_index: usize,
 }
 
 /// A positional size fact: the allowlist of call names whose
@@ -205,6 +234,8 @@ pub const KNOWN_TREE_ANALYSES: &[&str] = &[
     "receiver_factory",
     "param_size",
     "getter",
+    "call_argument",
+    "argument_alias",
 ];
 
 /// Analyses that confirm or add findings on their own and therefore
@@ -217,6 +248,7 @@ pub const ACTIVE_TREE_ANALYSES: &[&str] = &[
     "range_draw",
     "param_size",
     "getter",
+    "call_argument",
 ];
 
 /// Analyses whose regex candidates are findings only once the tree
@@ -228,6 +260,7 @@ pub const CONFIRMING_TREE_ANALYSES: &[&str] = &[
     "range_draw",
     "receiver_size",
     "receiver_factory",
+    "argument_alias",
 ];
 
 /// Analyses whose rules never match a real line: their pattern runs
@@ -518,6 +551,20 @@ fn validate_tree(rule: &Rule) -> Result<(), RuleError> {
                 });
             };
             if factory.sources.is_empty() {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            }
+        }
+        "argument_alias" => {
+            let Some(alias) = &spec.argument_alias else {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            };
+            if alias.key_index == 0 || alias.iv_index == 0 || alias.key_index == alias.iv_index {
                 return Err(RuleError::MissingTreeData {
                     id: rule.id.clone(),
                     analysis: spec.analysis.clone(),
@@ -1634,6 +1681,7 @@ replacement = "test"
             "SHORTKEY-DH-NODE",
             "RSA-JWT-NET",
             "QUANTUM-JWT-ES-NET",
+            "WEAK-IV-KEY",
         ];
         let import_alias = ["RND-GO", "RND-PY", "RC4-JS", "RND-JAVA"];
         // The phase 3b propagation rules: the receiver, wrapper and
@@ -1642,6 +1690,7 @@ replacement = "test"
         // exact size lists, and the mbed TLS short-key rules).
         let propagation = [
             "SHORTKEY-JCA-RECEIVER",
+            "SHORTKEY-JCA-EC-RECEIVER",
             "QUANTUM-JCA-KEYSIZE",
             "QUANTUM-PY-RSA-SIGN",
             "SHORTKEY-ASYM",
@@ -1649,6 +1698,22 @@ replacement = "test"
             "SHORTKEY-MBEDTLS-RSA-RGS",
             "WEAK-IV-GETTER",
         ];
+        // The multi-line-call iteration: rules that read a call
+        // flattened to one line (`call_argument`) and the
+        // key-as-IV confirmation (`argument_alias`).
+        let call_argument = [
+            "WEAK-IV-ARG",
+            "DES-CALL",
+            "RC4-OPENSSL",
+            "MD5-JAVA",
+            "SHA1-JAVA",
+            "DES-JAVA",
+            "ECB-JAVA",
+        ];
+        let argument_alias = ["WEAK-IV-ALIAS"];
+        // A multi-line initializer rule of its own: the SHA-1 pin
+        // constant, flattened to its declaration line.
+        let initializer = ["SHA1-PIN-CONST"];
         let mut seen = std::collections::BTreeMap::new();
         for rule in load_rules().expect("embedded rules load") {
             let Some(tree) = &rule.tree else {
@@ -1668,6 +1733,19 @@ replacement = "test"
                 assert!(
                     tree.resolved_pattern.is_some(),
                     "rule {} resolves no pattern",
+                    rule.id
+                );
+            }
+            if tree.analysis == "argument_alias" {
+                let alias = tree
+                    .argument_alias
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("rule {} declares no argument alias", rule.id));
+                assert!(
+                    alias.key_index >= 1
+                        && alias.iv_index >= 1
+                        && alias.key_index != alias.iv_index,
+                    "rule {} declares an invalid argument alias",
                     rule.id
                 );
             }
@@ -1702,9 +1780,17 @@ replacement = "test"
                 }
             } else if import_alias.contains(&id.as_str()) {
                 "import_alias"
+            } else if call_argument.contains(&id.as_str()) {
+                "call_argument"
+            } else if argument_alias.contains(&id.as_str()) {
+                "argument_alias"
+            } else if initializer.contains(&id.as_str()) {
+                "initializer"
             } else if propagation.contains(&id.as_str()) {
                 match id.as_str() {
-                    "SHORTKEY-JCA-RECEIVER" | "QUANTUM-JCA-KEYSIZE" => "receiver_size",
+                    "SHORTKEY-JCA-RECEIVER"
+                    | "SHORTKEY-JCA-EC-RECEIVER"
+                    | "QUANTUM-JCA-KEYSIZE" => "receiver_size",
                     "QUANTUM-PY-RSA-SIGN" => "receiver_factory",
                     "SHORTKEY-ASYM" => "param_size",
                     "SHORTKEY-MBEDTLS-RSA" | "SHORTKEY-MBEDTLS-RSA-RGS" => "positional_size",
@@ -1718,6 +1804,9 @@ replacement = "test"
         for id in discrimination
             .iter()
             .chain(import_alias.iter())
+            .chain(call_argument.iter())
+            .chain(argument_alias.iter())
+            .chain(initializer.iter())
             .chain(propagation.iter())
         {
             assert!(seen.contains_key(*id), "rule {id} lost its tree block");
