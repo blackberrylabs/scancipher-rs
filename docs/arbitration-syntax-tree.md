@@ -332,7 +332,14 @@ unparsable inputs.
 2. **Discrimination** (analysis a). Exit: blind2 clean-line flags
    4 -> 0 with recall not below 196; holdout corpora show no new
    suppression errors (a hand-checked sample of 20 confirmed findings
-   per language must survive).
+   per language must survive). *Note (rules 2026-12.12):* the
+   suppression shipped as the engine default - every rule whose
+   evidence is an algorithm or API name drops its comment and
+   prose-string matches, a rule's `suppress_in` stays the explicit
+   per-context control and `prose_evidence` is the per-rule
+   opt-out - because the reference-alias corpus measured 167
+   log-string flags from the rules that had not opted in
+   (docs/arbitration-token-semantics.md, section 9).
 3. **Propagation, aliases, initializers** (analyses b, c, d,
    positional facts). Exit: blind2 recall >= 215/228 (94%) with
    clean-line flags still 0; per-category short-key and weak-iv recall

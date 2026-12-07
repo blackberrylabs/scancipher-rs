@@ -50,6 +50,8 @@ Mac a = Mac.getInstance("HmacSHA1");
 log.debug("legacy HmacSHA1 path removed");
 // the HmacSHA1 branch was removed
 Cipher a = Cipher.getInstance("AES");
+log.debug("legacy AES path removed");
+// the AES branch was removed
 Cipher a = Cipher.getInstance("AES_128");
 Cipher a = Cipher.getInstance("AES_192");
 Cipher a = Cipher.getInstance("AES_256");
@@ -223,13 +225,29 @@ Cipher a = Cipher.getInstance("secp224k1");
 log.debug("legacy secp224k1 path removed");
 // the secp224k1 branch was removed
 Cipher a = Cipher.getInstance("secp256r1");
+log.debug("legacy secp256r1 path removed");
+// the secp256r1 branch was removed
 Cipher a = Cipher.getInstance("P-256");
+log.debug("legacy P-256 path removed");
+// the P-256 branch was removed
 Cipher a = Cipher.getInstance("secp384r1");
+log.debug("legacy secp384r1 path removed");
+// the secp384r1 branch was removed
 Cipher a = Cipher.getInstance("P-384");
+log.debug("legacy P-384 path removed");
+// the P-384 branch was removed
 Cipher a = Cipher.getInstance("secp521r1");
+log.debug("legacy secp521r1 path removed");
+// the secp521r1 branch was removed
 Cipher a = Cipher.getInstance("P-521");
+log.debug("legacy P-521 path removed");
+// the P-521 branch was removed
 Cipher a = Cipher.getInstance("secp256k1");
+log.debug("legacy secp256k1 path removed");
+// the secp256k1 branch was removed
 Cipher a = Cipher.getInstance("brainpoolP256r1");
+log.debug("legacy brainpoolP256r1 path removed");
+// the brainpoolP256r1 branch was removed
 Cipher a = Cipher.getInstance("brainpoolP160r1");
 log.debug("legacy brainpoolP160r1 path removed");
 // the brainpoolP160r1 branch was removed

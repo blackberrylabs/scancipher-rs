@@ -128,7 +128,17 @@ use p224 as legacy_alias;
 log::debug!("legacy p224 path removed");
 // the p224 branch was removed
 use p256 as legacy_alias;
+log::debug!("legacy p256 path removed");
+// the p256 branch was removed
 use p384 as legacy_alias;
+log::debug!("legacy p384 path removed");
+// the p384 branch was removed
 use p521 as legacy_alias;
+log::debug!("legacy p521 path removed");
+// the p521 branch was removed
 use k256 as legacy_alias;
+log::debug!("legacy k256 path removed");
+// the k256 branch was removed
 use bp256 as legacy_alias;
+log::debug!("legacy bp256 path removed");
+// the bp256 branch was removed

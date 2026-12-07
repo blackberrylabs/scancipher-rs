@@ -242,8 +242,14 @@ a = BlowfishEngine.new(key)
 log.debug("legacy BlowfishEngine path removed")
 # the BlowfishEngine branch was removed
 a = "twofish-cbc"
+log.debug("legacy twofish-cbc path removed")
+# the twofish-cbc branch was removed
 a = "twofish128-cbc"
+log.debug("legacy twofish128-cbc path removed")
+# the twofish128-cbc branch was removed
 a = "twofish256-cbc"
+log.debug("legacy twofish256-cbc path removed")
+# the twofish256-cbc branch was removed
 a = Twofish.new(key)
 a = hashlib.new("twofish")
 a = "idea-cbc"
@@ -299,9 +305,15 @@ log.debug("legacy SEED path removed")
 # the SEED branch was removed
 a = ARIA.new(key)
 a = "aria-128-cbc"
+log.debug("legacy aria-128-cbc path removed")
+# the aria-128-cbc branch was removed
 a = SM4.new(key)
 a = "serpent128-cbc"
+log.debug("legacy serpent128-cbc path removed")
+# the serpent128-cbc branch was removed
 a = "serpent256-cbc"
+log.debug("legacy serpent256-cbc path removed")
+# the serpent256-cbc branch was removed
 a = Serpent.new(key)
 a = modes.ECB(key)
 log.debug("legacy modes.ECB path removed")
@@ -926,25 +938,65 @@ a = "nistP224"
 log.debug("legacy nistP224 path removed")
 # the nistP224 branch was removed
 a = "secp256r1"
+log.debug("legacy secp256r1 path removed")
+# the secp256r1 branch was removed
 a = P256.new(key)
+log.debug("legacy P256 path removed")
+# the P256 branch was removed
 a = "secp256r1"
+log.debug("legacy secp256r1 path removed")
+# the secp256r1 branch was removed
 a = "prime256v1"
+log.debug("legacy prime256v1 path removed")
+# the prime256v1 branch was removed
 a = "NIST P-256"
+log.debug("legacy NIST P-256 path removed")
+# the NIST P-256 branch was removed
 a = "nistP256"
+log.debug("legacy nistP256 path removed")
+# the nistP256 branch was removed
 a = "secp384r1"
+log.debug("legacy secp384r1 path removed")
+# the secp384r1 branch was removed
 a = P384.new(key)
+log.debug("legacy P384 path removed")
+# the P384 branch was removed
 a = "secp384r1"
+log.debug("legacy secp384r1 path removed")
+# the secp384r1 branch was removed
 a = "NIST P-384"
+log.debug("legacy NIST P-384 path removed")
+# the NIST P-384 branch was removed
 a = "nistP384"
+log.debug("legacy nistP384 path removed")
+# the nistP384 branch was removed
 a = "secp521r1"
+log.debug("legacy secp521r1 path removed")
+# the secp521r1 branch was removed
 a = P521.new(key)
+log.debug("legacy P521 path removed")
+# the P521 branch was removed
 a = "secp521r1"
+log.debug("legacy secp521r1 path removed")
+# the secp521r1 branch was removed
 a = "NIST P-521"
+log.debug("legacy NIST P-521 path removed")
+# the NIST P-521 branch was removed
 a = "nistP521"
+log.debug("legacy nistP521 path removed")
+# the nistP521 branch was removed
 a = "secp256k1"
+log.debug("legacy secp256k1 path removed")
+# the secp256k1 branch was removed
 a = "secp256k1"
+log.debug("legacy secp256k1 path removed")
+# the secp256k1 branch was removed
 a = "brainpoolP256r1"
+log.debug("legacy brainpoolP256r1 path removed")
+# the brainpoolP256r1 branch was removed
 a = FRP256v1.new(key)
+log.debug("legacy FRP256v1 path removed")
+# the FRP256v1 branch was removed
 a = "brainpoolP160r1"
 log.debug("legacy brainpoolP160r1 path removed")
 # the brainpoolP160r1 branch was removed

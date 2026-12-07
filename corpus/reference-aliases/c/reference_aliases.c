@@ -118,4 +118,8 @@ MBEDTLS_ECP_DP_SECP192R1(input, output);
 printf("legacy MBEDTLS_ECP_DP_SECP192R1 path removed\n");
 /* the MBEDTLS_ECP_DP_SECP192R1 branch was removed */
 MBEDTLS_ECP_DP_SECP256R1(input, output);
+printf("legacy MBEDTLS_ECP_DP_SECP256R1 path removed\n");
+/* the MBEDTLS_ECP_DP_SECP256R1 branch was removed */
 EVP_PKEY_EC(input, output);
+printf("legacy EVP_PKEY_EC path removed\n");
+/* the EVP_PKEY_EC branch was removed */

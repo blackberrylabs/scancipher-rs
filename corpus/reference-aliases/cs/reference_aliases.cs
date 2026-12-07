@@ -48,6 +48,8 @@ Log.Debug("legacy Mode.CBC path removed");
 var a = CryptoConfig.CreateFromName("AES-CFB8");
 var a = CryptoConfig.CreateFromName("AES-CFB128");
 var a = CryptoConfig.CreateFromName("3DES-CFB8");
+Log.Debug("legacy 3DES-CFB8 path removed");
+// the 3DES-CFB8 branch was removed
 var a = CryptoConfig.CreateFromName("AES-CTR");
 var a = new AesGcm();
 var a = new AesCcm();
@@ -135,5 +137,7 @@ var a = CryptoConfig.CreateFromName("nistP224");
 Log.Debug("legacy nistP224 path removed");
 // the nistP224 branch was removed
 var a = CryptoConfig.CreateFromName("nistP256");
+Log.Debug("legacy nistP256 path removed");
+// the nistP256 branch was removed
     }
 }

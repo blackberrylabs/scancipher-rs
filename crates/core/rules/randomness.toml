@@ -15,6 +15,12 @@ recommendation = "Use the secrets module: secrets.token_bytes, secrets.token_hex
 replacement = "secrets"
 cwe = "CWE-338"
 referential = "NIST"
+# Prose-suppression opt-out: the python prose allowlist names
+# format(), whose arguments regularly hold real generator calls
+# (`format(random.getrandbits(64), "x")`), so suppressing prose
+# strings would eat true positives - this rule's evidence is a
+# generator call, which a formatting call legitimately carries.
+prose_evidence = true
 
 [rule.tree]
 # Import-alias resolution (docs/arbitration-syntax-tree.md, 5c):
@@ -22,10 +28,7 @@ referential = "NIST"
 # a line engine cannot see. The tree pass rewrites an aliased call
 # to its fully qualified form and runs the resolved pattern - the
 # main pattern, whose package name the rewrite restores - on it, so
-# `rnd.randint(...)` fires. No suppress_in: the python prose
-# allowlist names format(), whose arguments regularly hold real
-# generator calls (`format(random.getrandbits(64), "x")`), so a
-# suppression there would eat true positives.
+# `rnd.randint(...)` fires.
 analysis = "import_alias"
 resolved_pattern = '(?i)\brandom\.(?:random|randint|randrange|choice|choices|shuffle|getrandbits|uniform)\s*\('
 

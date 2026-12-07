@@ -498,9 +498,15 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     // above, before reading.
     #[cfg(feature = "tree")]
     let (matched, token_findings) = {
-        let opted_in = matched
-            .iter()
-            .any(|(_, line_match)| line_match.rule.rule.tree.is_some());
+        // The query runs when a match's rule participates in a tree
+        // analysis, and when any match is subject to the prose
+        // suppression - the default for every rule whose evidence is
+        // an algorithm or API name, so the discrimination facts the
+        // suppression reads must be collected whatever matched.
+        let opted_in = matched.iter().any(|(_, line_match)| {
+            let rule = &line_match.rule.rule;
+            rule.tree.is_some() || rule.prose_suppression() != (false, false)
+        });
         let with_query = opted_in || token_gate || engine.has_tree_analyses(language);
         let parsed =
             grammar.and_then(|grammar| crate::tree::analyze_file_full(grammar, &text, with_query));

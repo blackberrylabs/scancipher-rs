@@ -155,9 +155,23 @@ const a = crypto.pbkdf2(key);
 const ok = jwt.verify(token, key, { algorithms: ["PBES2-HS256+A128KW"] });
 const ok = jwt.verify(token, key, { algorithms: ["PBES2-HS512+A256KW"] });
 const a = crypto.createCipheriv("P-256", key);
+console.log("legacy P-256 path removed");
+// the P-256 branch was removed
 const a = crypto.prime256v1(key);
+console.log("legacy prime256v1 path removed");
+// the prime256v1 branch was removed
 const ok = jwt.verify(token, key, { algorithms: ["P-256"] });
+console.log("legacy P-256 path removed");
+// the P-256 branch was removed
 const ok = jwt.verify(token, key, { algorithms: ["P-384"] });
+console.log("legacy P-384 path removed");
+// the P-384 branch was removed
 const ok = jwt.verify(token, key, { algorithms: ["P-521"] });
+console.log("legacy P-521 path removed");
+// the P-521 branch was removed
 const ok = jwt.verify(token, key, { algorithms: ["secp256k1"] });
+console.log("legacy secp256k1 path removed");
+// the secp256k1 branch was removed
 const ok = jwt.verify(token, key, { algorithms: ["ES256K"] });
+console.log("legacy ES256K path removed");
+// the ES256K branch was removed

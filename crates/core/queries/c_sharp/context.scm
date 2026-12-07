@@ -34,12 +34,12 @@
 (invocation_expression arguments: (argument_list) @flat.args) @flat.call
 
 ;; Console.WriteLine(...), String.Format(...),
-;; logger.LogInformation(...): the receiver is arbitrary, the
-;; member name carries the semantics.
+;; logger.LogInformation(...), Trace.TraceInformation(...): the
+;; receiver is arbitrary, the member name carries the semantics.
 (invocation_expression
   function: (member_access_expression name: (identifier) @prose.fn)
   arguments: (argument_list) @prose.args
-  (#match? @prose.fn "^(?i)(write|writeline|writeasync|writelineasync|format|log|loginformation|logwarning|logerror|logdebug|logtrace|logcritical|logformat|information|debug|info|warn|warning|error|fatal|trace|fail|print|println|printf)$"))
+  (#match? @prose.fn "^(?i)(write|writeline|writeasync|writelineasync|format|log|loginformation|logwarning|logerror|logdebug|logtrace|logcritical|logformat|traceinformation|tracewarning|traceerror|tracefail|information|debug|info|warn|warning|error|fatal|trace|fail|print|println|printf)$"))
 
 ;; Receiver attribution: obj.Method(...), and Type name =
 ;; initializer declarations (locals and fields share the

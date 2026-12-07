@@ -425,6 +425,32 @@ at no measured precision cost, and the reference is now the single
 place a new spelling must be added for the token layer to cover
 every ecosystem at once.
 
+### The reference-alias corpus after the prose-suppression default (rules 2026-12.12)
+
+The round that made prose suppression the engine default (a match
+of an algorithm or API-name rule inside a comment or a
+prose-classified string is dropped, `prose_evidence` the per-rule
+opt-out) re-measures the corpus, regenerated in the same round: an
+`ok` reference row whose `pqc` is `vulnerable` (the NIST curves,
+quantum-vulnerable per NIST IR 8547 while classically sound), an
+`ok` row's alias embedding a non-`ok` canonical (`DES-CFB`,
+`IDEA-OFB`, `twofish-cbc`, the JCA bare `AES` that resolves to
+`AES/ECB/PKCS5Padding`) now label expect lines - the generated
+label was wrong, not the engine. 653 expect, 1615 clean.
+
+| | A (line engine) | C (union) |
+|---|---|---|
+| Overall recall | 336/653 (51.5%) | 550/653 (84.2%) |
+| Clean lines flagged | 0/1615 | 0/1615 |
+
+The 167 log-string flags of the 202 are gone with the prose
+default; the 35 code-position flags resolved as 34 label fixes
+(the corpus now expects them) and one engine fix (the
+CBC-without-MAC hint no longer fires on authenticated
+encrypt-then-MAC compounds, RFC 7366). The original 584-expect
+surface keeps its 516 catches, and the test pins clean flags at
+zero on both engines.
+
 ## Appendix: commands run
 
 - Baseline reproduction: `env -u LD_LIBRARY_PATH cargo test -p

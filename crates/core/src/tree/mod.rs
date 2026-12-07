@@ -7,8 +7,10 @@
 //! discrimination analysis (a): a finding whose matched span sits
 //! inside a comment, or inside a prose string - an argument of a
 //! logging, printing or formatting call, or a standalone message -
-//! is suppressed when its rule opts in through `[rule.tree]`, and a
-//! receiver use duplicates its declaration's detection of the same
+//! is suppressed, by default for every rule whose evidence is an
+//! algorithm or API name and as declared in the rule's
+//! `[rule.tree]` block otherwise, and a receiver use duplicates
+//! its declaration's detection of the same
 //! rule collapses there. The fallback is total - a file with no
 //! grammar, a parse that runs past the timeout or a tree
 //! contaminated with `ERROR` nodes above the threshold yields "no
@@ -118,12 +120,14 @@ pub(crate) fn analyze_file_full(
 }
 
 /// Arbitrate the line matches of one file against its
-/// discrimination analysis: drop the matches whose rule opted in
-/// for the context they sit in (a comment, a prose string), then
-/// collapse the receiver uses whose declaration already carries
-/// the same rule's detection. Matches of rules without a tree
-/// block, and every match when there is no opinion, stand
-/// untouched, in the same order.
+/// discrimination analysis: drop the matches the prose suppression
+/// applies to (a comment, a prose string - by default for every
+/// rule whose evidence is an algorithm or API name, or as the rule's
+/// `[rule.tree]` block declares), then collapse the receiver uses
+/// whose declaration already carries the same rule's detection.
+/// Matches of the content categories without a tree block, of the
+/// `prose_evidence` opt-outs, and every match when there is no
+/// opinion, stand untouched, in the same order.
 pub(crate) fn arbitrate<'a>(
     analysis: Option<&Discrimination>,
     matches: Vec<(usize, crate::rules::LineMatch<'a>)>,
@@ -140,18 +144,21 @@ pub(crate) fn arbitrate<'a>(
             start..start + (line_match.span.1 - line_match.span.0)
         })
         .collect();
-    // Pass 1: the string and comment suppression of the rules that
-    // opted in. The other rules never consult the tree.
+    // Pass 1: the string and comment suppression. Every rule whose
+    // evidence is an algorithm or API name suppresses its prose and
+    // comment mentions by default; a rule's `[rule.tree]` block is
+    // the explicit per-rule control, and `prose_evidence` opts a
+    // rule out of the default (its evidence can legitimately be
+    // prose). The other rules - the content categories, the
+    // opt-outs - never consult the tree.
     let kept: Vec<bool> = matches
         .iter()
         .zip(&spans)
         .map(|((_, line_match), span)| {
-            let Some(spec) = &line_match.rule.rule.tree else {
-                return true;
-            };
+            let (suppress_comment, suppress_prose) = line_match.rule.rule.prose_suppression();
             match analysis.context(span.clone()) {
-                Context::Comment => !spec.suppress_in.iter().any(|c| c == "comment"),
-                Context::Prose => !spec.suppress_in.iter().any(|c| c == "string"),
+                Context::Comment => !suppress_comment,
+                Context::Prose => !suppress_prose,
                 Context::Code | Context::KeptString => true,
             }
         })

@@ -34,11 +34,13 @@
 
 (call_expression arguments: (arguments) @flat.args) @flat.call
 
-;; print(...), format(...): the printing calls of the language.
+;; print(...), format(...), debug(...), info(...): the printing
+;; calls and the direct loggers of the language (the debug, winston
+;; and pino packages called bare).
 (call_expression
   function: (identifier) @prose.fn
   arguments: (arguments) @prose.args
-  (#match? @prose.fn "^(?i)(print|println|printf|log|format)$"))
+  (#match? @prose.fn "^(?i)(print|println|printf|log|format|debug|info|warn|warning|error|err|fatal|trace)$"))
 
 ;; console.log(...), logger.info(...): the object is arbitrary, the
 ;; property name carries the semantics.

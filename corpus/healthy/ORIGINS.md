@@ -112,3 +112,26 @@ corpus/healthy`, measured as the union C against the line engine A.
   unchanged; the roadmap threshold (at most one per 1,000 files)
   still holds with the same margin note.
 
+
+## Prose-suppression re-measurement (December 7, 2026, at rules 2026-12.12)
+
+The prose suppression became the engine default: a match of an
+algorithm or API-name rule lying inside a comment or inside a
+string the discriminator classifies as prose (an argument of a
+logging, printing or formatting call, or a standalone message) is
+dropped, with a per-rule opt-out. The corpus re-measures at 118
+findings - one fewer than the union's 119.
+
+- Removed (1): `django/contrib/auth/hashers.py:378`, the
+  `SHA1-CALL` match on `PKCS5_PBKDF2_HMAC_SHA1().` inside the
+  `PBKDF2SHA1PasswordHasher` class docstring ("compatible with
+  other implementations of PBKDF2, such as openssl's
+  PKCS5_PBKDF2_HMAC_SHA1()"). A documentation mention, not a use;
+  the class's real SHA-1 use, `digest = hashlib.sha1` two lines
+  below, stays detected. Verdict: the removal is correct, the
+  discriminator classifies the docstring as prose.
+- Added: none.
+- The two phase 2 name-mention false positives at
+  `types_swagger_doc_generated.go:140` are unchanged (Go struct
+  tag strings are not prose positions the discriminator knows);
+  the measured false positives stay 2 over 2,906 files.

@@ -38,7 +38,7 @@
 (call_expression
   function: (selector_expression field: (field_identifier) @prose.fn)
   arguments: (argument_list) @prose.args
-  (#match? @prose.fn "^(?i)(print|printf|println|sprint|sprintln|sprintf|error|errorf|warn|warnf|warning|info|infof|debug|debugf|log|logf|logln|fatal|fatalf|panic|panicf|trace|vlog|vlogf)$"))
+  (#match? @prose.fn "^(?i)(print|printf|println|sprint|sprintln|sprintf|error|errorf|warn|warnf|warning|info|infof|debug|debugf|log|logf|logln|fatal|fatalf|fatalln|panic|panicf|panicln|trace|vlog|vlogf)$"))
 
 ;; Receiver attribution: obj.Method(...), and name := / var name =
 ;; declarations.

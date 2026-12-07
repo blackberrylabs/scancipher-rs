@@ -141,7 +141,11 @@ $a = openssl_encrypt($data, 'cast5-cbc', $key);
 $log->debug("legacy cast5-cbc path removed");
 // the cast5-cbc branch was removed
 $a = openssl_encrypt($data, 'CAMELLIA-128-CBC', $key);
+$log->debug("legacy CAMELLIA-128-CBC path removed");
+// the CAMELLIA-128-CBC branch was removed
 $a = openssl_encrypt($data, 'CAMELLIA-256-CBC', $key);
+$log->debug("legacy CAMELLIA-256-CBC path removed");
+// the CAMELLIA-256-CBC branch was removed
 $a = openssl_encrypt($data, 'SEED-CBC', $key);
 $log->debug("legacy SEED-CBC path removed");
 // the SEED-CBC branch was removed
@@ -149,9 +153,15 @@ $a = seed($data);
 $log->debug("legacy seed path removed");
 // the seed branch was removed
 $a = openssl_encrypt($data, 'ARIA-128-CBC', $key);
+$log->debug("legacy ARIA-128-CBC path removed");
+// the ARIA-128-CBC branch was removed
 $a = openssl_encrypt($data, 'ARIA-256-GCM', $key);
 $a = openssl_encrypt($data, 'SM4-CBC', $key);
+$log->debug("legacy SM4-CBC path removed");
+// the SM4-CBC branch was removed
 $a = openssl_encrypt($data, 'SM4-ECB', $key);
+$log->debug("legacy SM4-ECB path removed");
+// the SM4-ECB branch was removed
 $a = openssl_encrypt($data, 'SM4-GCM', $key);
 $a = openssl_encrypt($data, 'AES-128-ECB', $key);
 $log->debug("legacy AES-128-ECB path removed");
@@ -173,8 +183,12 @@ $log->debug("legacy aes-128-cbc path removed");
 // the aes-128-cbc branch was removed
 $a = openssl_encrypt($data, 'AES-128-CFB', $key);
 $a = openssl_encrypt($data, 'DES-CFB', $key);
+$log->debug("legacy DES-CFB path removed");
+// the DES-CFB branch was removed
 $a = openssl_encrypt($data, 'AES-128-OFB', $key);
 $a = openssl_encrypt($data, 'IDEA-OFB', $key);
+$log->debug("legacy IDEA-OFB path removed");
+// the IDEA-OFB branch was removed
 $a = openssl_encrypt($data, 'AES-128-CTR', $key);
 $a = openssl_encrypt($data, 'AES-128-XTS', $key);
 $a = openssl_encrypt($data, 'AES-256-XTS', $key);
@@ -189,6 +203,8 @@ $a = openssl_encrypt($data, 'ARIA-128-OCB', $key);
 $a = openssl_encrypt($data, 'AES-128-SIV', $key);
 $a = openssl_encrypt($data, 'AES-128-WRAP', $key);
 $a = openssl_encrypt($data, 'AES-128-CBC-HMAC-SHA1', $key);
+$log->debug("legacy AES-128-CBC-HMAC-SHA1 path removed");
+// the AES-128-CBC-HMAC-SHA1 branch was removed
 $a = openssl_encrypt($data, 'AES-128-CBC-HMAC-SHA256', $key);
 $a = openssl_encrypt($data, 'ChaCha20-Poly1305', $key);
 $a = openssl_encrypt($data, 'sodium_crypto_aead_xchacha20poly1305', $key);
@@ -279,9 +295,23 @@ $a = openssl_encrypt($data, 'secp224r1', $key);
 $log->debug("legacy secp224r1 path removed");
 // the secp224r1 branch was removed
 $a = openssl_encrypt($data, 'prime256v1', $key);
+$log->debug("legacy prime256v1 path removed");
+// the prime256v1 branch was removed
 $a = openssl_encrypt($data, 'P-256', $key);
+$log->debug("legacy P-256 path removed");
+// the P-256 branch was removed
 $a = openssl_encrypt($data, 'secp384r1', $key);
+$log->debug("legacy secp384r1 path removed");
+// the secp384r1 branch was removed
 $a = openssl_encrypt($data, 'secp521r1', $key);
+$log->debug("legacy secp521r1 path removed");
+// the secp521r1 branch was removed
 $a = openssl_encrypt($data, 'secp256k1', $key);
+$log->debug("legacy secp256k1 path removed");
+// the secp256k1 branch was removed
 $a = openssl_encrypt($data, 'brainpoolP256r1', $key);
+$log->debug("legacy brainpoolP256r1 path removed");
+// the brainpoolP256r1 branch was removed
 $a = openssl_encrypt($data, 'FRP256v1', $key);
+$log->debug("legacy FRP256v1 path removed");
+// the FRP256v1 branch was removed

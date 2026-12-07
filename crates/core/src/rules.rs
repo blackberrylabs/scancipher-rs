@@ -16,26 +16,20 @@ use serde::Deserialize;
 
 use crate::models::{PqcState, Severity};
 
-/// Version of the embedded rule set, bumped when rules change behavior.
-/// Version of the embedded rule set, bumped when rules change behavior.
-/// The catalog-coverage iteration widens the broken, weak-IV and
-/// randomness families (JCA Mac spellings, .NET provider classes,
-/// Node createHmac, RustCrypto Hmac type parameters, seeded PRNGs,
-/// key-derived IVs) and adds two tree analyses (`call_argument`,
-/// Version of the embedded rule set, bumped when rules change behavior.
-/// The catalog-coverage iteration widens the broken, weak-IV and
-/// randomness families (JCA Mac spellings, .NET provider classes,
-/// Node createHmac, RustCrypto Hmac type parameters, seeded PRNGs,
-/// key-derived IVs) and adds two tree analyses (`call_argument`,
-/// `argument_alias`); the secret-binding analysis (a strong name
-/// bound to a low-entropy literal) grows the hardcoded-secret
-/// recall; and the token-semantic union
-/// (docs/arbitration-token-semantics.md) joins the tree feature as
-/// a second detection basis: all of them change report content
-/// without retiring a rule, and the version rides along - the
-/// report id derives from it, so a baseline sees the change, not a
-/// silent drift.
-pub const RULES_VERSION: &str = "2026-12.11";
+/// Version of the embedded rule set, bumped when rules change
+/// behavior. The prose-suppression round makes the phase 2
+/// discrimination the engine default: a match of an algorithm or
+/// API-name rule lying inside a comment or inside a string the
+/// discriminator classifies as prose is suppressed, unless the rule
+/// opts out (`prose_evidence`) or carries its own `suppress_in`;
+/// the CBC-without-MAC hint stops firing on authenticated
+/// encrypt-then-MAC compounds; and the per-language prose-call
+/// allowlists grow the missing log APIs (Go's `log.Fatalln` and
+/// `log.Panicln`, .NET TraceSource, the direct JavaScript and
+/// TypeScript loggers). All of them change report content, and the
+/// version rides along - the report id derives from it, so a
+/// baseline sees the change, not a silent drift.
+pub const RULES_VERSION: &str = "2026-12.12";
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
     ("deprecated.toml", include_str!("../rules/deprecated.toml")),
@@ -645,6 +639,16 @@ pub struct Rule {
     /// At most two conditional alternatives (specification 6.5).
     #[serde(default)]
     pub alternatives: Vec<AlternativeSpec>,
+    /// True when the rule's evidence is content that legitimately
+    /// appears in prose - a message a logging call prints, a
+    /// docstring - so the engine's default prose suppression (a match
+    /// inside a comment or inside a string the discriminator
+    /// classifies as prose is dropped for every rule whose evidence
+    /// is an algorithm or API name) does not apply to it. Each
+    /// opt-out documents its reason next to the flag in the rule
+    /// file.
+    #[serde(default)]
+    pub prose_evidence: bool,
     /// Optional syntax-tree block (arbitration section 5). None is
     /// every rule's state today: the tree pass changes no rule's
     /// behavior until the rule opts in.
@@ -657,6 +661,37 @@ pub struct Rule {
 /// file extensions, never declared by a rule.
 pub const KNOWN_LANGUAGES: &[&str] =
     &["py", "js", "java", "go", "rs", "cs", "c", "php", "rb", "kt"];
+
+impl Rule {
+    /// The tree contexts this rule's findings are suppressed in:
+    /// (comment, prose string). A rule that declares a non-empty
+    /// `suppress_in` keeps its explicit per-context control. Every
+    /// other rule whose evidence is an algorithm or API name
+    /// suppresses both by default: a name mentioned in a comment or
+    /// a log message is prose, not a use, while a string argument of
+    /// any other call stays a finding (a crypto factory string names
+    /// the algorithm it selects). Rules whose evidence is content
+    /// rather than a name - hardcoded secrets and versioned
+    /// material, matched for their bytes - and rules that opt out
+    /// through `prose_evidence` keep everything.
+    pub fn prose_suppression(&self) -> (bool, bool) {
+        if let Some(spec) = &self.tree
+            && !spec.suppress_in.is_empty()
+        {
+            return (
+                spec.suppress_in.iter().any(|context| context == "comment"),
+                spec.suppress_in.iter().any(|context| context == "string"),
+            );
+        }
+        if self.prose_evidence
+            || self.category == "hardcoded-secret"
+            || self.category == "versioned-material"
+        {
+            return (false, false);
+        }
+        (true, true)
+    }
+}
 
 /// Compliance profile: selects profile-scoped rules and severity
 /// overrides (specification 6.7).
@@ -2004,6 +2039,7 @@ mod tests {
             to_confirm: false,
             profiles: Vec::new(),
             alternatives: Vec::new(),
+            prose_evidence: false,
             tree: None,
         }
     }

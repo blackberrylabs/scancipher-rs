@@ -7,9 +7,25 @@ crates/core/data/algorithms.toml: for every row whose category is not
 call, a constructor, a factory string, a constant), labeled expect
 with the row's category; the same alias also appears once inside a
 log string and once inside a comment, labeled clean - a prose or
-commented mention is not a use. For every `ok` row the aliases become
-clean code lines: a sound algorithm named the way code names it must
-stay silent.
+commented mention is not a use. For every `ok` row the alias becomes
+an expect line when the row or the alias itself names something the
+engine legitimately reports, and a clean code line otherwise: a
+sound algorithm named the way code names it must stay silent.
+
+An `ok` row whose `pqc` is `vulnerable` (the NIST curves, quantum
+vulnerable per NIST IR 8547 while classically sound) yields expect
+lines labeled quantum-risk: the engine reports every classical
+asymmetric use - curve parameters included - as a migration item.
+An `ok` row's alias that embeds the canonical name of a non-`ok`
+reference row (the CFB row's `DES-CFB`, the OFB row's `IDEA-OFB`,
+the Twofish row's `twofish-cbc`) yields an expect line with that
+row's category: the compound genuinely uses the inner algorithm or
+mode. A JCA `Cipher.getInstance("AES")` line (the java bucket's bare
+`AES`) yields an expect line labeled weak-mode: the JDK resolves
+the bare transformation to `AES/ECB/PKCS5Padding`, so the line is an
+ECB use. The aliases of an authenticated construction row (the
+`AES-CBC-HMAC` row, RFC 7366 encrypt-then-MAC) stay clean: the
+compound carries its own MAC.
 
 The corpus is a measurement, not a gate: an expect line an engine
 misses is a coverage datum (an ambiguous spelling without a crypto
@@ -271,6 +287,76 @@ def code_line(ecosystem: str, family: str, alias: str) -> str:
     raise ValueError(f"unknown ecosystem {ecosystem}")
 
 
+def nonok_canonicals(rows: list[dict]) -> dict[str, str]:
+    """The canonical names of the non-`ok` reference rows, lowercased,
+    with the row's category: the names an `ok` row's alias must not
+    embed to stay clean."""
+    return {
+        row["canonical"].lower(): row["category"]
+        for row in rows
+        if row["category"] != "ok"
+    }
+
+
+def embeds_nonok(alias: str, canonicals: dict[str, str]) -> str | None:
+    """The category of the longest non-`ok` canonical name the alias
+    embeds as a bounded segment (`DES-CFB` embeds `DES`,
+    `CAMELLIA-128-CBC` embeds `CBC`), or None. A bounded segment is
+    preceded by the start or a separator and followed by the end or
+    a separator, so `SHA-256` does not embed `SHA-1`."""
+    best: str | None = None
+    best_category = ""
+    for name, category in canonicals.items():
+        start = 0
+        while True:
+            found = alias.lower().find(name, start)
+            if found < 0:
+                break
+            end = found + len(name)
+            before_ok = found == 0 or alias[found - 1] in "-_/ "
+            after_ok = end >= len(alias) or alias[end] in "-_/ "
+            if before_ok and after_ok and (best is None or len(name) > len(best)):
+                best = name
+                best_category = category
+            start = found + 1
+    if best is None:
+        return None
+    return best_category
+
+
+def expect_label(row: dict, ecosystem: str, alias: str, canonicals: dict[str, str]) -> str | None:
+    """The finding category one alias's code line must carry, or None
+    when the line is clean. A non-`ok` row labels its aliases with
+    its own category. An `ok` row's alias stays clean unless the row
+    or the alias itself names something the engine legitimately
+    reports (see the module docstring)."""
+    category = row["category"]
+    if category != "ok":
+        return category
+    # Quantum-vulnerable parameters (NIST IR 8547: classical ECC
+    # deprecated after 2030): the row cites the migration deadline,
+    # and the engine reports every use as a migration item.
+    if row.get("pqc") == "vulnerable" or row.get("quantum") == "vulnerable":
+        return "quantum-risk"
+    # An authenticated construction (RFC 7366 encrypt-then-MAC)
+    # carries its own MAC, so the mode its compound names is
+    # covered; a deprecated inner algorithm it names still applies.
+    if "HMAC" in row["canonical"]:
+        inner = {name: cat for name, cat in canonicals.items() if cat != "weak-mode"}
+        return embeds_nonok(alias, inner)
+    # A compound embedding a non-`ok` canonical genuinely uses the
+    # inner algorithm or mode.
+    embedded = embeds_nonok(alias, canonicals)
+    if embedded is not None:
+        return embedded
+    # The JCA resolves the bare `AES` transformation to
+    # `AES/ECB/PKCS5Padding` (JDK standard names): the generated
+    # Cipher.getInstance line is an ECB use.
+    if ecosystem == "java" and alias == "AES":
+        return "weak-mode"
+    return None
+
+
 def generate() -> None:
     rows = tomllib.loads(REFERENCE.read_text())["algorithm"]
     # The generated files: language -> list of (text, expect-or-clean
@@ -290,14 +376,15 @@ def generate() -> None:
         lines.append((text, record))
         return index
 
+    canonicals = nonok_canonicals(rows)
     for row in rows:
-        category = row["category"]
         for ecosystem, aliases in row.get("aliases", {}).items():
             language = FILES.get(ecosystem)
             if language is None:
                 continue
             for alias in aliases:
-                if category == "ok":
+                label = expect_label(row, ecosystem, alias, canonicals)
+                if label is None:
                     # A sound algorithm named the way code names it
                     # stays silent.
                     line = add(
@@ -319,7 +406,7 @@ def generate() -> None:
                     language,
                     code_line(ecosystem, row.get("family", ""), alias),
                     {
-                        "category": category,
+                        "category": label,
                         "ecosystem": ecosystem,
                         "alias": alias,
                         "canonical": row["canonical"],
@@ -329,7 +416,7 @@ def generate() -> None:
                     {
                         "file": f"{language}/reference_aliases.{EXT[language]}",
                         "line": line,
-                        "category": category,
+                        "category": label,
                         "algorithm": row["canonical"],
                         "ecosystem": ecosystem,
                         "alias": alias,
@@ -378,9 +465,10 @@ def generate() -> None:
 
     labels = ["# Reference-alias corpus labels: generated by",
               "# scripts/make_reference_alias_corpus.py; expect entries carry the",
-              "# reference row's category, the ecosystem and the alias they",
-              "# measure, clean entries the ok-row aliases and the log and",
-              "# comment mentions. Same shape as the blind corpora labels.",
+              "# finding category the reference row (or the embedded non-ok name)",
+              "# assigns, the ecosystem and the alias they measure, clean entries",
+              "# the sound ok-row aliases and the log and comment mentions.",
+              "# Same shape as the blind corpora labels.",
               ""]
     for expect in expects:
         labels.append("[[expect]]")
@@ -399,10 +487,29 @@ def generate() -> None:
         labels.append(f'alias = "{clean["alias"]}"')
         labels.append("")
     (CORPUS / "labels.toml").write_text("\n".join(labels))
+    write_sums()
     print(
         f"reference-alias corpus: {len(expects)} expect, {len(cleans)} clean, "
         f"{len(files)} files"
     )
+
+
+def write_sums() -> None:
+    """Rewrite the corpus's SHA256SUMS (the checksum test freezes the
+    generated files, so the sums ride along with every
+    regeneration)."""
+    import hashlib
+
+    entries = []
+    for path in sorted(CORPUS.rglob("reference_aliases.*")):
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        relative = f"./{path.relative_to(CORPUS).as_posix()}"
+        entries.append(f"{digest}  {relative}")
+    labels = CORPUS / "labels.toml"
+    digest = hashlib.sha256(labels.read_bytes()).hexdigest()
+    entries.append(f"{digest}  ./labels.toml")
+    entries.sort(key=lambda line: line.split("  ")[1])
+    (CORPUS / "SHA256SUMS").write_text("\n".join(entries) + "\n")
 
 
 EXT = {

@@ -473,9 +473,42 @@ fn strip_volatile(mut value: Value) -> Value {
     value
 }
 
+/// Scan the labeled corpus the way the CLI is run from the
+/// repository root when regenerating: through the root itself, so
+/// `target.root` is the relative corpus path and the report id
+/// hashes the same bytes the CLI hashes. The process working
+/// directory moves to the repository root for the duration of the
+/// scan only - the release runbook regenerates through this single
+/// test invocation, and every other path the phase 3 suite uses is
+/// absolute, so the move is invisible to the tests running
+/// alongside.
+fn golden_scan() -> ScanReport {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let previous = std::env::current_dir().expect("the working directory reads");
+    std::env::set_current_dir(&repo).expect("the repository root is a directory");
+    let report = scan_repo(Path::new("corpus/labeled"), &ScanOptions::default())
+        .expect("the corpus scans through the repository root");
+    std::env::set_current_dir(&previous).expect("the working directory is restored");
+    report
+}
+
 #[test]
 fn golden_reports_validate_and_stay_frozen() {
-    let report = scan(&corpus_path());
+    // Regeneration writes exactly what the CLI produces from the
+    // repository root: the report of `scancipher-rs --format
+    // json|cbom|sarif --output ... corpus/labeled` run there, byte
+    // for byte - the relative `corpus/labeled` root and the struct
+    // field order the CLI's own renderer emits. The parity is
+    // pinned from the CLI side by the export-parity test of the
+    // `scancipher-rs` crate, which runs the binary from the
+    // repository root and compares its output to the committed
+    // goldens.
+    let regenerate = std::env::var_os("SCANCIPHER_REGENERATE").is_some();
+    let report = if regenerate {
+        golden_scan()
+    } else {
+        scan(&corpus_path())
+    };
     let cbom = to_cbom(&report);
     let sarif = to_sarif(&report);
     let json = serde_json::to_value(&report).unwrap();
@@ -494,23 +527,39 @@ fn golden_reports_validate_and_stay_frozen() {
 
     // Golden comparison, volatile fields aside. Regeneration writes
     // only the goldens that drifted (volatile fields aside), so the
-    // committed timestamps of unchanged reports stay put:
+    // committed timestamps of unchanged reports stay put, and the
+    // written bytes are the CLI's own serialization of the report -
+    // not a re-serialized JSON value, whose map ordering differs
+    // from the CLI output:
     // SCANCIPHER_REGENERATE=1 cargo test -p scancipher-core --test phase3
     let expected = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../corpus/expected");
-    for (name, actual) in [
+    let rendered: [(&str, String); 3] = [
+        (
+            "labeled.report.json",
+            serde_json::to_string_pretty(&report).unwrap(),
+        ),
+        (
+            "labeled.cbom.json",
+            serde_json::to_string_pretty(&cbom).unwrap(),
+        ),
+        (
+            "labeled.sarif.json",
+            serde_json::to_string_pretty(&sarif).unwrap(),
+        ),
+    ];
+    let actual_values: [(&str, Value); 3] = [
         ("labeled.report.json", json),
-        ("labeled.cbom.json", cbom),
-        ("labeled.sarif.json", sarif),
-    ] {
+        ("labeled.cbom.json", serde_json::to_value(&cbom).unwrap()),
+        ("labeled.sarif.json", serde_json::to_value(&sarif).unwrap()),
+    ];
+    for (index, (name, _)) in rendered.iter().enumerate() {
         let path = expected.join(name);
         let golden = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("golden report {name} exists: {e}"));
         let golden: Value = serde_json::from_str(&golden).unwrap();
-        if std::env::var_os("SCANCIPHER_REGENERATE").is_some()
-            && strip_volatile(actual.clone()) != strip_volatile(golden.clone())
-        {
-            let pretty = serde_json::to_string_pretty(&actual).unwrap();
-            std::fs::write(&path, pretty + "\n")
+        let (_, actual) = &actual_values[index];
+        if regenerate && strip_volatile(actual.clone()) != strip_volatile(golden.clone()) {
+            std::fs::write(&path, &rendered[index].1)
                 .unwrap_or_else(|e| panic!("golden report {name} regenerates: {e}"));
             continue;
         }

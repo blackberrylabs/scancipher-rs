@@ -179,13 +179,14 @@ jobs:
           # The healthy corpus count follows the rule table and the
           # detection bases: the library-family widening (rules
           # 2026-12.3 and 2026-12.4) grew it from the line engine's
-          # 53 (documented in corpus/healthy/ORIGINS.md) to 84, and
-          # the token-semantic union (rules 2026-12.10,
-          # docs/arbitration-token-semantics.md) adds 35 true
+          # 53 (documented in corpus/healthy/ORIGINS.md) to 84, the
+          # token-semantic union (rules 2026-12.10) added 35 true
           # detections (django password-hashers, checksum and
-          # database-function machinery, fixed-seed PRNGs),
-          # re-measured in ORIGINS.md.
-          expect_healthy="119 findings (1 critical, 43 high, 70 medium, 0 low, 5 info, 0 suppressed) - quantum exposure: legacy-only"
+          # database-function machinery, fixed-seed PRNGs), and the
+          # prose-suppression default (rules 2026-12.12) removed the
+          # one docstring mention the count carried - a
+          # documentation position, re-measured in ORIGINS.md.
+          expect_healthy="118 findings (1 critical, 42 high, 70 medium, 0 low, 5 info, 0 suppressed) - quantum exposure: legacy-only"
           code=0
           out=$("$bin" --quiet --fail-severity critical corpus/labeled) || code=$?
           [ "$code" -eq 1 ] || { echo "labeled corpus: expected exit 1, got $code"; exit 1; }

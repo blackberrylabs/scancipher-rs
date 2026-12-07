@@ -42,7 +42,16 @@ severity = "low"
 to_confirm = true
 algorithm = "CBC"
 pqc = "n/a"
-pattern = "(?i)mode[_]?cbc|[-/]cbc\\b|[\"']cbc[\"']"
+# A compound cipher name that carries its own authenticator
+# (`AES-128-CBC-HMAC-SHA256`, the encrypt-then-MAC constructions of
+# RFC 7366 and the TLS cipher suites) is authenticated by
+# construction: the "without MAC" hint must not fire on it. The
+# regex crate has no lookahead, so the terminator excludes the
+# `-HMAC` continuation character by character: everything after
+# `-CBC` matches except a following `-HMAC...` (the plain regex
+# engine cannot express this negation, the complement enumeration
+# does).
+pattern = "(?i)mode[_]?cbc|[-/]cbc(?:$|[^-]|-[^h]|-h[^m]|-hm[^a]|-hma[^c]|-hmac[^-])|[\"']cbc[\"']"
 title = "CBC mode without MAC (to confirm)"
 recommendation = "CBC without authentication is vulnerable to padding oracles. Confirm the encrypted data reaches an HMAC or an AEAD; if not, switch to AES-GCM."
 replacement = "AES-GCM"

@@ -83,5 +83,11 @@ var a = elliptic.P224
 log.Printf("legacy %s path removed", "elliptic.P224")
 // the elliptic.P224 branch was removed
 var a = elliptic.P256
+log.Printf("legacy %s path removed", "elliptic.P256")
+// the elliptic.P256 branch was removed
 var a = elliptic.P384
+log.Printf("legacy %s path removed", "elliptic.P384")
+// the elliptic.P384 branch was removed
 var a = elliptic.P521
+log.Printf("legacy %s path removed", "elliptic.P521")
+// the elliptic.P521 branch was removed

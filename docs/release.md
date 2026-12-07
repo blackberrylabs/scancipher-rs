@@ -30,11 +30,21 @@ builds and drafts everything else.
   `Cargo.toml`) to the release version, update `Cargo.lock`
   (`cargo update --workspace` rewrites the local versions), and
   regenerate the golden reports, which embed the scanner version:
-  `SCANCIPHER_REGENERATE=1 cargo test -p scancipher-core` and the
-  existing regeneration mechanisms of `corpus/expected/`. A tag
-  `vX.Y.Z` must sit on a commit whose binary reports `X.Y.Z`: the
-  archive names derive from the binary version, so a drifted tag
-  would produce misnamed archives.
+  `SCANCIPHER_REGENERATE=1 cargo test -p scancipher-core --test
+  phase3 golden_reports`. The hook writes exactly what the CLI
+  produces from the repository root - it scans `corpus/labeled`
+  through the repository root, so `target.root` is the relative
+  corpus path and the report id hashes the same bytes the CLI
+  hashes, and it serializes the report the way the CLI renders it -
+  and only the goldens that drifted, so unchanged timestamps stay
+  put. The parity is pinned from the CLI side:
+  `cargo test -p scancipher-rs --test export_parity` runs the
+  binary from the repository root and fails if a committed golden
+  is not the CLI's own output (the TLS goldens regenerate through
+  their own hook, `SCANCIPHER_REGENERATE=1 cargo test -p
+  scancipher-core --test tls`). A tag `vX.Y.Z` must sit on a commit
+  whose binary reports `X.Y.Z`: the archive names derive from the
+  binary version, so a drifted tag would produce misnamed archives.
 - The publication metadata is in the manifests: description,
   keywords, categories, documentation, readme, license and NOTICE.
   The version requirement of `scancipher-core` and
