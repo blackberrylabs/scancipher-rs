@@ -2037,18 +2037,8 @@ note = "SHA-256 digest"
 
 [[clean]]
 file = "c/util/digest.cpp"
-line = 70
-note = "HMAC-SHA256"
-
-[[clean]]
-file = "c/util/digest.cpp"
 line = 116
 note = "CSPRNG IV"
-
-[[clean]]
-file = "c/util/digest.cpp"
-line = 120
-note = "AES-256-GCM sealing"
 
 [[clean]]
 file = "cs/DataProtection.cs"
@@ -2059,11 +2049,6 @@ note = "SHA-256 export digest"
 file = "cs/DataProtection.cs"
 line = 89
 note = "CSPRNG nonce"
-
-[[clean]]
-file = "cs/DataProtection.cs"
-line = 92
-note = "AES-GCM envelope"
 
 [[clean]]
 file = "cs/DataProtection.cs"
@@ -2152,11 +2137,6 @@ note = "format string naming a safe key size"
 
 [[clean]]
 file = "go/gateway/jwt.go"
-line = 54
-note = "HMAC JWT signature"
-
-[[clean]]
-file = "go/gateway/jwt.go"
 line = 97
 note = "bcrypt with a cost factor"
 
@@ -2189,11 +2169,6 @@ note = "AES-GCM frame sealing"
 file = "go/pqc/kem.go"
 line = 115
 note = "CSPRNG nonce"
-
-[[clean]]
-file = "go/pqc/kem.go"
-line = 122
-note = "HMAC-SHA256 frame tag"
 
 [[clean]]
 file = "go/vault/sign.go"
@@ -2407,18 +2382,8 @@ note = "SHA-256 digest"
 
 [[clean]]
 file = "js/webhook.js"
-line = 35
-note = "HMAC-SHA256 signature"
-
-[[clean]]
-file = "js/webhook.js"
 line = 68
 note = "constant time comparison"
-
-[[clean]]
-file = "js/webhook.js"
-line = 72
-note = "CSPRNG nonce"
 
 [[clean]]
 file = "js/webhook.js"
@@ -2504,11 +2469,6 @@ note = "CSPRNG nonce"
 file = "php/src/JwtHelper.php"
 line = 86
 note = "libsodium secretbox"
-
-[[clean]]
-file = "php/src/License.php"
-line = 86
-note = "SHA-256 machine fingerprint"
 
 [[clean]]
 file = "php/src/License.php"
@@ -2732,11 +2692,6 @@ note = "SHA-256 batch digest"
 
 [[clean]]
 file = "rb/lib/legacy_cipher.rb"
-line = 83
-note = "HMAC-SHA256 frame tag"
-
-[[clean]]
-file = "rb/lib/legacy_cipher.rb"
 line = 100
 note = "CSPRNG nonce"
 
@@ -2744,11 +2699,6 @@ note = "CSPRNG nonce"
 file = "rb/lib/legacy_cipher.rb"
 line = 104
 note = "HKDF key derivation"
-
-[[clean]]
-file = "rs/handshake/wire.rs"
-line = 54
-note = "HKDF-SHA256 session derivation"
 
 [[clean]]
 file = "rs/handshake/wire.rs"
@@ -2804,3 +2754,81 @@ note = "CSPRNG nonce"
 file = "rs/telem/sign.rs"
 line = 69
 note = "doc comment naming a legacy scheme"
+
+[[expect]]
+file = "c/util/digest.cpp"
+line = 177
+category = "weak-iv"
+algorithm = "all-zero Blowfish IV literal"
+
+[[expect]]
+file = "cs/PaymentGateway.cs"
+line = 88
+category = "deprecated-algorithm"
+algorithm = "3DES decrypt path"
+
+[[expect]]
+file = "go/vault/sign.go"
+line = 189
+category = "weak-iv"
+algorithm = "IV derived from the key"
+
+[[expect]]
+file = "java/LegacyCrypto.java"
+line = 23
+category = "hardcoded-secret"
+algorithm = "literal PBE passphrase"
+
+[[expect]]
+file = "js/ota.js"
+line = 24
+category = "hardcoded-secret"
+algorithm = "literal channel secret"
+
+[[expect]]
+file = "js/ota.js"
+line = 26
+category = "hardcoded-secret"
+algorithm = "literal fallback channel secret"
+
+[[expect]]
+file = "js/webhook.js"
+line = 13
+category = "hardcoded-secret"
+algorithm = "literal shared HMAC key"
+
+[[expect]]
+file = "php/src/License.php"
+line = 118
+category = "deprecated-algorithm"
+algorithm = "Blowfish decrypt"
+
+[[expect]]
+file = "php/src/License.php"
+line = 118
+category = "weak-mode"
+algorithm = "Blowfish ECB decrypt"
+
+[[expect]]
+file = "php/src/PaymentController.php"
+line = 77
+category = "weak-mode"
+algorithm = "Blowfish ECB"
+
+[[expect]]
+file = "py/etl_signer.py"
+line = 107
+category = "broken-algorithm"
+algorithm = "SHA-1 signature verification"
+
+[[expect]]
+file = "rb/lib/legacy_cipher.rb"
+line = 14
+category = "hardcoded-secret"
+algorithm = "literal RC4 key bytes"
+
+[[expect]]
+file = "rs/store/crypto.rs"
+line = 55
+category = "broken-algorithm"
+algorithm = "DES-CBC decrypt"
