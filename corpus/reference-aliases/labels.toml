@@ -3598,6 +3598,14 @@ ecosystem = "php"
 alias = "sodium_crypto_kx"
 
 [[expect]]
+file = "php/reference_aliases.php"
+line = 251
+category = "quantum-risk"
+algorithm = "X25519"
+ecosystem = "php"
+alias = "sodium_crypto_scalarmult"
+
+[[expect]]
 file = "rb/reference_aliases.rb"
 line = 53
 category = "quantum-risk"
@@ -3632,6 +3640,22 @@ alias = "crypto_scalarmult_curve25519"
 [[expect]]
 file = "c/reference_aliases.c"
 line = 78
+category = "quantum-risk"
+algorithm = "X25519"
+ecosystem = "c"
+alias = "crypto_scalarmult"
+
+[[expect]]
+file = "c/reference_aliases.c"
+line = 81
+category = "quantum-risk"
+algorithm = "X25519"
+ecosystem = "c"
+alias = "crypto_scalarmult_base"
+
+[[expect]]
+file = "c/reference_aliases.c"
+line = 84
 category = "quantum-risk"
 algorithm = "X25519"
 ecosystem = "c"
@@ -3703,7 +3727,7 @@ alias = "curve448-sha512"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 81
+line = 87
 category = "quantum-risk"
 algorithm = "X448"
 ecosystem = "c"
@@ -3863,7 +3887,7 @@ alias = "crypto/mlkem"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 84
+line = 90
 category = "pqc-detected"
 algorithm = "ML-KEM-768"
 ecosystem = "c"
@@ -3871,7 +3895,7 @@ alias = "OQS ML-KEM"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 87
+line = 93
 category = "pqc-detected"
 algorithm = "ML-KEM-768"
 ecosystem = "c"
@@ -3919,7 +3943,7 @@ alias = "MLKEM1024"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 90
+line = 96
 category = "pqc-detected"
 algorithm = "Kyber"
 ecosystem = "c"
@@ -3983,7 +4007,7 @@ alias = "hqc-kem"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 93
+line = 99
 category = "pqc-detected"
 algorithm = "HQC"
 ecosystem = "c"
@@ -4031,7 +4055,7 @@ alias = "frodo-kem"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 96
+line = 102
 category = "pqc-detected"
 algorithm = "FrodoKEM"
 ecosystem = "c"
@@ -4063,7 +4087,7 @@ alias = "Frodo976"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 99
+line = 105
 category = "pqc-detected"
 algorithm = "Classic-McEliece"
 ecosystem = "c"
@@ -4095,7 +4119,7 @@ alias = "mceliece6688128"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 255
+line = 258
 category = "broken-algorithm"
 algorithm = "DES-crypt"
 ecosystem = "php"
@@ -4207,7 +4231,7 @@ alias = "random.randint"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 105
+line = 111
 category = "insecure-randomness"
 algorithm = "Mersenne Twister"
 ecosystem = "c"
@@ -4311,7 +4335,7 @@ alias = "crypto.getRandomValues"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 108
+line = 114
 category = "insecure-randomness"
 algorithm = "libc rand"
 ecosystem = "c"
@@ -4319,7 +4343,7 @@ alias = "rand"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 111
+line = 117
 category = "insecure-randomness"
 algorithm = "libc rand"
 ecosystem = "c"
@@ -4327,7 +4351,7 @@ alias = "srand"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 114
+line = 120
 category = "insecure-randomness"
 algorithm = "libc rand"
 ecosystem = "c"
@@ -4391,7 +4415,7 @@ alias = "fastrand"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 258
+line = 261
 category = "insecure-randomness"
 algorithm = "mt_rand"
 ecosystem = "php"
@@ -4399,7 +4423,7 @@ alias = "mt_rand"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 261
+line = 264
 category = "insecure-randomness"
 algorithm = "mt_rand"
 ecosystem = "php"
@@ -4407,7 +4431,7 @@ alias = "uniqid"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 264
+line = 267
 category = "insecure-randomness"
 algorithm = "mt_rand"
 ecosystem = "php"
@@ -4415,7 +4439,7 @@ alias = "str_shuffle"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 267
+line = 270
 category = "insecure-randomness"
 algorithm = "mt_rand"
 ecosystem = "php"
@@ -4455,7 +4479,7 @@ alias = "secp112r2"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 270
+line = 273
 category = "short-key"
 algorithm = "secp112r1"
 ecosystem = "openssl"
@@ -4463,7 +4487,7 @@ alias = "secp112r1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 273
+line = 276
 category = "short-key"
 algorithm = "secp112r1"
 ecosystem = "openssl"
@@ -4511,7 +4535,7 @@ alias = "secp128r2"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 276
+line = 279
 category = "short-key"
 algorithm = "secp128r1"
 ecosystem = "openssl"
@@ -4519,7 +4543,7 @@ alias = "secp128r1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 279
+line = 282
 category = "short-key"
 algorithm = "secp128r1"
 ecosystem = "openssl"
@@ -4575,7 +4599,7 @@ alias = "secp160k1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 282
+line = 285
 category = "short-key"
 algorithm = "secp160r1"
 ecosystem = "openssl"
@@ -4583,7 +4607,7 @@ alias = "secp160r1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 285
+line = 288
 category = "short-key"
 algorithm = "secp160r1"
 ecosystem = "openssl"
@@ -4631,7 +4655,7 @@ alias = "secp192k1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 288
+line = 291
 category = "short-key"
 algorithm = "secp192r1"
 ecosystem = "openssl"
@@ -4639,7 +4663,7 @@ alias = "prime192v1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 291
+line = 294
 category = "short-key"
 algorithm = "secp192r1"
 ecosystem = "openssl"
@@ -4679,7 +4703,7 @@ alias = "p192"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 117
+line = 123
 category = "short-key"
 algorithm = "secp192r1"
 ecosystem = "c"
@@ -4735,7 +4759,7 @@ alias = "secp224k1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 294
+line = 297
 category = "short-key"
 algorithm = "secp224r1"
 ecosystem = "openssl"
@@ -4807,7 +4831,7 @@ alias = "P-256"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 297
+line = 300
 category = "quantum-risk"
 algorithm = "secp256r1"
 ecosystem = "openssl"
@@ -4815,7 +4839,7 @@ alias = "prime256v1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 300
+line = 303
 category = "quantum-risk"
 algorithm = "secp256r1"
 ecosystem = "openssl"
@@ -4887,7 +4911,7 @@ alias = "P-256"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 120
+line = 126
 category = "quantum-risk"
 algorithm = "secp256r1"
 ecosystem = "c"
@@ -4895,7 +4919,7 @@ alias = "MBEDTLS_ECP_DP_SECP256R1"
 
 [[expect]]
 file = "c/reference_aliases.c"
-line = 123
+line = 129
 category = "quantum-risk"
 algorithm = "secp256r1"
 ecosystem = "c"
@@ -4951,7 +4975,7 @@ alias = "P-384"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 303
+line = 306
 category = "quantum-risk"
 algorithm = "secp384r1"
 ecosystem = "openssl"
@@ -5039,7 +5063,7 @@ alias = "P-521"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 306
+line = 309
 category = "quantum-risk"
 algorithm = "secp521r1"
 ecosystem = "openssl"
@@ -5119,7 +5143,7 @@ alias = "secp256k1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 309
+line = 312
 category = "quantum-risk"
 algorithm = "secp256k1"
 ecosystem = "openssl"
@@ -5175,7 +5199,7 @@ alias = "brainpoolP256r1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 312
+line = 315
 category = "quantum-risk"
 algorithm = "brainpoolP256r1"
 ecosystem = "openssl"
@@ -5199,7 +5223,7 @@ alias = "brainpoolP256r1"
 
 [[expect]]
 file = "php/reference_aliases.php"
-line = 315
+line = 318
 category = "quantum-risk"
 algorithm = "FRP256v1"
 ecosystem = "openssl"
@@ -12232,6 +12256,18 @@ ecosystem = "php"
 alias = "sodium_crypto_kx"
 
 [[clean]]
+file = "php/reference_aliases.php"
+line = 252
+ecosystem = "php"
+alias = "sodium_crypto_scalarmult"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 253
+ecosystem = "php"
+alias = "sodium_crypto_scalarmult"
+
+[[clean]]
 file = "rb/reference_aliases.rb"
 line = 54
 ecosystem = "ruby"
@@ -12283,11 +12319,35 @@ alias = "crypto_scalarmult_curve25519"
 file = "c/reference_aliases.c"
 line = 79
 ecosystem = "c"
-alias = "EVP_PKEY_X25519"
+alias = "crypto_scalarmult"
 
 [[clean]]
 file = "c/reference_aliases.c"
 line = 80
+ecosystem = "c"
+alias = "crypto_scalarmult"
+
+[[clean]]
+file = "c/reference_aliases.c"
+line = 82
+ecosystem = "c"
+alias = "crypto_scalarmult_base"
+
+[[clean]]
+file = "c/reference_aliases.c"
+line = 83
+ecosystem = "c"
+alias = "crypto_scalarmult_base"
+
+[[clean]]
+file = "c/reference_aliases.c"
+line = 85
+ecosystem = "c"
+alias = "EVP_PKEY_X25519"
+
+[[clean]]
+file = "c/reference_aliases.c"
+line = 86
 ecosystem = "c"
 alias = "EVP_PKEY_X25519"
 
@@ -12389,13 +12449,13 @@ alias = "curve448-sha512"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 82
+line = 88
 ecosystem = "c"
 alias = "EVP_PKEY_X448"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 83
+line = 89
 ecosystem = "c"
 alias = "EVP_PKEY_X448"
 
@@ -12629,25 +12689,25 @@ alias = "crypto/mlkem"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 85
+line = 91
 ecosystem = "c"
 alias = "OQS ML-KEM"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 86
+line = 92
 ecosystem = "c"
 alias = "OQS ML-KEM"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 88
+line = 94
 ecosystem = "c"
 alias = "OQS_TEST_ALGS=ML-KEM-768"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 89
+line = 95
 ecosystem = "c"
 alias = "OQS_TEST_ALGS=ML-KEM-768"
 
@@ -12713,13 +12773,13 @@ alias = "MLKEM1024"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 91
+line = 97
 ecosystem = "c"
 alias = "Kyber"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 92
+line = 98
 ecosystem = "c"
 alias = "Kyber"
 
@@ -12809,13 +12869,13 @@ alias = "hqc-kem"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 94
+line = 100
 ecosystem = "c"
 alias = "HQC"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 95
+line = 101
 ecosystem = "c"
 alias = "HQC"
 
@@ -12881,13 +12941,13 @@ alias = "frodo-kem"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 97
+line = 103
 ecosystem = "c"
 alias = "FrodoKEM"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 98
+line = 104
 ecosystem = "c"
 alias = "FrodoKEM"
 
@@ -12929,13 +12989,13 @@ alias = "Frodo976"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 100
+line = 106
 ecosystem = "c"
 alias = "Classic-McEliece"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 101
+line = 107
 ecosystem = "c"
 alias = "Classic-McEliece"
 
@@ -13001,7 +13061,7 @@ alias = "hkdf"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 102
+line = 108
 ecosystem = "c"
 alias = "crypto_kdf"
 
@@ -13049,7 +13109,7 @@ alias = "pbkdf2"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 251
+line = 254
 ecosystem = "php"
 alias = "hash_pbkdf2"
 
@@ -13097,19 +13157,19 @@ alias = "argon2"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 252
+line = 255
 ecosystem = "php"
 alias = "sodium_crypto_pwhash"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 253
+line = 256
 ecosystem = "php"
 alias = "password_hash"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 103
+line = 109
 ecosystem = "c"
 alias = "crypto_pwhash"
 
@@ -13145,13 +13205,13 @@ alias = "scrypt"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 254
+line = 257
 ecosystem = "php"
 alias = "sodium_crypto_pwhash_scryptsalsa208sha256"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 104
+line = 110
 ecosystem = "c"
 alias = "crypto_pwhash_scryptsalsa208sha256"
 
@@ -13181,13 +13241,13 @@ alias = "yescrypt"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 256
+line = 259
 ecosystem = "php"
 alias = "crypt"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 257
+line = 260
 ecosystem = "php"
 alias = "crypt"
 
@@ -13385,13 +13445,13 @@ alias = "random.randint"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 106
+line = 112
 ecosystem = "c"
 alias = "mt19937"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 107
+line = 113
 ecosystem = "c"
 alias = "mt19937"
 
@@ -13541,37 +13601,37 @@ alias = "crypto.getRandomValues"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 109
-ecosystem = "c"
-alias = "rand"
-
-[[clean]]
-file = "c/reference_aliases.c"
-line = 110
-ecosystem = "c"
-alias = "rand"
-
-[[clean]]
-file = "c/reference_aliases.c"
-line = 112
-ecosystem = "c"
-alias = "srand"
-
-[[clean]]
-file = "c/reference_aliases.c"
-line = 113
-ecosystem = "c"
-alias = "srand"
-
-[[clean]]
-file = "c/reference_aliases.c"
 line = 115
+ecosystem = "c"
+alias = "rand"
+
+[[clean]]
+file = "c/reference_aliases.c"
+line = 116
+ecosystem = "c"
+alias = "rand"
+
+[[clean]]
+file = "c/reference_aliases.c"
+line = 118
+ecosystem = "c"
+alias = "srand"
+
+[[clean]]
+file = "c/reference_aliases.c"
+line = 119
+ecosystem = "c"
+alias = "srand"
+
+[[clean]]
+file = "c/reference_aliases.c"
+line = 121
 ecosystem = "c"
 alias = "rand()"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 116
+line = 122
 ecosystem = "c"
 alias = "rand()"
 
@@ -13661,49 +13721,49 @@ alias = "fastrand"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 259
-ecosystem = "php"
-alias = "mt_rand"
-
-[[clean]]
-file = "php/reference_aliases.php"
-line = 260
-ecosystem = "php"
-alias = "mt_rand"
-
-[[clean]]
-file = "php/reference_aliases.php"
 line = 262
 ecosystem = "php"
-alias = "uniqid"
+alias = "mt_rand"
 
 [[clean]]
 file = "php/reference_aliases.php"
 line = 263
 ecosystem = "php"
-alias = "uniqid"
+alias = "mt_rand"
 
 [[clean]]
 file = "php/reference_aliases.php"
 line = 265
 ecosystem = "php"
-alias = "str_shuffle"
+alias = "uniqid"
 
 [[clean]]
 file = "php/reference_aliases.php"
 line = 266
 ecosystem = "php"
-alias = "str_shuffle"
+alias = "uniqid"
 
 [[clean]]
 file = "php/reference_aliases.php"
 line = 268
 ecosystem = "php"
-alias = "array_rand"
+alias = "str_shuffle"
 
 [[clean]]
 file = "php/reference_aliases.php"
 line = 269
+ecosystem = "php"
+alias = "str_shuffle"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 271
+ecosystem = "php"
+alias = "array_rand"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 272
 ecosystem = "php"
 alias = "array_rand"
 
@@ -13757,25 +13817,25 @@ alias = "secp112r2"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 271
-ecosystem = "openssl"
-alias = "secp112r1"
-
-[[clean]]
-file = "php/reference_aliases.php"
-line = 272
-ecosystem = "openssl"
-alias = "secp112r1"
-
-[[clean]]
-file = "php/reference_aliases.php"
 line = 274
+ecosystem = "openssl"
+alias = "secp112r1"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 275
+ecosystem = "openssl"
+alias = "secp112r1"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 277
 ecosystem = "openssl"
 alias = "secp112r2"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 275
+line = 278
 ecosystem = "openssl"
 alias = "secp112r2"
 
@@ -13841,25 +13901,25 @@ alias = "secp128r2"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 277
-ecosystem = "openssl"
-alias = "secp128r1"
-
-[[clean]]
-file = "php/reference_aliases.php"
-line = 278
-ecosystem = "openssl"
-alias = "secp128r1"
-
-[[clean]]
-file = "php/reference_aliases.php"
 line = 280
+ecosystem = "openssl"
+alias = "secp128r1"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 281
+ecosystem = "openssl"
+alias = "secp128r1"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 283
 ecosystem = "openssl"
 alias = "secp128r2"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 281
+line = 284
 ecosystem = "openssl"
 alias = "secp128r2"
 
@@ -13937,25 +13997,25 @@ alias = "secp160k1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 283
-ecosystem = "openssl"
-alias = "secp160r1"
-
-[[clean]]
-file = "php/reference_aliases.php"
-line = 284
-ecosystem = "openssl"
-alias = "secp160r1"
-
-[[clean]]
-file = "php/reference_aliases.php"
 line = 286
+ecosystem = "openssl"
+alias = "secp160r1"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 287
+ecosystem = "openssl"
+alias = "secp160r1"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 289
 ecosystem = "openssl"
 alias = "secp160r2"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 287
+line = 290
 ecosystem = "openssl"
 alias = "secp160r2"
 
@@ -14021,25 +14081,25 @@ alias = "secp192k1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 289
-ecosystem = "openssl"
-alias = "prime192v1"
-
-[[clean]]
-file = "php/reference_aliases.php"
-line = 290
-ecosystem = "openssl"
-alias = "prime192v1"
-
-[[clean]]
-file = "php/reference_aliases.php"
 line = 292
+ecosystem = "openssl"
+alias = "prime192v1"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 293
+ecosystem = "openssl"
+alias = "prime192v1"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 295
 ecosystem = "openssl"
 alias = "secp192r1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 293
+line = 296
 ecosystem = "openssl"
 alias = "secp192r1"
 
@@ -14093,13 +14153,13 @@ alias = "p192"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 118
+line = 124
 ecosystem = "c"
 alias = "MBEDTLS_ECP_DP_SECP192R1"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 119
+line = 125
 ecosystem = "c"
 alias = "MBEDTLS_ECP_DP_SECP192R1"
 
@@ -14177,13 +14237,13 @@ alias = "secp224k1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 295
+line = 298
 ecosystem = "openssl"
 alias = "secp224r1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 296
+line = 299
 ecosystem = "openssl"
 alias = "secp224r1"
 
@@ -14285,25 +14345,25 @@ alias = "P-256"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 298
-ecosystem = "openssl"
-alias = "prime256v1"
-
-[[clean]]
-file = "php/reference_aliases.php"
-line = 299
-ecosystem = "openssl"
-alias = "prime256v1"
-
-[[clean]]
-file = "php/reference_aliases.php"
 line = 301
+ecosystem = "openssl"
+alias = "prime256v1"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 302
+ecosystem = "openssl"
+alias = "prime256v1"
+
+[[clean]]
+file = "php/reference_aliases.php"
+line = 304
 ecosystem = "openssl"
 alias = "P-256"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 302
+line = 305
 ecosystem = "openssl"
 alias = "P-256"
 
@@ -14405,25 +14465,25 @@ alias = "P-256"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 121
+line = 127
 ecosystem = "c"
 alias = "MBEDTLS_ECP_DP_SECP256R1"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 122
+line = 128
 ecosystem = "c"
 alias = "MBEDTLS_ECP_DP_SECP256R1"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 124
+line = 130
 ecosystem = "c"
 alias = "EVP_PKEY_EC"
 
 [[clean]]
 file = "c/reference_aliases.c"
-line = 125
+line = 131
 ecosystem = "c"
 alias = "EVP_PKEY_EC"
 
@@ -14501,13 +14561,13 @@ alias = "P-384"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 304
+line = 307
 ecosystem = "openssl"
 alias = "secp384r1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 305
+line = 308
 ecosystem = "openssl"
 alias = "secp384r1"
 
@@ -14633,13 +14693,13 @@ alias = "P-521"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 307
+line = 310
 ecosystem = "openssl"
 alias = "secp521r1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 308
+line = 311
 ecosystem = "openssl"
 alias = "secp521r1"
 
@@ -14753,13 +14813,13 @@ alias = "secp256k1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 310
+line = 313
 ecosystem = "openssl"
 alias = "secp256k1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 311
+line = 314
 ecosystem = "openssl"
 alias = "secp256k1"
 
@@ -14837,13 +14897,13 @@ alias = "brainpoolP256r1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 313
+line = 316
 ecosystem = "openssl"
 alias = "brainpoolP256r1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 314
+line = 317
 ecosystem = "openssl"
 alias = "brainpoolP256r1"
 
@@ -14873,13 +14933,13 @@ alias = "brainpoolP256r1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 316
+line = 319
 ecosystem = "openssl"
 alias = "FRP256v1"
 
 [[clean]]
 file = "php/reference_aliases.php"
-line = 317
+line = 320
 ecosystem = "openssl"
 alias = "FRP256v1"
 

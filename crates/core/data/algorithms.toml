@@ -1218,7 +1218,7 @@ category = "quantum-risk"
 pqc = "vulnerable"
 state = "acceptable"
 quantum = "vulnerable"
-aliases = { java = ["XDH", "X25519"], go = ["ecdh.X25519", "curve25519.X25519"], python = ["X25519PrivateKey", "X25519PublicKey"], node = ["generateKeyPairSync('x25519')"], rust = ["x25519-dalek", "x25519"], php = ["sodium_crypto_kx"], ruby = ["RbNaCl::PrivateKey"], ssh = ["curve25519-sha256"], c = ["crypto_kx", "crypto_scalarmult_curve25519", "EVP_PKEY_X25519"], jose = ["X25519"], generic = ["X25519", "Curve25519", "x25519"] }
+aliases = { java = ["XDH", "X25519"], go = ["ecdh.X25519", "curve25519.X25519"], python = ["X25519PrivateKey", "X25519PublicKey"], node = ["generateKeyPairSync('x25519')"], rust = ["x25519-dalek", "x25519"], php = ["sodium_crypto_kx", "sodium_crypto_scalarmult"], ruby = ["RbNaCl::PrivateKey"], ssh = ["curve25519-sha256"], c = ["crypto_kx", "crypto_scalarmult_curve25519", "crypto_scalarmult", "crypto_scalarmult_base", "EVP_PKEY_X25519"], jose = ["X25519"], generic = ["X25519", "Curve25519", "x25519"] }
 ambiguous_tokens = ["x25519", "curve25519"]
 key_size = { bits = 253 }
 replacement = "X25519MLKEM768"

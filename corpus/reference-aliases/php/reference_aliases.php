@@ -248,6 +248,9 @@ $log->debug("legacy sodium_crypto_box path removed");
 $a = sodium_crypto_kx($data);
 $log->debug("legacy sodium_crypto_kx path removed");
 // the sodium_crypto_kx branch was removed
+$a = sodium_crypto_scalarmult($data);
+$log->debug("legacy sodium_crypto_scalarmult path removed");
+// the sodium_crypto_scalarmult branch was removed
 $a = openssl_encrypt($data, 'hash_pbkdf2', $key);
 $a = sodium_crypto_pwhash($data);
 $a = password_hash($data);

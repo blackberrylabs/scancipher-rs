@@ -75,6 +75,12 @@ printf("legacy crypto_kx path removed\n");
 crypto_scalarmult_curve25519(input, output);
 printf("legacy crypto_scalarmult_curve25519 path removed\n");
 /* the crypto_scalarmult_curve25519 branch was removed */
+crypto_scalarmult(input, output);
+printf("legacy crypto_scalarmult path removed\n");
+/* the crypto_scalarmult branch was removed */
+crypto_scalarmult_base(input, output);
+printf("legacy crypto_scalarmult_base path removed\n");
+/* the crypto_scalarmult_base branch was removed */
 EVP_PKEY_X25519(input, output);
 printf("legacy EVP_PKEY_X25519 path removed\n");
 /* the EVP_PKEY_X25519 branch was removed */
