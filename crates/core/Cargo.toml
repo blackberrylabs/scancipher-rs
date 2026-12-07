@@ -20,6 +20,11 @@ network = ["dep:rustls", "dep:x509-parser", "dep:webpki-roots"]
 # twelve grammars behind one tree-sitter core, parsing only
 # prefiltered candidate files, plus the token layer that reads the
 # same parse. Off, the engine is the regex-only line engine.
+# Sink-driven detection prototype: parameter role x value
+# provenance (docs/arbitration-sink-provenance.md). Non-default:
+# the prototype layer rides the tree pass and the token walk, and
+# the default engine stays byte-identical.
+sink-proto = ["tree"]
 tree = [
     "dep:tree-sitter",
     "dep:tree-sitter-python",
