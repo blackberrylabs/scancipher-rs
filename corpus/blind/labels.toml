@@ -1,0 +1,1533 @@
+# Labels for the blind evaluation corpus. Lines point at the
+# line where the algorithm is named or selected; clean lines
+# must never be flagged.
+
+[[expect]]
+file = "py/webhook_service.py"
+line = 18
+category = "hardcoded-secret"
+algorithm = "secret literal"
+
+[[expect]]
+file = "py/webhook_service.py"
+line = 19
+category = "hardcoded-secret"
+algorithm = "API token literal"
+
+[[expect]]
+file = "py/webhook_service.py"
+line = 31
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "py/webhook_service.py"
+line = 37
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "py/webhook_service.py"
+line = 44
+category = "insecure-randomness"
+algorithm = "random.choice token"
+
+[[expect]]
+file = "py/legacy_export.py"
+line = 14
+category = "weak-iv"
+algorithm = "fixed DES IV"
+
+[[expect]]
+file = "py/legacy_export.py"
+line = 15
+category = "hardcoded-secret"
+algorithm = "DES key literal"
+
+[[expect]]
+file = "py/legacy_export.py"
+line = 16
+category = "hardcoded-secret"
+algorithm = "3DES key literal"
+
+[[expect]]
+file = "py/legacy_export.py"
+line = 22
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "py/legacy_export.py"
+line = 28
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "py/legacy_export.py"
+line = 17
+category = "broken-algorithm"
+algorithm = "sha1 via constant"
+
+[[expect]]
+file = "py/legacy_export.py"
+line = 39
+category = "insecure-randomness"
+algorithm = "random nonce"
+
+[[expect]]
+file = "py/license_keys.py"
+line = 15
+category = "hardcoded-secret"
+algorithm = "PEM private key block"
+
+[[expect]]
+file = "py/license_keys.py"
+line = 25
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "py/license_keys.py"
+line = 30
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "py/license_keys.py"
+line = 35
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "py/pq_eval.py"
+line = 21
+category = "pqc-detected"
+algorithm = "ML-KEM-768"
+
+[[expect]]
+file = "py/pq_eval.py"
+line = 29
+category = "pqc-detected"
+algorithm = "Kyber768"
+
+[[expect]]
+file = "py/pq_eval.py"
+line = 37
+category = "pqc-detected"
+algorithm = "Dilithium2"
+
+[[expect]]
+file = "py/pq_eval.py"
+line = 44
+category = "pqc-detected"
+algorithm = "ML-DSA-65"
+
+[[expect]]
+file = "py/pq_eval.py"
+line = 51
+category = "pqc-detected"
+algorithm = "SLH-DSA"
+
+[[expect]]
+file = "py/pq_eval.py"
+line = 58
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "js/user_routes.js"
+line = 11
+category = "hardcoded-secret"
+algorithm = "secret literal"
+
+[[expect]]
+file = "js/user_routes.js"
+line = 12
+category = "weak-iv"
+algorithm = "fixed AES IV"
+
+[[expect]]
+file = "js/user_routes.js"
+line = 17
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "js/user_routes.js"
+line = 22
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "js/user_routes.js"
+line = 28
+category = "insecure-randomness"
+algorithm = "Math.random token"
+
+[[expect]]
+file = "js/user_routes.js"
+line = 37
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "js/payment_sdk.js"
+line = 9
+category = "hardcoded-secret"
+algorithm = "API key literal"
+
+[[expect]]
+file = "js/payment_sdk.js"
+line = 10
+category = "hardcoded-secret"
+algorithm = "merchant key literal"
+
+[[expect]]
+file = "js/payment_sdk.js"
+line = 14
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "js/payment_sdk.js"
+line = 23
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "js/payment_sdk.js"
+line = 28
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "js/payment_sdk.js"
+line = 34
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "js/payment_sdk.js"
+line = 38
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "js/token_service.ts"
+line = 12
+category = "hardcoded-secret"
+algorithm = "PEM private key block"
+
+[[expect]]
+file = "js/token_service.ts"
+line = 19
+category = "quantum-risk"
+algorithm = "ECDSA P-256"
+
+[[expect]]
+file = "js/token_service.ts"
+line = 29
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "js/token_service.ts"
+line = 38
+category = "quantum-risk"
+algorithm = "EdDSA"
+
+[[expect]]
+file = "js/pq_channel.ts"
+line = 12
+category = "pqc-detected"
+algorithm = "ML-KEM-768"
+
+[[expect]]
+file = "js/pq_channel.ts"
+line = 20
+category = "pqc-detected"
+algorithm = "ML-KEM-512"
+
+[[expect]]
+file = "js/pq_channel.ts"
+line = 28
+category = "pqc-detected"
+algorithm = "ML-DSA-65"
+
+[[expect]]
+file = "js/pq_channel.ts"
+line = 34
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "java/LegacyDigest.java"
+line = 17
+category = "hardcoded-secret"
+algorithm = "key literal"
+
+[[expect]]
+file = "java/LegacyDigest.java"
+line = 18
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "java/LegacyDigest.java"
+line = 27
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "java/LegacyDigest.java"
+line = 32
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "java/LegacyDigest.java"
+line = 42
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "java/LegacyDigest.java"
+line = 48
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "java/LegacyDigest.java"
+line = 54
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "java/KeyRotationService.java"
+line = 49
+category = "insecure-randomness"
+algorithm = "java.util.Random token"
+
+[[expect]]
+file = "java/KeyRotationService.java"
+line = 26
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "java/KeyRotationService.java"
+line = 32
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "java/KeyRotationService.java"
+line = 38
+category = "quantum-risk"
+algorithm = "ECDSA P-256"
+
+[[expect]]
+file = "java/KeyRotationService.java"
+line = 44
+category = "short-key"
+algorithm = "DSA-1024"
+
+[[expect]]
+file = "java/JwtFacade.java"
+line = 20
+category = "hardcoded-secret"
+algorithm = "secret literal"
+
+[[expect]]
+file = "java/JwtFacade.java"
+line = 38
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "java/JwtFacade.java"
+line = 46
+category = "quantum-risk"
+algorithm = "ECDSA"
+
+[[expect]]
+file = "java/JwtFacade.java"
+line = 54
+category = "quantum-risk"
+algorithm = "EdDSA"
+
+[[expect]]
+file = "java/PqcOnboarding.java"
+line = 28
+category = "pqc-detected"
+algorithm = "ML-KEM"
+
+[[expect]]
+file = "java/PqcOnboarding.java"
+line = 33
+category = "pqc-detected"
+algorithm = "ML-DSA-87"
+
+[[expect]]
+file = "java/PqcOnboarding.java"
+line = 38
+category = "pqc-detected"
+algorithm = "SLH-DSA"
+
+[[expect]]
+file = "java/PqcOnboarding.java"
+line = 51
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "kt/CryptoBox.kt"
+line = 17
+category = "hardcoded-secret"
+algorithm = "key literal"
+
+[[expect]]
+file = "kt/CryptoBox.kt"
+line = 18
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "kt/CryptoBox.kt"
+line = 21
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "kt/CryptoBox.kt"
+line = 26
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "kt/CryptoBox.kt"
+line = 36
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "kt/CryptoBox.kt"
+line = 42
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "kt/SessionMiddleware.kt"
+line = 16
+category = "hardcoded-secret"
+algorithm = "secret literal"
+
+[[expect]]
+file = "kt/SessionMiddleware.kt"
+line = 21
+category = "insecure-randomness"
+algorithm = "kotlin.random token"
+
+[[expect]]
+file = "kt/SessionMiddleware.kt"
+line = 33
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "kt/SessionMiddleware.kt"
+line = 39
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "kt/SessionMiddleware.kt"
+line = 44
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "kt/SessionMiddleware.kt"
+line = 51
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "kt/PqTunnel.kt"
+line = 22
+category = "pqc-detected"
+algorithm = "ML-KEM"
+
+[[expect]]
+file = "kt/PqTunnel.kt"
+line = 27
+category = "pqc-detected"
+algorithm = "ML-DSA-65"
+
+[[expect]]
+file = "kt/PqTunnel.kt"
+line = 32
+category = "pqc-detected"
+algorithm = "SLH-DSA"
+
+[[expect]]
+file = "kt/PqTunnel.kt"
+line = 44
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "kt/NotificationSigner.kt"
+line = 16
+category = "hardcoded-secret"
+algorithm = "key literal"
+
+[[expect]]
+file = "kt/NotificationSigner.kt"
+line = 17
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "kt/NotificationSigner.kt"
+line = 20
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "kt/NotificationSigner.kt"
+line = 32
+category = "insecure-randomness"
+algorithm = "kotlin.random IV"
+
+[[expect]]
+file = "kt/NotificationSigner.kt"
+line = 36
+category = "quantum-risk"
+algorithm = "ECDSA"
+
+[[expect]]
+file = "go/licensing.go"
+line = 18
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "go/licensing.go"
+line = 24
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "go/licensing.go"
+line = 36
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "go/licensing.go"
+line = 47
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "go/licensing.go"
+line = 63
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "go/apikeys.go"
+line = 15
+category = "hardcoded-secret"
+algorithm = "secret literal"
+
+[[expect]]
+file = "go/apikeys.go"
+line = 17
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "go/apikeys.go"
+line = 21
+category = "insecure-randomness"
+algorithm = "math/rand token"
+
+[[expect]]
+file = "go/apikeys.go"
+line = 38
+category = "quantum-risk"
+algorithm = "ECDSA P-256"
+
+[[expect]]
+file = "go/rsakeys.go"
+line = 14
+category = "hardcoded-secret"
+algorithm = "PEM private key block"
+
+[[expect]]
+file = "go/rsakeys.go"
+line = 21
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "go/rsakeys.go"
+line = 26
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "go/rsakeys.go"
+line = 46
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "go/kem.go"
+line = 18
+category = "pqc-detected"
+algorithm = "ML-KEM-768"
+
+[[expect]]
+file = "go/kem.go"
+line = 23
+category = "pqc-detected"
+algorithm = "ML-KEM-1024"
+
+[[expect]]
+file = "go/kem.go"
+line = 28
+category = "pqc-detected"
+algorithm = "ML-KEM-512"
+
+[[expect]]
+file = "go/kem.go"
+line = 33
+category = "pqc-detected"
+algorithm = "Kyber768"
+
+[[expect]]
+file = "rs/manifest.rs"
+line = 11
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "rs/manifest.rs"
+line = 16
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "rs/manifest.rs"
+line = 31
+category = "insecure-randomness"
+algorithm = "SmallRng nonce"
+
+[[expect]]
+file = "rs/vault.rs"
+line = 10
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "rs/vault.rs"
+line = 11
+category = "hardcoded-secret"
+algorithm = "key literal"
+
+[[expect]]
+file = "rs/vault.rs"
+line = 12
+category = "hardcoded-secret"
+algorithm = "key literal"
+
+[[expect]]
+file = "rs/vault.rs"
+line = 16
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "rs/vault.rs"
+line = 29
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "rs/vault.rs"
+line = 43
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "rs/signing.rs"
+line = 10
+category = "hardcoded-secret"
+algorithm = "PEM private key block"
+
+[[expect]]
+file = "rs/signing.rs"
+line = 17
+category = "short-key"
+algorithm = "DSA-1024"
+
+[[expect]]
+file = "rs/signing.rs"
+line = 24
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "rs/signing.rs"
+line = 30
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "rs/kyber_handshake.rs"
+line = 19
+category = "pqc-detected"
+algorithm = "Kyber1024"
+
+[[expect]]
+file = "rs/kyber_handshake.rs"
+line = 26
+category = "pqc-detected"
+algorithm = "Dilithium2"
+
+[[expect]]
+file = "rs/kyber_handshake.rs"
+line = 12
+category = "pqc-detected"
+algorithm = "ML-KEM-768"
+
+[[expect]]
+file = "rs/kyber_handshake.rs"
+line = 31
+category = "quantum-risk"
+algorithm = "X25519"
+
+[[expect]]
+file = "cs/LegacyEncryption.cs"
+line = 11
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "cs/LegacyEncryption.cs"
+line = 13
+category = "hardcoded-secret"
+algorithm = "key literal"
+
+[[expect]]
+file = "cs/LegacyEncryption.cs"
+line = 17
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "cs/LegacyEncryption.cs"
+line = 23
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "cs/LegacyEncryption.cs"
+line = 35
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "cs/LegacyEncryption.cs"
+line = 44
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "cs/LegacyEncryption.cs"
+line = 54
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "cs/TokenService.cs"
+line = 22
+category = "insecure-randomness"
+algorithm = "System.Random token"
+
+[[expect]]
+file = "cs/TokenService.cs"
+line = 13
+category = "hardcoded-secret"
+algorithm = "secret literal"
+
+[[expect]]
+file = "cs/TokenService.cs"
+line = 14
+category = "weak-iv"
+algorithm = "fixed nonce"
+
+[[expect]]
+file = "cs/TokenService.cs"
+line = 60
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "cs/TokenService.cs"
+line = 66
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "cs/PqcKeyExchange.cs"
+line = 16
+category = "pqc-detected"
+algorithm = "ML-KEM-768"
+
+[[expect]]
+file = "cs/PqcKeyExchange.cs"
+line = 28
+category = "pqc-detected"
+algorithm = "ML-KEM-1024"
+
+[[expect]]
+file = "cs/PqcKeyExchange.cs"
+line = 22
+category = "pqc-detected"
+algorithm = "ML-KEM-512"
+
+[[expect]]
+file = "cs/PqcKeyExchange.cs"
+line = 35
+category = "pqc-detected"
+algorithm = "ML-DSA-65"
+
+[[expect]]
+file = "cs/PqcKeyExchange.cs"
+line = 42
+category = "quantum-risk"
+algorithm = "ECDSA"
+
+[[expect]]
+file = "cs/ConfigTool.cs"
+line = 12
+category = "hardcoded-secret"
+algorithm = "key literal"
+
+[[expect]]
+file = "cs/ConfigTool.cs"
+line = 13
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "cs/ConfigTool.cs"
+line = 18
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "cs/ConfigTool.cs"
+line = 48
+category = "insecure-randomness"
+algorithm = "LCG token"
+
+[[expect]]
+file = "c/firmware_update.c"
+line = 18
+category = "hardcoded-secret"
+algorithm = "key bytes literal"
+
+[[expect]]
+file = "c/firmware_update.c"
+line = 19
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "c/firmware_update.c"
+line = 24
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "c/firmware_update.c"
+line = 38
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "c/firmware_update.c"
+line = 52
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "c/firmware_update.c"
+line = 62
+category = "insecure-randomness"
+algorithm = "rand nonce"
+
+[[expect]]
+file = "c/legacy_tls_compat.cpp"
+line = 8
+category = "broken-algorithm"
+algorithm = "md5 via config constant"
+
+[[expect]]
+file = "c/legacy_tls_compat.cpp"
+line = 10
+category = "hardcoded-secret"
+algorithm = "PEM private key block"
+
+[[expect]]
+file = "c/legacy_tls_compat.cpp"
+line = 45
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "c/legacy_tls_compat.cpp"
+line = 48
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "c/legacy_tls_compat.cpp"
+line = 50
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "c/legacy_tls_compat.cpp"
+line = 52
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "c/legacy_tls_compat.cpp"
+line = 67
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "c/legacy_tls_compat.cpp"
+line = 68
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "c/legacy_tls_compat.cpp"
+line = 72
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "c/pq_gateway.c"
+line = 17
+category = "pqc-detected"
+algorithm = "ML-KEM-768"
+
+[[expect]]
+file = "c/pq_gateway.c"
+line = 40
+category = "pqc-detected"
+algorithm = "Kyber768"
+
+[[expect]]
+file = "c/pq_gateway.c"
+line = 58
+category = "pqc-detected"
+algorithm = "ML-DSA-65"
+
+[[expect]]
+file = "c/device_schannel.c"
+line = 13
+category = "hardcoded-secret"
+algorithm = "token literal"
+
+[[expect]]
+file = "c/device_schannel.c"
+line = 14
+category = "weak-iv"
+algorithm = "fixed nonce"
+
+[[expect]]
+file = "php/legacy_api.php"
+line = 9
+category = "hardcoded-secret"
+algorithm = "token literal"
+
+[[expect]]
+file = "php/legacy_api.php"
+line = 10
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "php/legacy_api.php"
+line = 15
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "php/legacy_api.php"
+line = 20
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "php/legacy_api.php"
+line = 30
+category = "insecure-randomness"
+algorithm = "mt_rand session id"
+
+[[expect]]
+file = "php/legacy_api.php"
+line = 37
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "php/legacy_api.php"
+line = 43
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "php/legacy_api.php"
+line = 54
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "php/legacy_api.php"
+line = 64
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "php/webhook_handler.php"
+line = 9
+category = "hardcoded-secret"
+algorithm = "secret literal"
+
+[[expect]]
+file = "php/webhook_handler.php"
+line = 10
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "php/webhook_handler.php"
+line = 21
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "php/webhook_handler.php"
+line = 40
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "php/migration_export.php"
+line = 10
+category = "hardcoded-secret"
+algorithm = "key literal"
+
+[[expect]]
+file = "php/migration_export.php"
+line = 14
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "php/migration_export.php"
+line = 20
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[expect]]
+file = "php/migration_export.php"
+line = 26
+category = "broken-algorithm"
+algorithm = "DES"
+
+[[expect]]
+file = "php/migration_export.php"
+line = 32
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "php/migration_export.php"
+line = 37
+category = "insecure-randomness"
+algorithm = "mt_rand nonce"
+
+[[expect]]
+file = "php/cli_import.php"
+line = 14
+category = "hardcoded-secret"
+algorithm = "token literal"
+
+[[expect]]
+file = "php/cli_import.php"
+line = 34
+category = "insecure-randomness"
+algorithm = "uniqid activation token"
+
+[[expect]]
+file = "php/cli_import.php"
+line = 47
+category = "quantum-risk"
+algorithm = "RSA"
+
+[[expect]]
+file = "rb/legacy_auth.rb"
+line = 7
+category = "hardcoded-secret"
+algorithm = "API key literal"
+
+[[expect]]
+file = "rb/legacy_auth.rb"
+line = 8
+category = "weak-iv"
+algorithm = "fixed IV"
+
+[[expect]]
+file = "rb/legacy_auth.rb"
+line = 11
+category = "broken-algorithm"
+algorithm = "md5"
+
+[[expect]]
+file = "rb/legacy_auth.rb"
+line = 15
+category = "broken-algorithm"
+algorithm = "sha1"
+
+[[expect]]
+file = "rb/legacy_auth.rb"
+line = 23
+category = "deprecated-algorithm"
+algorithm = "3DES"
+
+[[expect]]
+file = "rb/legacy_auth.rb"
+line = 31
+category = "broken-algorithm"
+algorithm = "RC4"
+
+[[expect]]
+file = "rb/legacy_auth.rb"
+line = 37
+category = "insecure-randomness"
+algorithm = "rand token"
+
+[[expect]]
+file = "rb/legacy_auth.rb"
+line = 41
+category = "short-key"
+algorithm = "secp112r2"
+
+[[expect]]
+file = "rb/token_service.rb"
+line = 17
+category = "quantum-risk"
+algorithm = "RSA-2048"
+
+[[expect]]
+file = "rb/token_service.rb"
+line = 21
+category = "short-key"
+algorithm = "RSA-1024"
+
+[[expect]]
+file = "rb/token_service.rb"
+line = 35
+category = "weak-mode"
+algorithm = "AES-ECB"
+
+[[expect]]
+file = "rb/token_service.rb"
+line = 10
+category = "hardcoded-secret"
+algorithm = "secret literal"
+
+[[expect]]
+file = "rb/ed25519_signer.rb"
+line = 10
+category = "hardcoded-secret"
+algorithm = "PEM private key block"
+
+[[expect]]
+file = "rb/ed25519_signer.rb"
+line = 16
+category = "quantum-risk"
+algorithm = "Ed25519"
+
+[[expect]]
+file = "rb/ed25519_signer.rb"
+line = 24
+category = "quantum-risk"
+algorithm = "ECDSA"
+
+[[expect]]
+file = "rb/api_client.rb"
+line = 10
+category = "hardcoded-secret"
+algorithm = "token literal"
+
+[[expect]]
+file = "rb/api_client.rb"
+line = 11
+category = "weak-iv"
+algorithm = "fixed nonce"
+
+[[expect]]
+file = "rb/api_client.rb"
+line = 26
+category = "broken-algorithm"
+algorithm = "HMAC-MD5"
+
+[[expect]]
+file = "rb/api_client.rb"
+line = 38
+category = "quantum-risk"
+algorithm = "ECDSA P-256"
+
+[[expect]]
+file = "rb/api_client.rb"
+line = 30
+category = "deprecated-algorithm"
+algorithm = "Blowfish"
+
+[[clean]]
+file = "py/webhook_service.py"
+line = 25
+
+[[clean]]
+file = "py/webhook_service.py"
+line = 49
+
+[[clean]]
+file = "py/webhook_service.py"
+line = 20
+
+[[clean]]
+file = "py/webhook_service.py"
+line = 58
+
+[[clean]]
+file = "py/legacy_export.py"
+line = 44
+
+[[clean]]
+file = "py/license_keys.py"
+line = 20
+
+[[clean]]
+file = "py/pq_eval.py"
+line = 64
+
+[[clean]]
+file = "py/pq_eval.py"
+line = 65
+
+[[clean]]
+file = "py/pq_eval.py"
+line = 12
+
+[[clean]]
+file = "js/user_routes.js"
+line = 32
+
+[[clean]]
+file = "js/user_routes.js"
+line = 49
+
+[[clean]]
+file = "js/user_routes.js"
+line = 23
+
+[[clean]]
+file = "js/payment_sdk.js"
+line = 18
+
+[[clean]]
+file = "js/payment_sdk.js"
+line = 8
+
+[[clean]]
+file = "js/payment_sdk.js"
+line = 44
+
+[[clean]]
+file = "js/token_service.ts"
+line = 11
+
+[[clean]]
+file = "js/token_service.ts"
+line = 50
+
+[[clean]]
+file = "js/token_service.ts"
+line = 54
+
+[[clean]]
+file = "js/token_service.ts"
+line = 45
+
+[[clean]]
+file = "js/pq_channel.ts"
+line = 39
+
+[[clean]]
+file = "js/pq_channel.ts"
+line = 43
+
+[[clean]]
+file = "java/LegacyDigest.java"
+line = 37
+
+[[clean]]
+file = "java/KeyRotationService.java"
+line = 55
+
+[[clean]]
+file = "java/KeyRotationService.java"
+line = 54
+
+[[clean]]
+file = "java/KeyRotationService.java"
+line = 61
+
+[[clean]]
+file = "java/KeyRotationService.java"
+line = 57
+
+[[clean]]
+file = "java/JwtFacade.java"
+line = 30
+
+[[clean]]
+file = "java/JwtFacade.java"
+line = 63
+
+[[clean]]
+file = "java/JwtFacade.java"
+line = 59
+
+[[clean]]
+file = "java/PqcOnboarding.java"
+line = 44
+
+[[clean]]
+file = "kt/CryptoBox.kt"
+line = 31
+
+[[clean]]
+file = "kt/CryptoBox.kt"
+line = 50
+
+[[clean]]
+file = "kt/CryptoBox.kt"
+line = 49
+
+[[clean]]
+file = "kt/CryptoBox.kt"
+line = 56
+
+[[clean]]
+file = "kt/CryptoBox.kt"
+line = 52
+
+[[clean]]
+file = "kt/SessionMiddleware.kt"
+line = 26
+
+[[clean]]
+file = "kt/SessionMiddleware.kt"
+line = 28
+
+[[clean]]
+file = "kt/PqTunnel.kt"
+line = 52
+
+[[clean]]
+file = "kt/NotificationSigner.kt"
+line = 43
+
+[[clean]]
+file = "go/licensing.go"
+line = 30
+
+[[clean]]
+file = "go/apikeys.go"
+line = 30
+
+[[clean]]
+file = "go/apikeys.go"
+line = 43
+
+[[clean]]
+file = "go/apikeys.go"
+line = 56
+
+[[clean]]
+file = "go/rsakeys.go"
+line = 40
+
+[[clean]]
+file = "go/kem.go"
+line = 39
+
+[[clean]]
+file = "rs/manifest.rs"
+line = 22
+
+[[clean]]
+file = "rs/manifest.rs"
+line = 49
+
+[[clean]]
+file = "rs/kyber_handshake.rs"
+line = 38
+
+[[clean]]
+file = "rs/kyber_handshake.rs"
+line = 39
+
+[[clean]]
+file = "cs/LegacyEncryption.cs"
+line = 29
+
+[[clean]]
+file = "cs/TokenService.cs"
+line = 29
+
+[[clean]]
+file = "cs/TokenService.cs"
+line = 38
+
+[[clean]]
+file = "cs/TokenService.cs"
+line = 39
+
+[[clean]]
+file = "cs/TokenService.cs"
+line = 54
+
+[[clean]]
+file = "cs/PqcKeyExchange.cs"
+line = 48
+
+[[clean]]
+file = "cs/PqcKeyExchange.cs"
+line = 53
+
+[[clean]]
+file = "cs/ConfigTool.cs"
+line = 26
+
+[[clean]]
+file = "c/firmware_update.c"
+line = 31
+
+[[clean]]
+file = "c/legacy_tls_compat.cpp"
+line = 54
+
+[[clean]]
+file = "c/pq_gateway.c"
+line = 73
+
+[[clean]]
+file = "c/device_schannel.c"
+line = 39
+
+[[clean]]
+file = "c/device_schannel.c"
+line = 46
+
+[[clean]]
+file = "c/device_schannel.c"
+line = 40
+
+[[clean]]
+file = "php/legacy_api.php"
+line = 48
+
+[[clean]]
+file = "php/legacy_api.php"
+line = 25
+
+[[clean]]
+file = "php/webhook_handler.php"
+line = 14
+
+[[clean]]
+file = "php/webhook_handler.php"
+line = 28
+
+[[clean]]
+file = "php/webhook_handler.php"
+line = 26
+
+[[clean]]
+file = "php/migration_export.php"
+line = 42
+
+[[clean]]
+file = "php/cli_import.php"
+line = 22
+
+[[clean]]
+file = "php/cli_import.php"
+line = 35
+
+[[clean]]
+file = "php/cli_import.php"
+line = 59
+
+[[clean]]
+file = "rb/legacy_auth.rb"
+line = 19
+
+[[clean]]
+file = "rb/token_service.rb"
+line = 13
+
+[[clean]]
+file = "rb/token_service.rb"
+line = 25
+
+[[clean]]
+file = "rb/token_service.rb"
+line = 28
+
+[[clean]]
+file = "rb/token_service.rb"
+line = 46
+
+[[clean]]
+file = "rb/ed25519_signer.rb"
+line = 29
+
+[[clean]]
+file = "rb/api_client.rb"
+line = 18
+
+[[clean]]
+file = "rb/api_client.rb"
+line = 22
+
+[[clean]]
+file = "rb/api_client.rb"
+line = 43
