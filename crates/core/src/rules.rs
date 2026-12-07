@@ -13,7 +13,7 @@ use serde::Deserialize;
 use crate::models::{PqcState, Severity};
 
 /// Version of the embedded rule set, bumped when rules change behavior.
-pub const RULES_VERSION: &str = "2026-12.1";
+pub const RULES_VERSION: &str = "2026-12.2";
 
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
