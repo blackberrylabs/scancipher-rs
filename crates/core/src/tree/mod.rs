@@ -28,7 +28,11 @@
 //! wrapper function's generator call reified with the caller's
 //! literal, and an IV/nonce-named getter function synthesized as
 //! `name = <returned literal>` for the getter rules - a
-//! synthetic-only rule set the line scan never sees.
+//! synthetic-only rule set the line scan never sees. Phase 4
+//! adds the duplicate collapse: a finding the tree produced -
+//! a confirmed candidate or an addition - that lands on a line a
+//! plain regex item of the same category already reports is one
+//! fact found twice, and the regex item is the one that stands.
 
 mod discriminate;
 mod registry;
@@ -218,6 +222,20 @@ fn line_starts(text: &str) -> Vec<usize> {
 /// everything else stands untouched. The closures scan one line
 /// with the rules that opted into a given analysis; the engine
 /// provides them.
+///
+/// Phase 4 adds the same-line, same-category collapse: a finding
+/// the tree produced - a confirmed candidate of a confirming
+/// analysis, an addition below - that lands on a line a plain
+/// regex item of the same category already reports describes one
+/// fact twice (`rsaGen.initialize(2048)` fires RSA-SIZE through
+/// the regex and QUANTUM-JCA-KEYSIZE through the receiver
+/// binding). The regex item is the one that stands, the
+/// tree-produced one drops: the regex finding is what the line
+/// engine produces on its own, so the line, the item and the id
+/// a `--no-default-features` build and a pre-tree baseline carry
+/// stay untouched - the regex result is never the side that
+/// disappears. The choice is deterministic by construction: no
+/// timing, no grammar opinion, no order dependence.
 pub(crate) fn compose<'a>(
     analysis: Option<&Discrimination>,
     matched: Vec<(usize, crate::rules::LineMatch<'a>)>,
@@ -239,9 +257,10 @@ pub(crate) fn compose<'a>(
     // the rule's own data (its size table, its range shape, its
     // factory list).
     let mut kept: Vec<(usize, crate::rules::LineMatch<'a>)> = Vec::with_capacity(matched.len());
-    let mut existing: Vec<(usize, &str)> = Vec::with_capacity(matched.len());
+    let mut tree_produced: Vec<bool> = Vec::with_capacity(matched.len());
     for (index, line_match) in matched {
-        if confirms(&line_match) {
+        let tree_item = confirms(&line_match);
+        if tree_item {
             let spec = line_match
                 .rule
                 .rule
@@ -273,17 +292,48 @@ pub(crate) fn compose<'a>(
                 continue;
             }
         }
-        existing.push((index, line_match.rule.rule.id.as_str()));
         kept.push((index, line_match));
+        tree_produced.push(tree_item);
     }
-    // Pass 2: the additions the regex could not see.
-    let mut additions = alias_additions(analysis, lines, &starts, &existing, &scan_resolved);
+    // Pass 1b (phase 4): the same-line, same-category collapse. A
+    // tree-produced finding whose line a plain regex item of the
+    // same category already reports is a duplicate of one fact;
+    // the regex item stands and the tree-produced one drops. The
+    // slot table is built from the surviving regex items only, so
+    // the decision never depends on the order the rules matched in.
+    let regex_slots: Vec<(usize, &str)> = kept
+        .iter()
+        .zip(&tree_produced)
+        .filter(|(_, tree_item)| !**tree_item)
+        .map(|((index, line_match), _)| (*index, line_match.rule.rule.category.as_str()))
+        .collect();
+    let kept: Vec<(usize, crate::rules::LineMatch<'a>)> = kept
+        .into_iter()
+        .zip(tree_produced)
+        .filter(|((index, line_match), tree_item)| {
+            !*tree_item || !regex_slots.contains(&(*index, line_match.rule.rule.category.as_str()))
+        })
+        .map(|(kept, _)| kept)
+        .collect();
+    let existing: Vec<(usize, &str)> = kept
+        .iter()
+        .map(|(index, line_match)| (*index, line_match.rule.rule.id.as_str()))
+        .collect();
+    let reported = Reported {
+        rules: existing,
+        categories: regex_slots,
+    };
+    // Pass 2: the additions the regex could not see. An addition
+    // that lands on a line a plain regex item of the same
+    // category already reports collapses the same way (pass 1b):
+    // the regex item stands, the addition drops.
+    let mut additions = alias_additions(analysis, lines, &starts, &reported, &scan_resolved);
     additions.extend(initializer_additions(
         analysis,
         lines,
         text,
         &starts,
-        &existing,
+        &reported,
         &additions,
         &scan_analysis,
     ));
@@ -292,7 +342,7 @@ pub(crate) fn compose<'a>(
         lines,
         text,
         &starts,
-        &existing,
+        &reported,
         &additions,
         &scan_synthetic,
     ));
@@ -301,7 +351,7 @@ pub(crate) fn compose<'a>(
         lines,
         text,
         &starts,
-        &existing,
+        &reported,
         &additions,
         &scan_analysis,
     ));
@@ -328,17 +378,30 @@ fn file_span(starts: &[usize], line: usize, span: (usize, usize)) -> Range<usize
     start..start + (span.1 - span.0)
 }
 
+/// The collapse table of the composed pass (phase 4): the
+/// `(line, rule id)` pairs of every surviving finding - an
+/// addition of a rule that already reported on the line never
+/// adds a second item - and the `(line, category)` slots a plain
+/// regex item occupies, which a tree-produced finding of the same
+/// slot must not duplicate.
+struct Reported<'a> {
+    rules: Vec<(usize, &'a str)>,
+    categories: Vec<(usize, &'a str)>,
+}
+
 /// The alias-resolved additions (docs/arbitration-syntax-tree.md,
 /// 5c): each line holding an aliased call is rewritten to the fully
 /// qualified form and scanned with the `import_alias` rules'
 /// resolved patterns; a rule that already matched the original line
-/// keeps its own finding, and a resolved match that lands in prose
-/// respects the rule's suppressed contexts like any other finding.
+/// keeps its own finding, a resolved match whose line and category a
+/// plain regex item already reports collapses onto it (phase 4),
+/// and a resolved match that lands in prose respects the rule's
+/// suppressed contexts like any other finding.
 fn alias_additions<'a>(
     analysis: &Discrimination,
     lines: &[&str],
     starts: &[usize],
-    existing: &[(usize, &str)],
+    reported: &Reported<'_>,
     scan_resolved: &dyn Fn(&str) -> Vec<crate::rules::LineMatch<'a>>,
 ) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
     let mut by_line: std::collections::BTreeMap<usize, Vec<(Range<usize>, String)>> =
@@ -359,7 +422,10 @@ fn alias_additions<'a>(
         let resolved = apply_edits(original, &edits);
         for line_match in scan_resolved(&resolved) {
             let rule = &line_match.rule.rule;
-            if existing.contains(&(line, rule.id.as_str()))
+            if reported.rules.contains(&(line, rule.id.as_str()))
+                || reported
+                    .categories
+                    .contains(&(line, rule.category.as_str()))
                 || out
                     .iter()
                     .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
@@ -412,13 +478,14 @@ fn alias_additions<'a>(
 /// check of the pattern - name shape, literal shape - over the
 /// whole initializer. The finding anchors on the declaration line;
 /// a rule that already matched a line of the declaration keeps its
-/// own finding.
+/// own finding, and a flattened match whose line and category a
+/// plain regex item already reports collapses onto it (phase 4).
 fn initializer_additions<'a>(
     analysis: &Discrimination,
     lines: &[&str],
     text: &str,
     starts: &[usize],
-    existing: &[(usize, &str)],
+    reported: &Reported<'_>,
     added: &[(usize, crate::rules::LineMatch<'a>)],
     scan_analysis: &dyn Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
 ) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
@@ -433,13 +500,16 @@ fn initializer_additions<'a>(
         for line_match in scan_analysis(&synthetic, "initializer") {
             let rule = &line_match.rule.rule;
             let decl_end = line_index(starts, init.value.end);
-            let already = existing.iter().any(|(kept_line, id)| {
+            let already = reported.rules.iter().any(|(kept_line, id)| {
                 (line..=decl_end).contains(kept_line) && *id == rule.id.as_str()
-            }) || added
-                .iter()
-                .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
-                    *kept_line == line && kept.rule.rule.id == rule.id
-                })
+            }) || reported
+                .categories
+                .contains(&(line, rule.category.as_str()))
+                || added
+                    .iter()
+                    .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
+                        *kept_line == line && kept.rule.rule.id == rule.id
+                    })
                 || out
                     .iter()
                     .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
@@ -482,13 +552,15 @@ fn initializer_additions<'a>(
 /// with the getter rules' own patterns - the name shape and the
 /// literal shape stay in the rule data, the engine names nothing.
 /// The finding anchors on the line of the returned expression,
-/// where the fixed literal lives.
+/// where the fixed literal lives; a getter finding whose line and
+/// category a plain regex item already reports collapses onto it
+/// (phase 4).
 fn getter_additions<'a>(
     analysis: &Discrimination,
     lines: &[&str],
     text: &str,
     starts: &[usize],
-    existing: &[(usize, &str)],
+    reported: &Reported<'_>,
     added: &[(usize, crate::rules::LineMatch<'a>)],
     scan_synthetic: &dyn Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
 ) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
@@ -504,7 +576,10 @@ fn getter_additions<'a>(
         let line_start = starts.get(line).copied().unwrap_or(0);
         for line_match in scan_synthetic(&synthetic, "getter") {
             let rule = &line_match.rule.rule;
-            if existing.contains(&(line, rule.id.as_str()))
+            if reported.rules.contains(&(line, rule.id.as_str()))
+                || reported
+                    .categories
+                    .contains(&(line, rule.category.as_str()))
                 || added
                     .iter()
                     .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
@@ -553,14 +628,16 @@ fn getter_additions<'a>(
 /// caller's literal - the parameter identifier replaced by the
 /// number - and the opted-in rules' own patterns run over the
 /// reified form. The finding anchors on the caller's line, where
-/// the size becomes known. One level only: the wrapper's own
-/// callers are not followed further.
+/// the size becomes known; a wrapper finding whose line and
+/// category a plain regex item already reports collapses onto it
+/// (phase 4). One level only: the wrapper's own callers are not
+/// followed further.
 fn wrapper_additions<'a>(
     analysis: &Discrimination,
     lines: &[&str],
     text: &str,
     starts: &[usize],
-    existing: &[(usize, &str)],
+    reported: &Reported<'_>,
     added: &[(usize, crate::rules::LineMatch<'a>)],
     scan_analysis: &dyn Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
 ) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
@@ -617,7 +694,10 @@ fn wrapper_additions<'a>(
                 let line = line_index(starts, call.name_span.start);
                 for line_match in scan_analysis(&synthetic, "param_size") {
                     let rule = &line_match.rule.rule;
-                    if existing.contains(&(line, rule.id.as_str()))
+                    if reported.rules.contains(&(line, rule.id.as_str()))
+                        || reported
+                            .categories
+                            .contains(&(line, rule.category.as_str()))
                         || added
                             .iter()
                             .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {

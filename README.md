@@ -2,13 +2,13 @@
 
 You point scancipher-rs at a code base, or at a TLS endpoint, and it tells you which cryptography is in use, which of it a quantum computer would break, and what to replace each piece with. The scan runs on the machine it is installed on: no telemetry, no remote API, no report uploaded anywhere.
 
-The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in under half a second while holding about 14 MB of memory (measured numbers and method below).
+The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in half a second while holding about 22 MB of memory (measured numbers and method below).
 
 ![Report view of the desktop application](docs/screenshots/report.png)
 
 *The report view after dropping the sample corpus. The quantum block states the exposure of the target, the filter bar counts the findings per severity, and the table lists one row per finding with its rule, its algorithm and its file and line.*
 
-Status: phases 1 to 8 built. Phases 1 to 7 closed on external review, phase 8 closed on its own measurements ([docs/phase8-verification.md](docs/phase8-verification.md)). Next: the owner's audit of the software, then the `v0.1.0` release.
+Status: phases 1 to 8 built. Phases 1 to 7 closed on external review, phase 8 closed on its own measurements ([docs/phase8-verification.md](docs/phase8-verification.md)). The syntax-tree track that followed is at its phase 4: the engine is the regex prefilter plus syntax-tree confirmation, the performance freeze is measured below, and a fresh blind corpus (blind3) is pending to measure the recall figure once. After that: the owner's audit of the software, then the `v0.1.0` release.
 
 ## What it answers
 
@@ -20,7 +20,7 @@ Nothing in the report leaves without a replacement target: ML-KEM for key exchan
 
 ## What it finds
 
-52 rules in nine families:
+118 rules in ten families (116 active under the default profile, two more under the French RGS profile):
 
 - broken algorithms (MD5, SHA-1, DES) and deprecated ones (RC4, ECB);
 - undersized keys and weak elliptic curves;
@@ -32,6 +32,18 @@ Nothing in the report leaves without a replacement target: ML-KEM for key exchan
 - versioned material and other lifetime signals.
 
 On top of the rules, a dependency inventory reads `Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt` and `pom.xml` and marks the cryptographic libraries found there as `dependency`, so the inventory of a project covers the code nobody wrote in the project.
+
+## The syntax-tree pass
+
+The engine is two stages: a regex prefilter over every line, then a syntax-tree pass over the files the prefilter kept - and only those, a property a test pins. The tree pass is built on tree-sitter with twelve grammars (Python, JavaScript, TypeScript, Java, Kotlin, Go, Rust, C#, C, C++, PHP, Ruby) behind one core, behind the `tree` Cargo feature of `scancipher-core`, on by default. It costs binary size: the release CLI is about 33 MB with the grammars, 11 MB built without them. What it does:
+
+- **Suppression.** A finding of an opted-in rule whose match sits in a comment or a prose string (a log message, a standalone docstring) is not reported; a receiver use whose declaration already carries the same rule's detection collapses there.
+- **Confirmation.** Some rules are candidates only: a positional size argument (`mbedtls_rsa_gen_key(..., 1024, ...)`), a size set on a generator receiver, a Kotlin range draw, a call on a receiver whose factory the line alone cannot name - each is a finding only once the tree establishes the fact.
+- **Addition.** Findings the regex cannot see: an import alias resolved to its package (`mrand "math/rand"` then `mrand.Intn`), a multi-line literal initializer reported on its declaration line, a wrapper's generator call reified with the caller's literal, an IV-named getter reported at its return line.
+
+One fact, one item: when the tree and the regex report the same line in the same category, the regex finding stands and the tree-produced one drops - a deterministic choice, so a line the regex flags carries the same finding with or without the pass. The fallback is total: a file with no grammar for its language, a parse that runs past its timeout, or a tree too contaminated with parse errors yields "no opinion" and the regex result stands, so the engine is never worse than the line engine on any file.
+
+The pass is a deliberate cost/benefit decision written down before a single grammar was added: the arbitration ([docs/arbitration-syntax-tree.md](docs/arbitration-syntax-tree.md)) measured what a line engine cannot cross on an independent blind corpus, the grammar maintenance and binary cost, and the speed budget. Building without it is `cargo build -p scancipher-core --no-default-features` (or the same feature flag off in a dependent crate): the engine is then the regex-only line engine, with no tree-sitter dependency and no C compiler needed for grammars.
 
 ## Four ways to use it
 
@@ -168,21 +180,25 @@ One documented exception to determinism: an expired suppression makes the report
 
 ## Size, speed, memory
 
-Measured, not claimed. Release build, 100,000 files of about 1.0 GB of Python source (`scripts/make_perf_corpus.py`), 32-core desktop with NVMe storage:
+Measured, not claimed. Release build with the `tree` feature on (the default), 100,000 files of about 1.0 GB of Python source (`scripts/make_perf_corpus.py`), 32-core desktop with NVMe storage:
 
 | Measure | Value |
 |---|---|
-| Wall time, 3 runs | 0.33 s, 0.33 s, 0.34 s |
-| Throughput | about 300,000 files/s, about 3.0 GB/s |
-| Peak memory, default threads | 14.2 to 14.5 MB |
-| Peak memory, `--jobs 1` | 12.2 to 12.6 MB, 2.82 to 2.83 s |
+| Wall time, 3 runs, default threads | 0.49 s, 0.50 s, 0.49 s |
+| Wall time, 3 runs, `--jobs 1` | 4.31 s, 4.32 s, 4.33 s |
+| Throughput, default threads | about 200,000 files/s, about 2.0 GB/s |
+| Peak memory, default threads | 21.2 to 22.4 MB |
+| Peak memory, `--jobs 1` | 15.0 to 15.7 MB |
 | Cold start (`--version`) | 1.0 ms median over 20 runs |
-| Release binary | 11.4 MB |
+| Release binary, default features | 33.8 MB |
+| Release binary, `tree` feature off | about 11 MB |
 | `unsafe` blocks in the source | none |
 
-The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput.
+The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput. The syntax-tree pass parses only the files the prefilter kept: 1,031 of the 100,000 files (1.03 percent) on this corpus, a count the test suite pins against the prefilter's own decision. The same corpus with the `tree` feature off (the regex prefilter and line engine alone) scans in about 0.35 s; the tree confirmation costs about 0.13 s of wall time.
 
-The same measure runs on every push on a pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted): across six runs, 100,000 files scanned in 5.1 to 6.4 s, which is 15,700 to 19,600 files/s. The specification target is 30 s on an 8-core laptop, so the target holds on a runner with half those cores. The guard job asserts that the report says 100,000 files scanned before it looks at the clock, because a regression that skips files would otherwise read as speed.
+The same measure runs on every push on a pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted), on the same default-feature build, so the guard measures the tree pass: across six runs before the pass it scanned 100,000 files in 5.1 to 6.4 s, and the pass adds parse work confined to about one percent of the corpus - the guard's floor stays at 60 s, twice the specification target, with the same margin. The guard job asserts that the report says 100,000 files scanned before it looks at the clock, because a regression that skips files would otherwise read as speed.
+
+No recall percentage is published yet. The corpora measured during development (the labeled corpus, blind, blind2, the holdouts) are development sets the rules were tuned against; the figure the engine will publish comes from the blind3 corpus, written independently of the rules and measured once, after which it replaces every development number.
 
 ## Development
 
@@ -191,6 +207,8 @@ cargo build --workspace --exclude scancipher-gui   # headless crates, no webview
 cargo test --workspace --exclude scancipher-gui
 cargo build -p scancipher-gui                      # desktop application
 cargo test -p scancipher-gui
+cargo build -p scancipher-core --no-default-features   # the engine without the network stack and the tree-sitter grammars
+cargo test -p scancipher-core --no-default-features    # the regex-only line engine, its own test run
 cargo clippy --workspace --all-targets --exclude scancipher-gui -- -D warnings
 cargo clippy -p scancipher-gui --all-targets -- -D warnings
 cargo fmt --all -- --check
@@ -201,7 +219,8 @@ The CI follows the same split: one job builds, tests and lints the workspace wit
 ## Documents
 
 - [docs/SPEC.md](docs/SPEC.md): the specification, version 0.10.
-- [docs/ROADMAP.md](docs/ROADMAP.md): the nine phases, with the exit criteria and the review trail of each closed phase.
+- [docs/ROADMAP.md](docs/ROADMAP.md): the nine phases, with the exit criteria and the review trail of each closed phase, and the five-phase syntax-tree track.
+- [docs/arbitration-syntax-tree.md](docs/arbitration-syntax-tree.md): the written arbitration of the syntax-tree pass (what a line engine cannot cross, the grammar and cost survey, the measured speed budget).
 - [docs/phase8-verification.md](docs/phase8-verification.md): what phase 8 measured, and what it did not.
 - [docs/mcp.md](docs/mcp.md): MCP client configuration.
 - [docs/release.md](docs/release.md): the release runbook.

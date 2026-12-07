@@ -17,7 +17,12 @@ use serde::Deserialize;
 use crate::models::{PqcState, Severity};
 
 /// Version of the embedded rule set, bumped when rules change behavior.
-pub const RULES_VERSION: &str = "2026-12.8";
+/// Phase 4 of the syntax-tree track (the same-line, same-category
+/// duplicate collapse) changes report content without touching a
+/// rule, and the version rides along: the report id derives from
+/// it, so a baseline sees the collapsed duplicates as removed
+/// findings, not as a silent drift.
+pub const RULES_VERSION: &str = "2026-12.9";
 
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),

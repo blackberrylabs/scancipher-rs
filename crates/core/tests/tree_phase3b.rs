@@ -630,10 +630,14 @@ fn js_diffie_hellman_range_catches_non_listed_sizes() {
     assert_eq!(lines_of(&report, "SHORTKEY-DH-NODE"), vec![4]);
 }
 
-/// The mbed TLS positional facts read ranges now: any size below
-/// 2048 confirms the short-key rule, any size from 2048 up confirms
-/// the quantum-era rule, and under the RGS profile a 2048-bit key
-/// falls below the profile threshold.
+/// The mbed TLS positional facts read ranges: any size below 2048
+/// confirms the short-key rule, any size from 2048 up confirms the
+/// quantum-era rule, and under the RGS profile a 2048-bit key
+/// falls below the profile threshold. Phase 4 folds the duplicate
+/// into the report: a size a legacy regex rule also flags (1024
+/// through SHORTKEY-ASYM, 2048 under rgs through SHORTKEY-RGS)
+/// keeps the regex item alone, and a size no legacy rule lists
+/// (1984) keeps the tree-produced finding.
 #[test]
 fn c_mbedtls_rsa_size_ranges_and_the_rgs_profile() {
     let dir = scratch("range-mbedtls");
@@ -644,7 +648,7 @@ fn c_mbedtls_rsa_size_ranges_and_the_rgs_profile() {
             "\n",                                                              // 2
             "int rotate_undersized(void) {\n",                                 // 3
             "    mbedtls_rsa_context rsa;\n",                                  // 4
-            "    return mbedtls_rsa_gen_key(&rsa, rng, NULL, 1024, 65537);\n", // 5: short key
+            "    return mbedtls_rsa_gen_key(&rsa, rng, NULL, 1024, 65537);\n", // 5: short key, twice
             "}\n",                                                             // 6
             "\n",                                                              // 7
             "int rotate_classical(void) {\n",                                  // 8
@@ -656,20 +660,39 @@ fn c_mbedtls_rsa_size_ranges_and_the_rgs_profile() {
             "    mbedtls_rsa_context rsa;\n",                                  // 14
             "    return mbedtls_rsa_gen_key(&rsa, rng, NULL, 3072, 65537);\n", // 15: quantum era
             "}\n",                                                             // 16
+            "\n",                                                              // 17
+            "int rotate_odd(void) {\n",                                        // 18
+            "    mbedtls_rsa_context rsa;\n",                                  // 19
+            "    return mbedtls_rsa_gen_key(&rsa, rng, NULL, 1984, 65537);\n", // 20: tree-only
+            "}\n",                                                             // 21
         ),
     )
     .unwrap();
     let report = scan(&dir);
-    assert_eq!(lines_of(&report, "SHORTKEY-MBEDTLS-RSA"), vec![5]);
+    // Line 5: SHORTKEY-ASYM flags the 1024-bit size through the
+    // regex; the confirmed SHORTKEY-MBEDTLS-RSA candidate of the
+    // same category collapses onto it (phase 4).
+    assert_eq!(lines_of(&report, "SHORTKEY-ASYM"), vec![5]);
     assert_eq!(lines_of(&report, "QUANTUM-MBEDTLS-RSA"), vec![10, 15]);
+    // Line 20: 1984 sits below 2048 but outside every legacy
+    // rule's size list, so only the tree rule reports it - and
+    // line 5 is absent from it, absorbed by the regex item.
+    assert_eq!(
+        lines_of(&report, "SHORTKEY-MBEDTLS-RSA"),
+        vec![20],
+        "only the odd size keeps the tree-produced short-key finding"
+    );
     // The RGS profile: 2048 falls below the 3072-bit threshold and
     // the profile-scoped rule fires on the default-profile scan it
-    // stays out of.
+    // stays out of. The regex items of the profile (SHORTKEY-ASYM
+    // at 1024, SHORTKEY-RGS at 2048) absorb their tree duplicates.
     let rgs = scan_with_profile(&dir, "rgs");
+    assert_eq!(lines_of(&rgs, "SHORTKEY-ASYM"), vec![5]);
+    assert_eq!(lines_of(&rgs, "SHORTKEY-RGS"), vec![10]);
     assert_eq!(
         lines_of(&rgs, "SHORTKEY-MBEDTLS-RSA-RGS"),
-        vec![5, 10],
-        "under the RGS profile both the 1024 and the 2048 sizes sit below 3072"
+        vec![20],
+        "under the RGS profile the odd size keeps the tree-produced finding"
     );
     assert!(
         lines_of(&report, "SHORTKEY-MBEDTLS-RSA-RGS").is_empty(),

@@ -48,3 +48,28 @@ crosses the threshold.
 Known noise, not counted as false positives: true detections in test
 and fuzzer files (`*_test.go`, fuzzers). Test-pattern recognition and
 separate reporting is a later engine iteration, per the specification.
+
+## Drift note (syntax-tree track phase 4, December 7, 2026, at rules 2026-12.9)
+
+The count above (53 findings, 2 false positives) was measured at rules
+2026-12.1. Two later changes moved the measured total without a
+re-measurement of the false-positive rate:
+
+- The library-family widening of the rule table (rules 2026-12.3 and
+  2026-12.4, merged before the syntax-tree track started) added the
+  `ALG-CONST-BROKEN` family and widened the randomness rules to the
+  `rand.New`/`NewSource` shapes: the same corpus now reports 84
+  findings (4 broken-algorithm constants, 12 MD5, 6 SHA-1, 56
+  randomness, 3 certificates, 1 private key, 2 name-mention findings).
+- The syntax-tree pass (phases 1 to 4) adds no finding of its own on
+  this corpus and its phase 4 duplicate collapse removes none here;
+  the two name-mention false positives at
+  `types_swagger_doc_generated.go:140` survive the discrimination
+  analysis because their matches sit inside string literals that are
+  map values - not arguments of a logging or printing call, not
+  standalone messages - which the analysis deliberately keeps: a
+  string the tree cannot attribute to prose stays a finding.
+
+The drift guard in `crates/core/tests/healthy.rs` carries the ceiling;
+the full false-positive re-measurement belongs to the next review of
+this corpus.
