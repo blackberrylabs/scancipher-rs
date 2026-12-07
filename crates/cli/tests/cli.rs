@@ -339,3 +339,21 @@ fn inline_call_secret_never_reaches_any_cli_surface() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// No output format quotes a key literal that sits in the same call
+/// as a finding: the text report prints no evidence, the others
+/// scrub their excerpts.
+#[test]
+fn no_output_format_quotes_a_key_literal() {
+    let dir = scratch_dir("excerpt-redaction");
+    std::fs::write(
+        dir.join("app.js"),
+        "const c = crypto.createCipheriv(\"aes-128-cbc\", \"Zq9!vT2#pL8@mN4$\", Buffer.alloc(16));\n",
+    )
+    .unwrap();
+    for format in ["text", "json", "sarif", "cbom"] {
+        let (_, stdout, stderr) = run(&["--format", format, dir.to_str().unwrap()]);
+        assert!(!stdout.is_empty(), "{format}: {stderr}");
+        assert!(!stdout.contains("Zq9"), "{format}: {stdout}");
+    }
+}

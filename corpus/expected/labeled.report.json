@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "urn:uuid:fadd8156-6891-5040-bd58-2d80364db705",
-  "timestamp": "2026-12-07T20:50:38.969832917Z",
+  "timestamp": "2026-12-07T23:23:16.726031167Z",
   "target": {
     "type": "code",
     "root": "corpus/labeled"
@@ -895,7 +895,7 @@
       "referential": "NIST",
       "evidence": {
         "kind": "pattern",
-        "excerpt": "iv = \"0123456789abcdef0123456789abcdef\""
+        "excerpt": "iv = \"<literal>\""
       },
       "migration": null,
       "data_lifetime": null,

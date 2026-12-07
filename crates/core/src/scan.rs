@@ -777,8 +777,8 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     // context and the occurrence index (specification 8.1), the
     // evidence is the matched span's excerpt, and the profile
     // severity override applies. The line index is the finding's
-    // own 0-based coordinate; the excerpt never leaves this loop
-    // (a token finding is never secret material).
+    // own 0-based coordinate. A call span can hold a key literal: the
+    // excerpts are scrubbed below (`crate::excerpt`).
     #[cfg(feature = "tree")]
     for finding in token_findings {
         let Some(line) = lines.get(finding.line) else {
@@ -874,6 +874,11 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         };
         items.push(item);
     }
+    // Every excerpt loses the literals that spell no algorithm,
+    // whatever the features; it runs first, while each excerpt is
+    // still the file's own text and can be located in it.
+    crate::excerpt::scrub_literals(&mut items, &text, language);
+    // The sink layer's secrets also go where they are no literal.
     #[cfg(feature = "tree")]
     scrub_excerpts(&mut items, &text, &sink_secrets);
     FileOutcome::Scanned(items)

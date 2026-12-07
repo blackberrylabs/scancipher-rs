@@ -6,6 +6,7 @@
 
 pub mod config;
 pub mod deps;
+mod excerpt;
 pub mod export;
 pub mod models;
 pub mod quantum;
