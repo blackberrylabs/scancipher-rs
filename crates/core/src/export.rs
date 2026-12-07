@@ -5,6 +5,7 @@
 //! a type and a state, never a value.
 
 use serde_json::{Value, json};
+use std::path::Path;
 
 use crate::models::{CryptoItem, Evidence, Location, Origin, ScanReport, Severity};
 
@@ -93,14 +94,7 @@ pub fn to_cbom(report: &ScanReport) -> Value {
     // name is the last path component (or the host), never an
     // absolute path: exports stay machine-independent.
     let (target_name, target_kind) = match &report.target {
-        crate::models::Target::Code { root } => (
-            root.trim_end_matches('/')
-                .rsplit('/')
-                .next()
-                .unwrap_or("target")
-                .to_string(),
-            "application",
-        ),
+        crate::models::Target::Code { root } => (target_name_of(root), "application"),
         crate::models::Target::Network { host, .. } => (host.clone(), "device"),
     };
     let depends_on: Vec<&str> = components
@@ -134,6 +128,25 @@ pub fn to_cbom(report: &ScanReport) -> Value {
             "dependsOn": depends_on
         }]
     })
+}
+
+/// Name of the scanned target for the CBOM metadata: the last path
+/// component, falling back to "target". `Path::file_name`
+/// understands the host platform's separators; the other platform's
+/// separator is split explicitly afterwards, so a Windows root
+/// never leaks a whole absolute path (`C:\Users\me\proj`) into the
+/// metadata on a POSIX host, and a bare root (`/`) yields the
+/// fallback instead of an empty name.
+fn target_name_of(root: &str) -> String {
+    let base = root.trim_end_matches(['/', '\\']);
+    let name = Path::new(base).file_name().and_then(|n| n.to_str());
+    let last = name
+        .unwrap_or(base)
+        .rsplit(['/', '\\'])
+        .next()
+        .filter(|n| !n.is_empty())
+        .unwrap_or("target");
+    last.to_string()
 }
 
 /// One `cryptographic-asset` component from a first-party item, or
