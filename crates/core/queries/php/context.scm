@@ -84,3 +84,12 @@
 
 (method_declaration name: (name) @getter.name body: (compound_statement (return_statement (_) @getter.return)))
 (function_definition name: (name) @getter.name body: (compound_statement (return_statement (_) @getter.return)))
+
+;; --- Secret-binding captures (analysis `secret_binding`): the
+;; declarations and assignments whose target name and value
+;; expression the secret-binding analysis reads. The node kinds are
+;; frozen by the pinned grammar version; the query tests pin the
+;; shapes.
+
+(assignment_expression left: (variable_name (name) @bind.name) right: (_) @bind.value)
+(const_declaration (const_element (name) @bind.name (_) @bind.value))

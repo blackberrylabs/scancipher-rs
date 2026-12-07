@@ -76,3 +76,12 @@
 
 (method name: (identifier) @getter.name body: (body_statement (string) @getter.return))
 (method name: (identifier) @getter.name body: (body_statement (return (argument_list (string) @getter.return))))
+
+;; --- Secret-binding captures (analysis `secret_binding`): the
+;; declarations and assignments whose target name and value
+;; expression the secret-binding analysis reads. The node kinds are
+;; frozen by the pinned grammar version; the query tests pin the
+;; shapes.
+
+(assignment left: (identifier) @bind.name right: (_) @bind.value)
+(assignment left: (constant) @bind.name right: (_) @bind.value)

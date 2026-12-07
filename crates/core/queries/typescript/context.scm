@@ -77,3 +77,12 @@
 ;; version; the query tests pin the shapes.
 
 (function_declaration name: (identifier) @getter.name body: (statement_block (return_statement (_) @getter.return)))
+
+;; --- Secret-binding captures (analysis `secret_binding`): the
+;; declarations and assignments whose target name and value
+;; expression the secret-binding analysis reads. The node kinds are
+;; frozen by the pinned grammar version; the query tests pin the
+;; shapes.
+
+(variable_declarator name: (identifier) @bind.name value: (_) @bind.value)
+(assignment_expression left: (identifier) @bind.name right: (_) @bind.value)

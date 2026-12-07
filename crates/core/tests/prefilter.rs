@@ -9,7 +9,9 @@
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
-use scancipher_core::rules::{Engine, KNOWN_LANGUAGES, Profile, load_rules};
+use scancipher_core::rules::{
+    Engine, KNOWN_LANGUAGES, Profile, SYNTHETIC_TREE_ANALYSES, load_rules,
+};
 
 fn corpus_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -79,7 +81,17 @@ fn prefilter_never_rejects_a_matching_line() {
     let rules: Vec<_> = load_rules()
         .expect("embedded rules load")
         .into_iter()
-        .filter(|rule| Profile::Default.includes(&rule.profiles))
+        // The synthetic-only analyses never sit in a scan bucket:
+        // their patterns run on text the tree pass synthesizes, so
+        // the line prefilter neither gates them nor promises their
+        // matches.
+        .filter(|rule| {
+            Profile::Default.includes(&rule.profiles)
+                && rule
+                    .tree
+                    .as_ref()
+                    .is_none_or(|tree| !SYNTHETIC_TREE_ANALYSES.contains(&tree.analysis.as_str()))
+        })
         .collect();
     let compiled: Vec<(String, Regex)> = rules
         .iter()

@@ -74,3 +74,14 @@
 ;; version; the query tests pin the shapes.
 
 (function_definition declarator: [(function_declarator declarator: (identifier) @getter.name) (pointer_declarator declarator: (function_declarator declarator: (identifier) @getter.name))] body: (compound_statement (return_statement (_) @getter.return)))
+
+;; --- Secret-binding captures (analysis `secret_binding`): the
+;; declarations and assignments whose target name and value
+;; expression the secret-binding analysis reads. The node kinds are
+;; frozen by the pinned grammar version; the query tests pin the
+;; shapes.
+
+(init_declarator declarator: (identifier) @bind.name value: (_) @bind.value)
+(init_declarator declarator: (pointer_declarator declarator: (identifier) @bind.name) value: (_) @bind.value)
+(init_declarator declarator: (array_declarator declarator: (identifier) @bind.name) value: (_) @bind.value)
+(assignment_expression left: (identifier) @bind.name right: (_) @bind.value)

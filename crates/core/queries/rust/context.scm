@@ -74,3 +74,19 @@
 ;; version; the query tests pin the shapes.
 
 (function_item name: (identifier) @getter.name body: (block (expression_statement (return_expression (_) @getter.return))))
+
+;; --- Secret-binding captures (analysis `secret_binding`): the
+;; declarations and assignments whose target name and value
+;; expression the secret-binding analysis reads. The node kinds are
+;; frozen by the pinned grammar version; the query tests pin the
+;; shapes.
+
+(const_item name: (identifier) @bind.name value: (_) @bind.value)
+(static_item name: (identifier) @bind.name value: (_) @bind.value)
+(let_declaration pattern: (identifier) @bind.name value: (_) @bind.value)
+(assignment_expression left: (identifier) @bind.name right: (_) @bind.value)
+;; A function whose tail expression holds a literal is a getter of
+;; the same shape as an explicit return: the getter analyses (the
+;; IV-named getter rules, the secret-binding analysis) read it the
+;; same way, anchored on the expression's line.
+(function_item name: (identifier) @getter.name body: (block (_) @getter.return .))

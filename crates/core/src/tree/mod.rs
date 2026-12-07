@@ -352,6 +352,15 @@ pub(crate) fn compose<'a>(
         &additions,
         &scan_analysis,
     ));
+    additions.extend(binding_additions(
+        analysis,
+        lines,
+        text,
+        &starts,
+        &reported,
+        &additions,
+        &scan_synthetic,
+    ));
     additions.extend(getter_additions(
         analysis,
         lines,
@@ -639,6 +648,230 @@ fn initializer_additions<'a>(
         }
     }
     out
+}
+
+/// The secret-binding additions (analysis `secret_binding`): a
+/// declaration or assignment whose value carries a string literal -
+/// directly, wrapped in a conversion call, or as a getter's
+/// returned expression - or a numeric byte-array initializer is
+/// synthesized as `<name> = "literal"` and scanned with the
+/// analysis' rules; the rule's data then decides what the name and
+/// the value mean, so a human-readable secret bound to an
+/// unmistakable name is a finding the entropy gate could never
+/// make, while placeholders, lookup keys, URLs, paths and format
+/// strings are not. The finding anchors on the declaration line
+/// (the return line for a getter); the evidence is redacted like
+/// every secret rule's, and a finding whose line and category a
+/// plain regex item already reports collapses onto it (phase 4).
+fn binding_additions<'a>(
+    analysis: &Discrimination,
+    lines: &[&str],
+    text: &str,
+    starts: &[usize],
+    reported: &Reported<'_>,
+    added: &[(usize, crate::rules::LineMatch<'a>)],
+    scan_synthetic: &dyn Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
+) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
+    let mut out = Vec::new();
+    // The binding facts: a declaration binds at its name, a getter
+    // at its returned expression (the line the literal lives on).
+    let facts = analysis
+        .bindings()
+        .iter()
+        .map(|binding| (&binding.name, &binding.value, false))
+        .chain(
+            analysis
+                .getters()
+                .iter()
+                .map(|getter| (&getter.name, &getter.expr, true)),
+        );
+    for (name_span, value_span, is_getter) in facts {
+        let Some(name) = text.get(name_span.clone()) else {
+            continue;
+        };
+        let (anchor, evidence_span) = if is_getter {
+            (value_span.start, value_span.clone())
+        } else {
+            (name_span.start, name_span.clone())
+        };
+        // The literal candidates of the value: the string literals
+        // it holds, or the bytes of its numeric array initializer.
+        // A byte array is binary material by construction - no
+        // placeholder, URL or format-string shape can hide in it -
+        // so it takes the byte gate, not the string gate.
+        let mut candidates: Vec<(String, u32, bool, Range<usize>)> = analysis
+            .string_literals_in(text, value_span)
+            .into_iter()
+            .map(|(content, span)| {
+                let length = content.chars().count() as u32;
+                (content, length, false, span)
+            })
+            .collect();
+        if candidates.is_empty() {
+            let flattened = text
+                .get(value_span.clone())
+                .unwrap_or("")
+                .replace(['\n', '\r'], " ");
+            if let Some((decoded, length, false)) = decoded_byte_array(&flattened) {
+                candidates.push((decoded, length, true, 0..0));
+            }
+        }
+        // A getter's returned expression is ambiguous material: an
+        // argument of a returned call is a parameter of the
+        // operation (an algorithm or an encoding name), so a getter
+        // carries material only when the expression is the literal
+        // itself, or when the rule's data marks the expression as a
+        // lookup with a fallback - whose literals, read from the
+        // fallback backwards, the value gate then tells apart.
+        let expression = text.get(value_span.clone()).unwrap_or("");
+        let bare_literal = {
+            let trimmed = expression.trim_start_matches(['b', 'B', 'r', 'R']).trim();
+            trimmed.starts_with('"') || trimmed.starts_with('\'')
+        };
+        // One fact, one item: the first literal that passes the
+        // gate carries the binding. For a getter the candidates run
+        // from the last literal backwards: the fallback of a lookup
+        // is what the function returns when the lookup fails, and
+        // it is the hardcoded material.
+        let indices: Vec<usize> = if is_getter {
+            (0..candidates.len()).rev().collect()
+        } else {
+            (0..candidates.len()).collect()
+        };
+        for index in indices {
+            let (candidate, length, material, literal_span) = &candidates[index];
+            let synthetic = format!("{name} = \"{candidate}\"");
+            let line = line_index(starts, anchor);
+            let line_start = starts.get(line).copied().unwrap_or(0);
+            for line_match in scan_synthetic(&synthetic, "secret_binding") {
+                let rule = &line_match.rule.rule;
+                let Some(spec) = rule
+                    .tree
+                    .as_ref()
+                    .and_then(|tree| tree.secret_binding.as_ref())
+                else {
+                    continue;
+                };
+                if is_getter
+                    && !bare_literal
+                    && !spec
+                        .getter_fallbacks
+                        .iter()
+                        .any(|marker| expression.contains(marker))
+                {
+                    continue;
+                }
+                if !spec.is_strong_name(name) {
+                    continue;
+                }
+                // A string literal nested deeper than the rule's
+                // bound is a parameter of an inner operation, not
+                // the payload of a conversion call.
+                if !*material && analysis.call_depth(literal_span) > spec.max_call_depth {
+                    continue;
+                }
+                let accepted = if *material {
+                    *length >= spec.min_value_length as u32
+                } else {
+                    spec.accepts_value(candidate, name)
+                };
+                if !accepted {
+                    continue;
+                }
+                if reported.rules.contains(&(line, rule.id.as_str()))
+                    || reported
+                        .categories
+                        .contains(&(line, rule.category.as_str()))
+                    || added.iter().chain(out.iter()).any(
+                        |(kept_line, kept): &(usize, LineMatch<'_>)| {
+                            *kept_line == line && kept.rule.rule.id == rule.id
+                        },
+                    )
+                {
+                    continue;
+                }
+                let start = evidence_span.start.saturating_sub(line_start);
+                let end = evidence_span
+                    .end
+                    .saturating_sub(line_start)
+                    .min(lines.get(line).copied().unwrap_or("").len())
+                    .max(start);
+                let column = lines
+                    .get(line)
+                    .copied()
+                    .unwrap_or("")
+                    .get(..start)
+                    .unwrap_or("")
+                    .chars()
+                    .count()
+                    + 1;
+                let secret = Some((
+                    rule.kind.clone().unwrap_or_else(|| "secret".to_string()),
+                    *length,
+                ));
+                out.push((
+                    line,
+                    crate::rules::LineMatch {
+                        rule: line_match.rule,
+                        column,
+                        span: (start, end),
+                        excerpt: String::new(),
+                        secret,
+                        secret_bytes: Some(candidate.clone()),
+                    },
+                ));
+                break;
+            }
+        }
+    }
+    out
+}
+/// carry a string literal to be a secret candidate.
+fn decoded_byte_array(value: &str) -> Option<(String, u32, bool)> {
+    for (open, close) in [('[', ']'), ('{', '}'), ('(', ')')] {
+        let Some(open_position) = value.find(open) else {
+            continue;
+        };
+        let inner_start = open_position + open.len_utf8();
+        let Some(relative) = value[inner_start..].find(close) else {
+            continue;
+        };
+        let inner = &value[inner_start..inner_start + relative];
+        let mut bytes: Vec<u8> = Vec::new();
+        let mut pure = false;
+        for token in inner.split([',', ' ', '\t']) {
+            if token.is_empty() {
+                continue;
+            }
+            let parsed = if let Some(hex) = token
+                .strip_prefix("0x")
+                .or_else(|| token.strip_prefix("0X"))
+            {
+                u32::from_str_radix(hex, 16).ok()
+            } else {
+                token.parse::<u32>().ok()
+            };
+            match parsed.filter(|parsed| *parsed <= 255) {
+                Some(byte) => {
+                    pure = true;
+                    bytes.push(byte as u8);
+                }
+                None => {
+                    pure = false;
+                    break;
+                }
+            }
+        }
+        if pure {
+            let uniform = bytes.iter().all(|byte| *byte == bytes[0]);
+            return Some((
+                String::from_utf8_lossy(&bytes).into_owned(),
+                bytes.len() as u32,
+                uniform,
+            ));
+        }
+    }
+    None
 }
 
 /// The getter additions (docs/arbitration-syntax-tree.md, 5b): a
