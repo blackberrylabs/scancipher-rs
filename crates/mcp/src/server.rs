@@ -216,17 +216,101 @@ async fn run_export(
             } else {
                 canonical.clone()
             };
-            let cbom_path = dir.join(CBOM_FILE_NAME);
             let bytes = serde_json::to_vec_pretty(&cbom)
                 .map_err(|error| format!("CBOM serialization failed: {error}"))?;
-            std::fs::write(&cbom_path, bytes)
-                .map_err(|error| format!("failed to write {}: {error}", cbom_path.display()))?;
+            let cbom_path = write_cbom(&dir, &root, &bytes)?;
             Ok((report, cbom_path, cbom))
         },
     )
     .await
     .map_err(|error| format!("the export task failed: {error}"))??;
     Ok((report, cbom_path, cbom))
+}
+
+/// Write the CBOM to `scancipher-cbom.json` under `dir` without
+/// following symlinks. `std::fs::write` follows one, and a
+/// repository holding `scancipher-cbom.json -> ~/.bashrc` would
+/// get the victim overwritten by one tool call, so the
+/// destination directory is re-canonicalized right before the
+/// write and checked against the matched root (an ancestor
+/// swapped for a symlink since the scan started is the same
+/// attack one level up), an existing symlink at the destination
+/// is refused, and the bytes land through a fresh temporary file
+/// renamed over the destination: rename replaces a symlink entry
+/// rather than following it.
+fn write_cbom(dir: &Path, root: &Path, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+    let dir = std::fs::canonicalize(dir).map_err(|error| {
+        format!(
+            "the CBOM destination directory {} could not be re-canonicalized: {error}",
+            dir.display()
+        )
+    })?;
+    if !dir.starts_with(root) {
+        return Err(format!(
+            "the CBOM destination directory {} resolved outside the allowed roots and was refused",
+            dir.display()
+        ));
+    }
+    let cbom_path = dir.join(CBOM_FILE_NAME);
+    if let Ok(meta) = std::fs::symlink_metadata(&cbom_path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(format!(
+            "refusing to write {}: the destination is a symlink, and following it could overwrite another file",
+            cbom_path.display()
+        ));
+    }
+    // A fresh temporary file in the destination directory: its
+    // name is not attacker-controlled, and create_new refuses to
+    // clobber anything already sitting at the candidate name.
+    let mut temp = None;
+    for attempt in 0..8u32 {
+        let candidate = dir.join(format!(
+            ".{CBOM_FILE_NAME}.{}.{}.tmp",
+            std::process::id(),
+            attempt
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => {
+                temp = Some((candidate, file));
+                break;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(format!(
+                    "failed to create a temporary CBOM file in {}: {error}",
+                    dir.display()
+                ));
+            }
+        }
+    }
+    let Some((temp_path, mut file)) = temp else {
+        return Err(format!(
+            "failed to create a temporary CBOM file in {}: every temporary name is taken",
+            dir.display()
+        ));
+    };
+    if let Err(error) = std::io::Write::write_all(&mut file, bytes) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!(
+            "failed to write the temporary CBOM file {}: {error}",
+            temp_path.display()
+        ));
+    }
+    drop(file);
+    // Rename replaces the destination entry itself: a regular
+    // existing CBOM file is overwritten, and a symlink entry
+    // should one appear in the race window - is replaced, never
+    // followed.
+    if let Err(error) = std::fs::rename(&temp_path, &cbom_path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("failed to write {}: {error}", cbom_path.display()));
+    }
+    Ok(cbom_path)
 }
 
 /// Serialize a response as structured content, with the same JSON
