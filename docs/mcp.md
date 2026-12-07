@@ -11,7 +11,7 @@ The server is started in the project directory (the assistant does this by itsel
 | `crypto_scan` | `{ "target": "...", "format": "summary" \| "full" }` | Per-severity counters, quantum exposure block with migration priorities, and findings: the first 20 in `summary` (default), up to 100 in `full`, with `total_findings`, `returned_findings` and an explicit `truncated` field. |
 | `crypto_export_cbom` | `{ "target": "..." }` | The absolute path of a CycloneDX 1.6 CBOM written under the scanned root (`scancipher-cbom.json`) with a summary of its components and findings. The CBOM itself is never returned inline. |
 
-A `target` is a file path, a directory path, or a host name with an optional `:port` for the TLS audit (`example.com`, `example.com:8443`, `[2001:db8::1]:443`). A target that exists on disk is a path, whatever it looks like; a target that does not exist and carries a path separator is refused as a path, not read as a host.
+A `target` is a file path, a directory path, or a host name with an optional `:port` for the TLS audit (`example.com`, `example.com:8443`, `[2001:db8::1]:443`). A target that exists on disk is a path, whatever it looks like; a target that does not exist and carries a path separator is refused as a path, not read as a host. A target that does not exist and is not an explicit host form — `host:port`, a bracketed IPv6, an IP address, or a dotted name whose last label is not a source or config extension — is refused rather than resolved as a host name (a broken symlink is refused as a path), so a typo like `config.py` never triggers a DNS lookup.
 
 ## Confinement and privacy policy
 
@@ -21,6 +21,8 @@ A `target` is a file path, a directory path, or a host name with an optional `:p
   { "mcpServers": { "scancipher": { "command": "scancipher-rs", "args": ["mcp"],
       "env": { "SCANCIPHER_MCP_ALLOW": "/home/you/other-project:/data/corpus" } } } }
   ```
+
+  The CBOM export destination obeys the same confinement from the writing side: `scancipher-cbom.json` is written without following symlinks (an existing symlink at the destination is refused), and its directory must itself be under an allowed root — allowing only a single file does not allow writing next to it.
 
 - **The code scan is local and network-free.** Nothing is uploaded, no telemetry. The only network egress of the server is the TLS audit, and only when a host target is explicitly requested.
 - **Evidence is redacted.** Whatever enters an AI assistant's context leaves the machine, so no code excerpt travels over MCP: a finding carries its location (file, line, column), open the file for context. A secret finding carries only its type and length, never its value, and secret values never leave the machine in any mode. Two documented exceptions to know about: the response carries the absolute path of the project root (the scan root, needed to locate findings), and when the project configures a secret salt in `.scancipher.toml`, a secret finding's `id` embeds a truncated HMAC-SHA256 of the secret bytes under that public salt — a verification oracle that confirms a guess without revealing anything, 96 bits, used for rotation detection.

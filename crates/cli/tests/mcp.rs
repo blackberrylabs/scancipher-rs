@@ -650,3 +650,145 @@ fn export_cbom_accepts_a_single_file() {
     assert!(cbom_path.is_file(), "the CBOM file is written");
     assert!(export["total_findings"].as_u64().unwrap_or(0) >= 2);
 }
+
+/// A symlink at the CBOM destination is refused, and the file it
+/// points at is untouched: the write must not follow symlinks, or
+/// a repository holding `scancipher-cbom.json -> ~/.bashrc` gets
+/// the victim overwritten by one tool call.
+#[cfg(unix)]
+#[test]
+fn export_cbom_refuses_a_symlink_destination() {
+    let dir = project("export-symlink");
+    write_fixtures(&dir);
+    let victim_dir = project("export-symlink-victim");
+    let victim = victim_dir.join("bashrc");
+    std::fs::write(&victim, "original bytes\n").unwrap();
+    std::os::unix::fs::symlink(&victim, dir.join("scancipher-cbom.json")).unwrap();
+    let mut client = McpClient::start(&dir, &[]);
+    client.initialize();
+
+    let refusal = McpClient::refusal(&client.call_tool(
+        2,
+        "crypto_export_cbom",
+        json!({ "target": dir.display().to_string() }),
+    ));
+    assert!(
+        refusal.contains("symlink"),
+        "the refusal names the symlink at the destination: {refusal}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&victim).unwrap(),
+        "original bytes\n",
+        "the file the symlink points at is unchanged"
+    );
+    let meta = std::fs::symlink_metadata(dir.join("scancipher-cbom.json")).unwrap();
+    assert!(
+        meta.file_type().is_symlink(),
+        "the symlink entry itself is left in place, not replaced"
+    );
+}
+
+/// The refusal is for symlinks only: a regular existing CBOM file
+/// is replaced by the export.
+#[cfg(unix)]
+#[test]
+fn export_cbom_replaces_a_regular_existing_file() {
+    let dir = project("export-replace");
+    write_fixtures(&dir);
+    std::fs::write(dir.join("scancipher-cbom.json"), "stale\n").unwrap();
+    let mut client = McpClient::start(&dir, &[]);
+    client.initialize();
+
+    let export = McpClient::success(&client.call_tool(
+        2,
+        "crypto_export_cbom",
+        json!({ "target": dir.display().to_string() }),
+    ));
+    assert_eq!(
+        export["cbom_path"],
+        dir.join("scancipher-cbom.json").display().to_string(),
+        "the export still reports the destination path"
+    );
+    let cbom: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("scancipher-cbom.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        cbom["bomFormat"], "CycloneDX",
+        "the stale file was replaced with a valid CBOM"
+    );
+}
+
+/// Allowing only a single file does not allow writing next to it:
+/// with `SCANCIPHER_MCP_ALLOW` naming only `/p/weak.py`, the scan
+/// of that file passes but its export is refused - the CBOM
+/// destination directory satisfies the same containment check
+/// as the target.
+#[test]
+fn export_cbom_refuses_a_destination_outside_the_allowed_roots() {
+    let dir = project("export-confine");
+    write_fixtures(&dir);
+    let outside = project("export-confine-outside");
+    let file = outside.join("weak.py");
+    std::fs::write(&file, "import hashlib\nh = hashlib.md5(b\"x\")\n").unwrap();
+    let allow = file.display().to_string();
+    let mut client = McpClient::start(&dir, &[("SCANCIPHER_MCP_ALLOW", allow.as_str())]);
+    client.initialize();
+
+    // The file itself stays scannable: the refusal is about
+    // writing next to it, not about scanning it.
+    let scan = McpClient::success(&client.call_tool(
+        2,
+        "crypto_scan",
+        json!({ "target": file.display().to_string() }),
+    ));
+    assert!(scan["total_findings"].as_u64().unwrap_or(0) >= 1);
+
+    let refusal = McpClient::refusal(&client.call_tool(
+        3,
+        "crypto_export_cbom",
+        json!({ "target": file.display().to_string() }),
+    ));
+    assert!(
+        refusal.contains("outside the allowed roots"),
+        "the export of a file whose directory is not allowed is refused: {refusal}"
+    );
+    assert!(
+        !outside.join("scancipher-cbom.json").exists(),
+        "no CBOM was written next to the allowed file"
+    );
+}
+
+/// A bare target that is not on disk is a host only in an
+/// explicit form: a typo like `config.py` is refused without a
+/// DNS lookup, and a broken symlink is refused as a path, never
+/// read as a host name. The server runs in the project, so bare
+/// names resolve against it.
+#[test]
+fn bare_targets_are_hosts_only_in_explicit_forms() {
+    let dir = project("explicit-hosts");
+    write_fixtures(&dir);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dir.join("nope.py"), dir.join("dangling.py")).unwrap();
+    let mut client = McpClient::start(&dir, &[]);
+    client.initialize();
+
+    let typo =
+        McpClient::refusal(&client.call_tool(2, "crypto_scan", json!({ "target": "config.py" })));
+    assert!(
+        typo.contains("no such file") && typo.contains("not an explicit host"),
+        "a typo like config.py is refused naming both readings, without a DNS lookup: {typo}"
+    );
+
+    #[cfg(unix)]
+    {
+        let broken = McpClient::refusal(&client.call_tool(
+            3,
+            "crypto_scan",
+            json!({ "target": "dangling.py" }),
+        ));
+        assert!(
+            broken.contains("does not exist"),
+            "a broken symlink is refused as a path: {broken}"
+        );
+    }
+}
