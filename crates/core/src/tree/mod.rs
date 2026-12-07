@@ -34,7 +34,9 @@
 //! plain regex item of the same category already reports is one
 //! fact found twice, and the regex item is the one that stands.
 
-mod discriminate;
+// Crate-visible for the token-prototype module, which reuses the
+// discrimination facts for its code-position gate.
+pub(crate) mod discriminate;
 mod registry;
 
 use std::ops::{ControlFlow, Range};
@@ -803,7 +805,9 @@ pub fn parsed_files() -> u64 {
 /// nodes above the threshold. The caller keeps its regex-only
 /// result either way. The scan's 10 MB size cap is enforced before
 /// the file is read, so the input is already bounded here.
-fn parse(grammar: Grammar, text: &str, timeout: Duration) -> Option<Tree> {
+/// Crate-visible for the token-prototype module, which runs its
+/// own walk over the same parse.
+pub(crate) fn parse(grammar: Grammar, text: &str, timeout: Duration) -> Option<Tree> {
     let mut parser = Parser::new();
     // The language is pinned and load-tested; an assignment failure
     // would be a build error, not a scan condition.
