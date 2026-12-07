@@ -111,6 +111,7 @@ fn algorithm_item(id: &str, algorithm: &str, file: &str, line: u32) -> CryptoIte
         migration_priority: None,
         breakable_today: false,
         alternatives: Vec::new(),
+        reference: None,
     }
 }
 
@@ -141,6 +142,7 @@ fn dependency_item(id: &str, algorithm: &str, version: &str) -> CryptoItem {
         migration_priority: None,
         breakable_today: false,
         alternatives: Vec::new(),
+        reference: None,
     }
 }
 
@@ -172,6 +174,7 @@ fn secret_item(id: &str, file: &str) -> CryptoItem {
         migration_priority: None,
         breakable_today: false,
         alternatives: Vec::new(),
+        reference: None,
     }
 }
 

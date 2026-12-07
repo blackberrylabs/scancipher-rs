@@ -15,9 +15,11 @@ categories = ["cryptography", "development-tools", "security"]
 default = ["network", "tree"]
 # Network and TLS stack (phase 4). Code scanning does not need it.
 network = ["dep:rustls", "dep:x509-parser", "dep:webpki-roots"]
-# Syntax-tree confirmation (docs/arbitration-syntax-tree.md): twelve
-# grammars behind one tree-sitter core, parsing only prefiltered
-# candidate files. Off, the engine is the regex-only line engine.
+# Syntax-tree confirmation and the algorithm-token semantic layer
+# (docs/arbitration-syntax-tree.md, docs/arbitration-token-semantics.md):
+# twelve grammars behind one tree-sitter core, parsing only
+# prefiltered candidate files, plus the token layer that reads the
+# same parse. Off, the engine is the regex-only line engine.
 tree = [
     "dep:tree-sitter",
     "dep:tree-sitter-python",

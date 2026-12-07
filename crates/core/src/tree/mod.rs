@@ -34,7 +34,9 @@
 //! plain regex item of the same category already reports is one
 //! fact found twice, and the regex item is the one that stands.
 
-mod discriminate;
+// Crate-visible for the token-prototype module, which reuses the
+// discrimination facts for its code-position gate.
+pub(crate) mod discriminate;
 mod registry;
 
 use std::ops::{ControlFlow, Range};
@@ -96,26 +98,23 @@ pub fn grammar_for(bucket: &str, extension: Option<&str>) -> Option<Grammar> {
     }
 }
 
-/// Tree pass over one prefiltered candidate file (phase 2). The
-/// file is parsed whenever its bucket has a grammar - the
-/// candidates-only gate is a phase 1 property the parsed-file
-/// count pins - and the discrimination query runs only when the
-/// caller has opted-in matches to arbitrate, so the analysis cost
-/// is paid only when it can change a finding. None is "no
-/// opinion": no grammar (the caller checks), a parse that ran
-/// past the timeout, a tree contaminated past the threshold, or
-/// no rule that opted in. The caller keeps its regex-only result.
-pub(crate) fn analyze_file(
+/// The tree pass with the parse kept: the token layer
+/// (docs/arbitration-token-semantics.md) reuses the same tree and
+/// the same discrimination for its own walk, so a file is parsed
+/// once per scan whatever asks for it. The parse count is taken
+/// here, once.
+pub(crate) fn analyze_file_full(
     grammar: Grammar,
     text: &str,
     with_query: bool,
-) -> Option<Discrimination> {
+) -> Option<(Tree, Option<Discrimination>)> {
     FILES_PARSED.fetch_add(1, Ordering::Relaxed);
     let tree = parse(grammar, text, PARSE_TIMEOUT)?;
     if !with_query {
-        return None;
+        return Some((tree, None));
     }
-    Some(collect(grammar, &tree, text))
+    let discrimination = collect(grammar, &tree, text);
+    Some((tree, Some(discrimination)))
 }
 
 /// Arbitrate the line matches of one file against its
@@ -1131,7 +1130,9 @@ pub fn parsed_files() -> u64 {
 /// nodes above the threshold. The caller keeps its regex-only
 /// result either way. The scan's 10 MB size cap is enforced before
 /// the file is read, so the input is already bounded here.
-fn parse(grammar: Grammar, text: &str, timeout: Duration) -> Option<Tree> {
+/// Crate-visible for the token-prototype module, which runs its
+/// own walk over the same parse.
+pub(crate) fn parse(grammar: Grammar, text: &str, timeout: Duration) -> Option<Tree> {
     let mut parser = Parser::new();
     // The language is pinned and load-tested; an assignment failure
     // would be a build error, not a scan condition.

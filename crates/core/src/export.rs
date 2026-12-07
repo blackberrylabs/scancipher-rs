@@ -270,13 +270,37 @@ fn cbom_asset(item: &CryptoItem) -> Option<Value> {
             });
         }
     }
-    Some(json!({
+    let mut component = json!({
         "bom-ref": item.id,
         "type": "cryptographic-asset",
         "name": item.algorithm,
         "description": item.recommendation,
         "cryptoProperties": crypto_properties,
-    }))
+    });
+    // A detection that names a reference row carries the row's
+    // lifecycle state, quantum assessment and end-of-life notes as
+    // component properties: the CBOM cryptoProperties have no
+    // field for them, and the property list is the schema's shape
+    // for a sourced fact.
+    if let Some(reference) = &item.reference {
+        let mut properties = vec![
+            json!({ "name": "scancipher:reference-state", "value": reference.state }),
+            json!({ "name": "scancipher:reference-quantum", "value": reference.quantum }),
+        ];
+        if let Some(end_of_life) = &reference.end_of_life {
+            let value = end_of_life
+                .iter()
+                .map(|(source, note)| format!("{source}: {note}"))
+                .collect::<Vec<_>>()
+                .join("; ");
+            properties.push(json!({
+                "name": "scancipher:reference-end-of-life",
+                "value": value
+            }));
+        }
+        component["properties"] = json!(properties);
+    }
+    Some(component)
 }
 
 /// CycloneDX 1.6 primitive of a detection. The mapping follows the
@@ -345,29 +369,53 @@ pub fn to_sarif(report: &ScanReport) -> Value {
     let results: Vec<Value> = report
         .items
         .iter()
-        .map(|item| match &item.location {
-            Location::Code { file, line, column } => json!({
-                "ruleId": item.rule_id,
-                "level": sarif_level(item.severity),
-                "message": { "text": item.recommendation },
-                "locations": [{
-                    "physicalLocation": {
-                        "artifactLocation": { "uri": encode_uri(file) },
-                        "region": { "startLine": line, "startColumn": column }
-                    }
-                }]
-            }),
-            Location::Network { host, port } => json!({
-                "ruleId": item.rule_id,
-                "level": sarif_level(item.severity),
-                "message": { "text": item.recommendation },
-                "locations": [{
-                    "physicalLocation": {
-                        "artifactLocation": { "uri": encode_uri(&format!("{host}:{port}")) },
-                        "region": { "startLine": 1, "startColumn": 1 }
-                    }
-                }]
-            }),
+        .map(|item| {
+            // A detection that names a reference row carries the
+            // row's lifecycle state, quantum assessment and
+            // end-of-life notes in the result's property bag; a
+            // result without one carries no bag at all.
+            let mut properties = json!({});
+            if let Some(reference) = &item.reference {
+                properties["scancipher:reference-state"] = json!(reference.state);
+                properties["scancipher:reference-quantum"] = json!(reference.quantum);
+                if let Some(end_of_life) = &reference.end_of_life {
+                    properties["scancipher:reference-end-of-life"] = json!(
+                        end_of_life
+                            .iter()
+                            .map(|(source, note)| format!("{source}: {note}"))
+                            .collect::<Vec<_>>()
+                            .join("; ")
+                    );
+                }
+            }
+            let mut result = match &item.location {
+                Location::Code { file, line, column } => json!({
+                    "ruleId": item.rule_id,
+                    "level": sarif_level(item.severity),
+                    "message": { "text": item.recommendation },
+                    "locations": [{
+                        "physicalLocation": {
+                            "artifactLocation": { "uri": encode_uri(file) },
+                            "region": { "startLine": line, "startColumn": column }
+                        }
+                    }]
+                }),
+                Location::Network { host, port } => json!({
+                    "ruleId": item.rule_id,
+                    "level": sarif_level(item.severity),
+                    "message": { "text": item.recommendation },
+                    "locations": [{
+                        "physicalLocation": {
+                            "artifactLocation": { "uri": encode_uri(&format!("{host}:{port}")) },
+                            "region": { "startLine": 1, "startColumn": 1 }
+                        }
+                    }]
+                }),
+            };
+            if !properties.as_object().is_some_and(|bag| bag.is_empty()) {
+                result["properties"] = properties;
+            }
+            result
         })
         .collect();
     json!({

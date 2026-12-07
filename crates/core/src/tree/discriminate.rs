@@ -1083,11 +1083,13 @@ fn leading_identifier(raw: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tree::analyze_file;
+    use crate::tree::analyze_file_full;
 
     /// The analysis of a sample, with the query on.
     fn analyzed(grammar: Grammar, text: &str) -> Discrimination {
-        analyze_file(grammar, text, true).expect("the sample parses")
+        analyze_file_full(grammar, text, true)
+            .and_then(|(_, discrimination)| discrimination)
+            .expect("the sample parses")
     }
 
     /// The byte range of the first occurrence of a needle.
@@ -1164,6 +1166,8 @@ const c: Cipher = createCipheriv("des", key);
 class S {
     void f() {
         log.debug("issued via RS256 for {}", a);
+        Log.i("legacy md5 fallback");
+        Log.e(TAG, "rc4 cipher failed");
         Cipher c = Cipher.getInstance("RC4");
         /*
          * mlkem pending
@@ -1173,6 +1177,8 @@ class S {
 "#,
                 &[
                     ("RS256", Context::Prose),
+                    ("legacy md5 fallback", Context::Prose),
+                    ("rc4 cipher failed", Context::Prose),
                     ("RC4", Context::KeptString),
                     ("mlkem", Context::Comment),
                     ("Cipher.getInstance", Context::Code),
@@ -1183,12 +1189,16 @@ class S {
                 r#"
 fun f() {
     log.info("signed with ES256 today")
+    Log.d("deprecated sha1 branch")
+    Timber.w("3des tunnel selected")
     val c = Cipher.getInstance("RC4")
     // mlkem pending
 }
 "#,
                 &[
                     ("ES256", Context::Prose),
+                    ("deprecated sha1 branch", Context::Prose),
+                    ("3des tunnel selected", Context::Prose),
                     ("RC4", Context::KeptString),
                     ("mlkem", Context::Comment),
                     ("Cipher.getInstance", Context::Code),

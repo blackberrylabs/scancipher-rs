@@ -1,0 +1,241 @@
+# Token-layer engine data (docs/arbitration-token-semantics.md).
+#
+# Engine configuration, never an algorithm row: the canonical names
+# and spellings live in crates/core/data/algorithms.toml, the sourced
+# reference; this file holds only what the reference does not carry -
+# the precision controls (context signals, guard tokens, stop-lists)
+# and the semantic-fact call shapes (seeding, key generation, IV
+# binding). No algorithm is named with an alias, a category or a
+# verdict here: a `[signal."CANONICAL"]` section annotates the
+# reference row of that canonical and never repeats it.
+#
+# - `stop.canonicals`: reference rows the token layer never fires
+#   on. CBC: the engine's weak-mode finding is ECB (specification
+#   6.1); CBC without an integrity mechanism is the CBC-NO-MAC
+#   cross-file hint, a to-confirm rule, never a standalone finding.
+# - `stop.words`: bare words that never fire, whoever claims them.
+#   `rand`, `random`, `rng`: the language PRNGs are the seeding
+#   fact's and the RND-* rules' business; the bare words fire on
+#   CSPRNG names (`SecureRandom`, `getRandomValues`) more often
+#   than on the generators, and the reference's precise forms
+#   (`mt rand`, `random randint`, `math random`) stay active. `sha`:
+#   the JCA alias names SHA-1 inside `MessageDigest.getInstance`
+#   only; as a bare token it is a hash-family prefix and prose
+#   shorthand. `seed`, `cast`: English words whose algorithm sense
+#   (the SEED cipher, CAST5) needs a context code never shows; the
+#   composed forms (`seed cbc`, `cast 128`) stay active. `crypt`:
+#   the bare word is a hump of bcrypt and crypt-and-tag shapes more
+#   often than the Unix password hash; the composed form (`des
+#   crypt`) stays active.
+# - `guard_tokens` (F2) and `path_words` (F1): see
+#   docs/arbitration-token-semantics.md section 4.
+# - `[signal."CANONICAL"]`: the crypto-context lists of the row's
+#   ambiguous spellings and the stricter list a string literal
+#   needs (F1), plus `local_only` spellings whose file-level signal
+#   is noise and `prefixes` for concatenated crate names. Rows
+#   without a section use `defaults.context` and
+#   `defaults.string_context`.
+# - `[key_size]`: the key-size fact's threshold for the classical
+#   asymmetric algorithms whose reference row carries no `key_size`
+#   table (DSA); the rows that carry one (RSA, DH, ECDSA) are read
+#   from the reference.
+
+version = "1"
+
+# - `guard_tokens` (F2) and `path_words` (F1): see
+#   docs/arbitration-token-semantics.md section 4. Root keys: a
+#   TOML key after a table header belongs to that table.
+guard_tokens = ["check", "verify", "validate", "test", "assert", "ensure"]
+path_words = ["url", "uri", "href", "link", "path"]
+
+[stop]
+canonicals = ["CBC"]
+# `crypt` joins the words: the reference's DES-crypt row reaches it
+# through the bare php alias, and the bare word fires on bcrypt and
+# crypt-and-tag humps far more often than on the password hash; the
+# composed forms (`des crypt`) stay active.
+words = ["rand", "random", "rng", "sha", "seed", "cast", "crypt"]
+# Multi-token spellings that never fire. `system random`: the
+# sequence is the reference's .NET shape, and the CSPRNGs that
+# carry the same humps (`SystemRandom`) fire through it; .NET
+# reaches the row through the `new Random()` shape and the
+# seeding fact. `new random`: the constructor shape's sequence
+# fires on name-shaped compounds (`NewRandomName`) far more often
+# than on a constructor - the engine's random rules and the
+# seeding fact cover the genuine shapes. `cast new`: the pycrypto
+# constructor's sequence fires on cast-to-new-object compounds;
+# the row's cipher names (`cast5`, `cast 128`) stay active.
+# `crypt 3`: the man-page reference is documentation prose, not a
+# code spelling; the row's own names (`crypt` gated, `des crypt`)
+# stay active.
+forms = ["system random", "new random", "cast new", "crypt 3"]
+# Tokens the literal prefilter omits although the table holds
+# them: `crypto` and `crypt` are substrings of the vocabulary of
+# every cryptography-adjacent file (they reach the prefilter as
+# the first token of the Go import paths and the DES-crypt
+# sequence), so gating on them walks the tree on every file that
+# mentions the field. Sound because every sequence that carries
+# them carries a second, specific token; the loader validates
+# this and refuses the table otherwise.
+prefilter = ["crypto", "crypt"]
+
+[defaults]
+context = ["key", "cipher", "crypto", "sign", "signature", "encrypt", "decrypt", "digest", "hash", "hmac", "mac", "mode", "pem", "cert", "x509", "jwt", "token", "algorithm", "alg", "curve", "kex", "exchange", "gen", "generate", "create", "new", "initialize", "provider", "factory", "pair", "params", "jce", "openssl", "evp", "mbedtls", "forge", "mcrypt"]
+string_context = ["hash", "hashlib", "digest", "hmac", "mac", "cipher", "encrypt", "decrypt", "openssl", "evp", "mbedtls", "forge", "jce", "algorithm", "alg", "algorithms", "mode", "jwt", "jws", "jwe", "jose", "curve", "kex", "exchange", "keytype", "signature", "modulus", "keysize", "bits", "header", "kem", "ecdh", "ecdsa"]
+
+# ------------------------------------------------------------------
+# Per-row signal annotations.
+
+[signal."MD5"]
+string_context = ["hash", "hashlib", "hmac", "mac", "digest", "checksum", "cipher", "encrypt", "decrypt", "openssl", "evp", "mbedtls", "forge", "jce", "algorithm", "alg", "algorithms", "mode", "pbkdf"]
+
+[signal."SHA-1"]
+string_context = ["hash", "hashlib", "hmac", "mac", "digest", "signature", "openssl", "evp", "mbedtls", "jce", "algorithm", "alg", "algorithms", "pbkdf"]
+
+[signal."DES"]
+context = ["cbc", "ecb", "cfb", "ofb", "cipher", "crypto", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "forge"]
+string_context = ["cbc", "ecb", "cfb", "ofb", "cipher", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "forge", "algorithm", "alg", "algorithms", "mode"]
+
+[signal."3DES"]
+string_context = ["cipher", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "forge", "algorithm", "alg", "algorithms", "mode"]
+
+[signal."Blowfish"]
+# `bf` is a bound-field variable name in ordinary code more often
+# than the cipher's short name; its signal is local-only.
+context = ["cipher", "crypto", "encrypt", "decrypt", "key", "mode", "cbc", "ecb", "cfb", "ofb", "mcrypt", "evp", "mbedtls", "openssl", "forge"]
+string_context = ["cipher", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "forge", "algorithm", "alg", "algorithms", "mode"]
+local_only = ["bf"]
+
+[signal."RC4"]
+string_context = ["cipher", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "forge", "algorithm", "alg", "algorithms", "mode", "stream"]
+
+[signal."RC2"]
+# `rc2` names a second reference-counted value in ordinary code
+# more often than the cipher; its signal is local-only.
+context = ["cipher", "crypto", "encrypt", "decrypt", "key", "cbc", "mcrypt", "evp", "mbedtls", "openssl", "service", "provider"]
+string_context = ["cipher", "crypto", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "service", "provider", "algorithm", "alg", "algorithms", "mode"]
+local_only = ["rc2"]
+
+[signal."RIPEMD-160"]
+string_context = ["hash", "digest", "algorithm", "alg", "algorithms"]
+
+[signal."CAST5"]
+string_context = ["cipher", "encrypt", "decrypt", "key", "mcrypt", "evp", "mbedtls", "openssl", "algorithm", "alg", "algorithms", "mode"]
+
+[signal."ECB"]
+context = ["aes", "cipher", "crypto", "encrypt", "decrypt", "des", "3des", "bf", "mode", "pkcs5", "pkcs7", "mcrypt"]
+string_context = ["aes", "cipher", "encrypt", "decrypt", "des", "3des", "bf", "mode", "pkcs5", "pkcs7", "mcrypt", "algorithm", "alg", "algorithms"]
+
+[signal."RSA"]
+context = ["key", "cipher", "crypto", "sign", "signature", "encrypt", "decrypt", "jce", "jwt", "token", "oaep", "pss", "provider", "service", "gen", "generate", "create", "new", "private", "public", "cert", "x509", "initialize", "keypair", "keypairgenerator", "pem", "modulus"]
+string_context = ["jwt", "jws", "jwe", "oaep", "pss", "algorithm", "alg", "algorithms", "modulus", "keysize", "bits", "kex", "exchange", "keytype", "header", "jose"]
+local_only = ["rsa"]
+
+[signal."ECDSA"]
+context = ["key", "cipher", "crypto", "sign", "signature", "ecdsa", "ecdh", "curve", "gen", "generate", "create", "new", "initialize", "dsa", "jwt", "token", "cert", "x509", "pair", "factory"]
+string_context = ["ecdsa", "ecdh", "curve", "algorithm", "alg", "algorithms", "kex", "exchange", "keytype", "jws", "jose", "header"]
+local_only = ["ec"]
+
+[signal."ECDH"]
+context = ["key", "cipher", "crypto", "sign", "signature", "ecdsa", "ecdh", "curve", "gen", "generate", "create", "new", "initialize", "dsa", "jwt", "token", "cert", "x509", "pair", "factory"]
+string_context = ["ecdsa", "ecdh", "curve", "algorithm", "alg", "algorithms", "kex", "exchange", "keytype", "jws", "jose", "header"]
+
+[signal."DH"]
+context = ["key", "crypto", "exchange", "gen", "generate", "create", "new", "initialize", "params", "agreement", "hellman"]
+string_context = ["key", "exchange", "agreement", "params", "algorithm", "alg", "algorithms"]
+
+[signal."DSA"]
+context = ["key", "crypto", "sign", "signature", "gen", "generate", "create", "new", "initialize", "pair", "params", "jwt"]
+string_context = ["sign", "signature", "params", "algorithm", "alg", "algorithms", "keytype", "jws", "jose"]
+
+[signal."EdDSA"]
+string_context = ["algorithm", "alg", "algorithms", "curve", "keytype", "jws", "jose", "header", "kex"]
+
+[signal."X25519"]
+string_context = ["algorithm", "alg", "algorithms", "kex", "exchange", "group", "curve"]
+
+[signal."secp112r1"]
+string_context = ["curve", "algorithm", "alg", "algorithms", "keytype"]
+
+[signal."secp128r1"]
+string_context = ["curve", "algorithm", "alg", "algorithms", "keytype"]
+
+[signal."secp160r1"]
+string_context = ["curve", "algorithm", "alg", "algorithms", "keytype"]
+
+[signal."secp192r1"]
+string_context = ["curve", "algorithm", "alg", "algorithms", "keytype"]
+
+[signal."ML-KEM-768"]
+string_context = ["algorithm", "alg", "algorithms", "kem", "kex"]
+
+[signal."ML-DSA-65"]
+string_context = ["algorithm", "alg", "algorithms", "signature"]
+
+[signal."SLH-DSA"]
+string_context = ["algorithm", "alg", "algorithms", "signature"]
+
+[signal."X25519MLKEM768"]
+string_context = ["group", "algorithm", "alg", "algorithms", "kex"]
+
+[signal."Kyber"]
+string_context = ["algorithm", "alg", "algorithms", "kem", "kex"]
+
+[signal."Dilithium"]
+string_context = ["algorithm", "alg", "algorithms", "signature"]
+
+[signal."Falcon"]
+string_context = ["algorithm", "alg", "algorithms", "signature"]
+
+[signal."SPHINCS+"]
+prefixes = ["sphincs"]
+string_context = ["algorithm", "alg", "algorithms", "signature"]
+
+# ------------------------------------------------------------------
+# The key-size fact's threshold for the one classical asymmetric
+# row the reference carries no `key_size` table for (DSA); RSA, DH
+# and ECDSA read their rows.
+
+[key_size]
+dsa_default_min_bits = 2048
+dsa_rgs_min_bits = 3072
+
+# ------------------------------------------------------------------
+# Seeding operations of the PRNG fact: the token set of a call
+# (callee, receiver, and its constructor shape) with a literal or
+# clock argument is an insecure-randomness finding.
+
+[[seed_call]]
+# Any seeding call, except the secure generators and Java's
+# `generateSeed` (which generates a seed from a CSPRNG rather than
+# seeding a PRNG).
+all_of = ["seed"]
+none_of = ["secure", "generate"]
+
+[[seed_call]]
+all_of = ["srand"]
+
+[[seed_call]]
+# new Random(n), Random.new(n), Random(n): a non-cryptographic
+# generator constructed with a fixed seed. The crypto generators
+# are named out by their own tokens.
+all_of = ["random"]
+none_of = ["secure", "number", "bytes", "urandom", "getrandom", "system", "thread", "osrng", "cryptographically"]
+constructor = true
+
+[[seed_call]]
+# rand.NewSource(n) / NewSource(n): math/rand's source, seeded.
+# crypto/rand exposes no NewSource, so the shape is unambiguous.
+all_of = ["new", "source"]
+
+[[seed_call]]
+all_of = ["mt19937"]
+
+# ------------------------------------------------------------------
+# Key-generation markers of the key-size fact: a call whose token
+# set holds one of these markers and a classical asymmetric
+# algorithm token, with an integer literal in the key-size range,
+# is a key-generation site.
+
+[[key_op]]
+markers = ["initialize", "generate", "gen", "create", "new", "keygen", "genkey", "setkey", "init", "make"]

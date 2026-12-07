@@ -17,23 +17,25 @@ use serde::Deserialize;
 use crate::models::{PqcState, Severity};
 
 /// Version of the embedded rule set, bumped when rules change behavior.
-/// Phase 4 of the syntax-tree track (the same-line, same-category
-/// duplicate collapse) changes report content without touching a
-/// rule, and the version rides along: the report id derives from
-/// it, so a baseline sees the collapsed duplicates as removed
-/// findings, not as a silent drift.
+/// Version of the embedded rule set, bumped when rules change behavior.
 /// The catalog-coverage iteration widens the broken, weak-IV and
 /// randomness families (JCA Mac spellings, .NET provider classes,
 /// Node createHmac, RustCrypto Hmac type parameters, seeded PRNGs,
 /// key-derived IVs) and adds two tree analyses (`call_argument`,
-/// `argument_alias`), so the version rides along: the report id
-/// derives from it and a baseline sees the change, not a drift.
-/// The secret-binding analysis (a strong name bound to a
-/// low-entropy literal) grows the hardcoded-secret recall and rides
-/// along for the same reason; merged after the catalog round, the
-/// two together bump the version once more.
+/// Version of the embedded rule set, bumped when rules change behavior.
+/// The catalog-coverage iteration widens the broken, weak-IV and
+/// randomness families (JCA Mac spellings, .NET provider classes,
+/// Node createHmac, RustCrypto Hmac type parameters, seeded PRNGs,
+/// key-derived IVs) and adds two tree analyses (`call_argument`,
+/// `argument_alias`); the secret-binding analysis (a strong name
+/// bound to a low-entropy literal) grows the hardcoded-secret
+/// recall; and the token-semantic union
+/// (docs/arbitration-token-semantics.md) joins the tree feature as
+/// a second detection basis: all of them change report content
+/// without retiring a rule, and the version rides along - the
+/// report id derives from it, so a baseline sees the change, not a
+/// silent drift.
 pub const RULES_VERSION: &str = "2026-12.11";
-
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
     ("deprecated.toml", include_str!("../rules/deprecated.toml")),
@@ -715,6 +717,19 @@ impl Profile {
         }
     }
 
+    /// The same override for a finding without a rule object: the
+    /// token layer's findings carry a category and a severity of
+    /// their own (they are never to-confirm hints), and the quantum
+    /// profile raises their classical asymmetric cryptography the
+    /// same way it raises the rules'.
+    pub fn severity_override_for(self, category: &str, severity: Severity) -> Severity {
+        if self == Profile::Quantum && category == "quantum-risk" && severity < Severity::Medium {
+            Severity::Medium
+        } else {
+            severity
+        }
+    }
+
     /// True when a rule scoped to `rule_profiles` is active under this
     /// profile. Unscoped rules are active everywhere.
     pub fn includes(self, rule_profiles: &[String]) -> bool {
@@ -1160,6 +1175,19 @@ impl Engine {
             }
         }
         BucketFilter::new(&rules)
+    }
+
+    /// The union's whole-file gates from ONE literal scan: whether
+    /// any rule of the bucket might match (the line engine's own
+    /// gate, the `may_match` verdict) and whether any token-layer
+    /// spelling is present (the token gate). The bucket automaton
+    /// carries both literal sets, so a file is read once whatever
+    /// asks for it (docs/arbitration-token-semantics.md).
+    #[cfg(feature = "tree")]
+    pub fn gates(&self, language: &str, text: &str) -> (bool, bool) {
+        let filter = self.filter_for(language);
+        let present = filter.scan(text);
+        (filter.any_candidate(&present), filter.token_hit(&present))
     }
 
     /// Whole-file prefilter: true when any rule of the language
@@ -1801,6 +1829,12 @@ struct BucketFilter {
     ac: AhoCorasick,
     /// Number of distinct literals in the automaton.
     literals: usize,
+    /// The token-layer literals ride in the same automaton (the
+    /// union reads a file once): their pattern ids, none of which
+    /// any rule references, so the candidate semantics of the rule
+    /// prefilter are unchanged. None without the `tree` feature.
+    #[cfg(feature = "tree")]
+    token_ids: (u32, u32),
 }
 
 impl BucketFilter {
@@ -1840,6 +1874,24 @@ impl BucketFilter {
             }
             clause_ids.push(rule_branches);
         }
+        // The token layer's own literals ride in the same
+        // automaton under the `tree` feature: the union gates a
+        // file on one scan, the rule literals and the token
+        // spellings together. No rule references their ids, so the
+        // candidate logic never sees them.
+        #[cfg(feature = "tree")]
+        let token_start = patterns.len() as u32;
+        #[cfg(feature = "tree")]
+        for literal in crate::token::TokenTable::shared().prefilter_literals() {
+            let key: Vec<u8> = literal.bytes().collect();
+            let next = patterns.len() as u32;
+            let id = *literal_ids.entry(key.clone()).or_insert(next);
+            if id == next {
+                patterns.push(key);
+            }
+        }
+        #[cfg(feature = "tree")]
+        let token_ids = (token_start, patterns.len() as u32);
         // Extraction bounds every clause far below the automaton
         // builder's limits, so the build cannot fail; the panic is
         // unreachable and named for the reader. A flat DFA is the
@@ -1859,6 +1911,8 @@ impl BucketFilter {
             clause_ids,
             ac,
             literals,
+            #[cfg(feature = "tree")]
+            token_ids,
         }
     }
 
@@ -1884,6 +1938,15 @@ impl BucketFilter {
                     .any(|&id| present[(id / 64) as usize] & (1 << (id % 64)) != 0)
             })
         })
+    }
+
+    /// True when any token-layer literal matched the scan. No rule
+    /// references these ids, so the candidate logic above never
+    /// sees them.
+    #[cfg(feature = "tree")]
+    fn token_hit(&self, present: &[u64]) -> bool {
+        (self.token_ids.0..self.token_ids.1)
+            .any(|id| present[(id / 64) as usize] & (1 << (id % 64)) != 0)
     }
 
     /// True when any rule of the filter is a candidate.

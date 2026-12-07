@@ -243,7 +243,9 @@ fn explain(rule_id: &str) -> u8 {
         Err(error) => return refuse(&error.to_string()),
     };
     let Some(rule) = rules.iter().find(|r| r.id == rule_id) else {
-        return usage_error(&format!("unknown rule: {rule_id}"));
+        // A TOK- id has no rule-table row: its card comes from the
+        // token layer's table over the algorithm reference.
+        return explain_token(rule_id);
     };
     // The effective severity follows the profile of the project the
     // command runs in, when a .scancipher.toml sits in the current
@@ -296,6 +298,49 @@ fn explain(rule_id: &str) -> u8 {
             "  alternative: {} when {} ({})",
             alternative.algorithm, alternative.condition, alternative.cost
         );
+    }
+    0
+}
+
+/// Print the rule card of a token-layer entry (a `TOK-` id): the
+/// fields the rule table's card prints, sourced from the algorithm
+/// reference through the token table. The profile's severity raise
+/// applies like it does to a rule-table card.
+fn explain_token(rule_id: &str) -> u8 {
+    let Some(card) = scancipher_core::token::TokenTable::shared().card_of(rule_id) else {
+        return usage_error(&format!("unknown rule: {rule_id}"));
+    };
+    let config = scancipher_core::config::ScanConfig::load(Path::new(".")).unwrap_or_default();
+    let effective = config
+        .profile
+        .severity_override_for(card.category, card.severity);
+    println!("{}: {}", card.id, card.title);
+    if effective > card.severity {
+        println!(
+            "  category: {}, severity: {} (raised from {} by the {} profile), algorithm: {}, pqc: {}",
+            card.category,
+            severity_str(effective),
+            severity_str(card.severity),
+            config.profile.as_str(),
+            card.algorithm,
+            pqc_str(card.pqc),
+        );
+    } else {
+        println!(
+            "  category: {}, severity: {}, algorithm: {}, pqc: {}",
+            card.category,
+            severity_str(card.severity),
+            card.algorithm,
+            pqc_str(card.pqc),
+        );
+    }
+    println!("  finding: {}", card.recommendation);
+    println!("  replace with: {}", card.replacement);
+    if let Some(cwe) = card.cwe {
+        match card.referential {
+            Some(referential) => println!("  reference: {cwe} ({referential})"),
+            None => println!("  reference: {cwe}"),
+        }
     }
     0
 }

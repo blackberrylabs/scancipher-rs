@@ -33,6 +33,7 @@ fn item(pqc: PqcState, lifetime: Option<DataLifetime>, breakable_today: bool) ->
         migration_priority: None,
         breakable_today,
         alternatives: Vec::new(),
+        reference: None,
     }
 }
 

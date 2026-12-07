@@ -2,13 +2,13 @@
 
 You point scancipher-rs at a code base, or at a TLS endpoint, and it tells you which cryptography is in use, which of it a quantum computer would break, and what to replace each piece with. The scan runs on the machine it is installed on: no telemetry, no remote API, no report uploaded anywhere.
 
-The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in half a second while holding about 22 MB of memory (measured numbers and method below).
+The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in about 0.6 seconds while holding about 29 MB of memory (measured numbers and method below).
 
 ![Report view of the desktop application](docs/screenshots/report.png)
 
 *The report view after dropping the sample corpus. The quantum block states the exposure of the target, the filter bar counts the findings per severity, and the table lists one row per finding with its rule, its algorithm and its file and line.*
 
-Status: phases 1 to 8 built. Phases 1 to 7 closed on external review, phase 8 closed on its own measurements ([docs/phase8-verification.md](docs/phase8-verification.md)). The syntax-tree track that followed is at its phase 4: the engine is the regex prefilter plus syntax-tree confirmation, the performance freeze is measured below, and a fresh blind corpus (blind3) is pending to measure the recall figure once. After that: the owner's audit of the software, then the `v0.1.0` release.
+Status: phases 1 to 8 built. Phases 1 to 7 closed on external review, phase 8 closed on its own measurements ([docs/phase8-verification.md](docs/phase8-verification.md)). The syntax-tree track that followed is built through its phases, and the token-semantic layer ([docs/arbitration-token-semantics.md](docs/arbitration-token-semantics.md)) joined it as the union engine: the regex rules, plus syntax-tree confirmation, plus the algorithm-token layer reading the sourced algorithm reference. The performance freeze is measured below, and the recall figure the engine will publish comes from a fresh blind corpus (blind4), written independently of the rules and measured once. After that: the owner's audit of the software, then the `v0.1.0` release.
 
 ## What it answers
 
@@ -44,6 +44,10 @@ The engine is two stages: a regex prefilter over every line, then a syntax-tree 
 One fact, one item: when the tree and the regex report the same line in the same category, the regex finding stands and the tree-produced one drops - a deterministic choice, so a line the regex flags carries the same finding with or without the pass. The fallback is total: a file with no grammar for its language, a parse that runs past its timeout, or a tree too contaminated with parse errors yields "no opinion" and the regex result stands, so the engine is never worse than the line engine on any file.
 
 The pass is a deliberate cost/benefit decision written down before a single grammar was added: the arbitration ([docs/arbitration-syntax-tree.md](docs/arbitration-syntax-tree.md)) measured what a line engine cannot cross on an independent blind corpus, the grammar maintenance and binary cost, and the speed budget. Building without it is `cargo build -p scancipher-core --no-default-features` (or the same feature flag off in a dependent crate): the engine is then the regex-only line engine, with no tree-sitter dependency and no C compiler needed for grammars.
+
+## The token-semantic layer
+
+The same parse feeds a second detection basis, the algorithm-token semantic layer ([docs/arbitration-token-semantics.md](docs/arbitration-token-semantics.md)), riding the same `tree` feature. A regex rule encodes, in every pattern, the product of an API shape and an algorithm spelling - `MessageDigest.getInstance("SHA-1")` is one rule, `createHmac('sha1')` another - so its coverage is APIs x spellings and never closes. The token layer reads the spelling as a token (an identifier, a type name, a member name, a string literal in code position) and matches it whole against the sourced algorithm reference `crates/core/data/algorithms.toml` ([docs/algorithm-reference.md](docs/algorithm-reference.md)): the reference row alone decides the finding, whatever API carried the token. Findings carry a stable id (`TOK-<CANONICAL>-<CATEGORY>`), the full report field set, and the reference row's lifecycle state, quantum assessment and end-of-life notes; a line the regex engine already reports in the same category keeps the engine's finding. Beside the algorithm tokens, three semantic facts: a PRNG seeded with a fixed value, a key size below the reference row's threshold, an IV or nonce bound to a fixed value. The precision controls are data (context lists, guard tokens, stop lists in `crates/core/data/token_semantics.toml`), not patterns: URL and column-name strings stay silent, a guard function that checks an algorithm stays silent, the noise words (`bf` bound fields, `rc2` reference counts, the `crypt` hump of bcrypt) stay silent, and a PQC hybrid masks its classical half - a hybrid is the recommended transition shape, not a quantum-risk finding. Building without the `tree` feature removes this layer with the pass it rides on.
 
 ## Four ways to use it
 
@@ -184,21 +188,21 @@ Measured, not claimed. Release build with the `tree` feature on (the default), 1
 
 | Measure | Value |
 |---|---|
-| Wall time, 3 runs, default threads | 0.49 s, 0.50 s, 0.49 s |
-| Wall time, 3 runs, `--jobs 1` | 4.31 s, 4.32 s, 4.33 s |
-| Throughput, default threads | about 200,000 files/s, about 2.0 GB/s |
-| Peak memory, default threads | 21.2 to 22.4 MB |
-| Peak memory, `--jobs 1` | 15.0 to 15.7 MB |
+| Wall time, 3 runs, default threads | 0.56 s, 0.56 s, 0.57 s |
+| Wall time, 3 runs, `--jobs 1` | 4.87 s, 4.91 s, 4.91 s |
+| Throughput, default threads | about 180,000 files/s, about 1.8 GB/s |
+| Peak memory, default threads | 28.4 to 29.2 MB |
+| Peak memory, `--jobs 1` | 17.5 to 18.0 MB |
 | Cold start (`--version`) | 1.0 ms median over 20 runs |
 | Release binary, default features | 33.8 MB |
 | Release binary, `tree` feature off | about 11 MB |
 | `unsafe` blocks in the source | none |
 
-The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput. The syntax-tree pass parses only the files the prefilter kept: 1,031 of the 100,000 files (1.03 percent) on this corpus, a count the test suite pins against the prefilter's own decision. The same corpus with the `tree` feature off (the regex prefilter and line engine alone) scans in about 0.35 s; the tree confirmation costs about 0.13 s of wall time.
+The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput. The numbers are the union engine's (the token-semantic layer on): the line engine of the same rules measures 0.49 to 0.50 s at default threads and 4.21 to 4.24 s with `--jobs 1` on the same machine and corpus, so the union costs about 14 percent of wall time; a file is read once, the bucket prefilter automaton carrying the rule literals and the token layer's spellings together. The same corpus with the `tree` feature off (the regex prefilter and line engine alone) scans in about 0.35 s.
 
 The same measure runs on every push on a pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted), on the same default-feature build, so the guard measures the tree pass: across six runs before the pass it scanned 100,000 files in 5.1 to 6.4 s, and the pass adds parse work confined to about one percent of the corpus - the guard's floor stays at 60 s, twice the specification target, with the same margin. The guard job asserts that the report says 100,000 files scanned before it looks at the clock, because a regression that skips files would otherwise read as speed.
 
-No recall percentage is published yet. The corpora measured during development (the labeled corpus, blind, blind2, the holdouts) are development sets the rules were tuned against; the figure the engine will publish comes from the blind3 corpus, written independently of the rules and measured once, after which it replaces every development number.
+No recall percentage is published yet. The corpora measured during development (the labeled corpus, blind, blind2, blind3, the holdouts) are development sets the rules and the token layer were tuned against; the figure the engine will publish comes from the blind4 corpus, written independently of the rules and measured once, after which it replaces every development number.
 
 ## Development
 

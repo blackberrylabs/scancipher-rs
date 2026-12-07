@@ -273,6 +273,7 @@ mod tests {
                 migration_priority: None,
                 breakable_today: false,
                 alternatives: Vec::new(),
+                reference: None,
             });
         }
         ScanReport {
@@ -389,6 +390,7 @@ mod tests {
             migration_priority: Some(scancipher_core::models::MigrationPriority::High),
             breakable_today: false,
             alternatives: Vec::new(),
+            reference: None,
         };
         let finding = McpFinding::from_item(&item);
         assert_eq!(finding.migration.as_deref(), Some("ML-DSA-65"));
