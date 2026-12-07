@@ -8,10 +8,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use aho_corasick::{AhoCorasick, AhoCorasickKind, StartKind};
 use regex::Regex;
-use regex_syntax::ParserBuilder;
-use regex_syntax::hir::{Class, Hir, HirKind};
 use serde::Deserialize;
 
 use crate::models::{PqcState, Severity};
@@ -241,10 +238,9 @@ pub enum RuleError {
 pub struct CompiledRule {
     pub rule: Rule,
     regex: OnceLock<Regex>,
-    /// The mandatory-literal branches of the pattern (see
-    /// [`required_clauses`]): every match satisfies every clause of
-    /// one of them. Empty when the pattern has no usable clause, in
-    /// which case the rule always passes the prefilter.
+    /// Mandatory-literal branches of the pattern (see
+    /// [`extract_branches`]); shared by every language filter the
+    /// rule belongs to.
     branches: Vec<Branch>,
 }
 
@@ -294,31 +290,29 @@ pub struct LineMatch<'a> {
 /// out: most patterns contain negated classes that then can match
 /// invalid UTF-8, which the `&str` API rejects at compile time.
 ///
-/// Instead, the engine exploits a structural property of the
+/// Instead, the engine now exploits a structural property of the
 /// rule table: every pattern provably contains mandatory literals -
-/// every possible match of every rule satisfies every clause of one
-/// of its mandatory-literal branches.
-/// [`required_clauses`] extracts those branches conservatively with
-/// `regex-syntax` - the same parser the `regex` crate itself compiles
-/// with, so the extraction cannot drift from the matching semantics -
-/// and every language filter matches the literals in one pass with a
-/// single `aho-corasick` automaton over all the literals of its
-/// rules. A file, then a line, that satisfies no branch of a rule
-/// cannot match that rule, so no regex is ever run on it. A pattern
-/// with no usable branch always passes: the prefilter only ever
-/// over-approximates. Per-rule `Regex` objects compile lazily on
-/// first prefilter hit. The result: a clean file never touches a
-/// single regex object, so no walker thread ever grows a regex
-/// cache, and peak memory no longer scales with threads. Measured
-/// on the 100,000 file performance corpus: 80 MB down to about
-/// 11 MB at default threads, with the same report and the same wall
-/// time.
+/// every possible match of every rule contains at least one of the
+/// literal runs of one of its top-level branches. `extract_branches`
+/// extracts those runs conservatively (unclear syntax never yields a
+/// clause, and a rule with no clause always passes), so a file or a
+/// line whose folded text satisfies no branch conjunction of any
+/// rule cannot match anything, and no regex is ever run on it. A
+/// small Aho-Corasick automaton over the folded literals does that
+/// check in one pass; per-rule `Regex` objects compile lazily on
+/// first hit. The result: a clean file never touches a single regex
+/// object, so no walker thread ever grows a regex cache, and peak
+/// memory no longer scales with threads. Measured on the 100,000
+/// file performance corpus: 80 MB down to about 11 MB at default
+/// threads, with the same report and the same wall time.
 ///
-/// Case-insensitive patterns arrive from the parser with their case
-/// variants already expanded to the exact byte strings the regex
-/// engine matches (`(?i)s` yields `s`, `S` and U+017F), so the
-/// automaton matches the raw scanned text as-is: no folding of the
-/// input, no fold table whose bugs would become false negatives.
+/// Folding: patterns are matched case-insensitively by several
+/// rules, so the scan folds both sides to ASCII lowercase. The only
+/// non-ASCII characters whose Unicode simple case folding maps into
+/// the ASCII range are U+017F (LONG S, folds to `s`) and U+212A
+/// (KELVIN SIGN, folds to `k`); the scanner folds those two
+/// sequences on the fly, which keeps the prefilter sound for any
+/// valid UTF-8 input.
 pub struct Engine {
     /// Rules by language bucket; "" is the language-agnostic bucket.
     /// Each rule is compiled once and shared by every bucket it
@@ -348,7 +342,7 @@ impl Engine {
                 id: rule.id.clone(),
                 source: e,
             })?;
-            let branches = required_clauses(&rule.pattern);
+            let branches = extract_branches(&rule.pattern);
             let compiled = Arc::new(CompiledRule {
                 rule,
                 regex: OnceLock::new(),
@@ -528,358 +522,471 @@ impl Engine {
     }
 }
 
-// One clause: a disjunction of byte strings. A match of the analyzed
-// expression contains at least one of them as a substring.
-type Clause = Vec<Vec<u8>>;
-// One branch: a conjunction of clauses. A match of the analyzed
-// expression satisfies every clause of the branch, each by at least
-// one of its literals. An empty branch holds vacuously: an
-// alternative that can match without any literal.
+/// One clause of a branch: a disjunction of literals. A branch is a
+/// conjunction of clauses; a pattern matches only if one of its
+/// branches has every clause satisfied, each by at least one of its
+/// literals.
+type Clause = Vec<String>;
 type Branch = Vec<Clause>;
 
-/// Upper bound on the literals of one clause, the point where a
-/// clause costs more to match than the regexes it saves. Same order
-/// as the extractor defaults of `regex-syntax`.
-const MAX_LITERALS: usize = 250;
-/// Upper bound on the members of a character class listed as
-/// literals. Larger classes match too much of ordinary text to be
-/// worth a literal each, and would blow up any run they enter.
-const MAX_CLASS: usize = 32;
-
-/// The mandatory-literal branches of a rule pattern: each a
-/// conjunction of disjunctions such that every match of the pattern
-/// satisfies every clause of at least one of them, each clause by at
-/// least one of its literals. A file - then a line - that satisfies
-/// no branch of a rule cannot match it, so the engine never runs the
-/// rule's regex.
+/// Extract the mandatory-literal branches of a pattern, top-level
+/// alternation by top-level alternation.
 ///
-/// The clauses are extracted by a conservative walk of the
-/// `regex-syntax` HIR - the parser the `regex` crate itself uses,
-/// with the same flags, so extraction and matching cannot disagree on
-/// semantics:
-///
-/// - a literal contributes itself; a class small enough to list
-///   contributes its members (a match of a class is exactly one of
-///   them);
-/// - a concatenation conjoins: every element must match, so the
-///   clauses of all its elements hold at once. Adjacent
-///   single-character elements are first cross-multiplied into one
-///   longer clause (a match contains one full element of the cross
-///   product), stopping where the product would exceed
-///   [`MAX_LITERALS`];
-/// - an alternation keeps one clause: the union of the tightest
-///   clause of each of its alternatives (a match takes exactly one
-///   alternative, so the literal it must contain is one of that
-///   union). An alternative that can match without any usable
-///   literal - an optional element, an anchor, an oversized class,
-///   a class of single bytes - makes the whole group demand nothing;
-/// - a repetition with a minimum of at least one contains a match of
-///   its sub-expression, so it keeps its clauses; one with a minimum
-///   of zero can be empty and demands nothing.
-///
-/// Case-insensitive classes arrive from the parser already expanded
-/// to the byte strings the regex matches (`(?i)s` yields `s`, `S` and
-/// U+017F), so no folding of the scanned text is needed. A clause
-/// whose union grows past the cap is progressively truncated to a
-/// common prefix length - a match that contains a literal contains
-/// its prefix too - and a union that stays over the cap even as
-/// single bytes is dropped, which only weakens the prefilter. A
-/// clause holding a literal shorter than two bytes is dropped for
-/// the same reason: it never carries a rejection, while every
-/// occurrence of its byte costs the automaton a hit.
-///
-/// A pattern whose walk yields no clause always passes the
-/// prefilter: the empty branch holds vacuously, which can only cost
-/// time, never a detection.
-fn required_clauses(pattern: &str) -> Vec<Branch> {
-    let hir = match ParserBuilder::new().build().parse(pattern) {
-        Ok(hir) => hir,
-        // Unreachable: the pattern was compiled for validation
-        // before extraction. A rule with no clause - always pass -
-        // is the safe default.
-        Err(_) => return vec![Branch::new()],
-    };
-    // A top-level alternation keeps one branch per alternative: a
-    // match takes exactly one of them, and demanding that one
-    // branch's clauses all hold keeps the alternatives from opening
-    // each other's gates. Any other shape yields the single branch
-    // of its own conjunction.
-    let branches = match hir.kind() {
-        HirKind::Alternation(children) => children.iter().map(hir_clauses).collect::<Vec<_>>(),
-        _ => vec![hir_clauses(&hir)],
-    };
-    // A clause holding a literal shorter than two bytes is dropped:
-    // such a literal is satisfied by nearly every line, so it never
-    // carries a rejection, while every occurrence of its byte costs
-    // the automaton a hit. Dropping a clause only weakens the branch.
-    branches
-        .into_iter()
-        .map(|branch| {
-            branch
-                .into_iter()
-                .filter(|clause| clause.iter().all(|literal| literal.len() >= 2))
-                .collect()
-        })
-        .collect()
-}
-
-/// The walk itself. See [`required_clauses`] for the soundness rules.
-fn hir_clauses(hir: &Hir) -> Branch {
-    match hir.kind() {
-        // The empty expression and look-around anchors match without
-        // consuming anything, so they demand no literal.
-        HirKind::Empty | HirKind::Look(_) => Branch::new(),
-        HirKind::Literal(literal) => {
-            if literal.0.is_empty() {
-                Branch::new()
-            } else {
-                vec![vec![literal.0.to_vec()]]
-            }
-        }
-        HirKind::Class(class) => match class_literals(class) {
-            Some(members) => vec![members],
-            None => Branch::new(),
-        },
-        HirKind::Repetition(repetition) => {
-            if repetition.min == 0 {
-                Branch::new()
-            } else {
-                hir_clauses(&repetition.sub)
-            }
-        }
-        HirKind::Capture(capture) => hir_clauses(&capture.sub),
-        HirKind::Concat(children) => concat_clauses(children),
-        HirKind::Alternation(children) => alternation_clauses(children),
-    }
-}
-
-/// The members of a class, each as its own literal: a match of the
-/// class is exactly one member, so it contains it. `None` when the
-/// class is empty or has more than [`MAX_CLASS`] members.
-fn class_literals(class: &Class) -> Option<Clause> {
-    let mut literals = Clause::new();
-    match class {
-        Class::Unicode(cls) => {
-            let mut count = 0usize;
-            for range in cls.iter() {
-                count += (range.end() as u32 - range.start() as u32 + 1) as usize;
-                if count > MAX_CLASS {
-                    return None;
-                }
-            }
-            for range in cls.iter() {
-                for ch in range.start()..=range.end() {
-                    let mut bytes = [0u8; 4];
-                    literals.push(ch.encode_utf8(&mut bytes).as_bytes().to_vec());
-                }
-            }
-        }
-        Class::Bytes(cls) => {
-            let mut count = 0usize;
-            for range in cls.iter() {
-                count += range.end() as usize - range.start() as usize + 1;
-                if count > MAX_CLASS {
-                    return None;
-                }
-            }
-            for range in cls.iter() {
-                for byte in range.start()..=range.end() {
-                    literals.push(vec![byte]);
-                }
-            }
-        }
-    }
-    if literals.is_empty() {
-        None
-    } else {
-        Some(literals)
-    }
-}
-
-/// The single-character elements of a concatenation that can join a
-/// literal run: a literal string (one multi-byte member) or a class
-/// small enough to list. Everything else breaks the run.
-fn run_members(hir: &Hir) -> Option<Clause> {
-    match hir.kind() {
-        HirKind::Literal(literal) if !literal.0.is_empty() => Some(vec![literal.0.to_vec()]),
-        HirKind::Class(class) => class_literals(class),
-        _ => None,
-    }
-}
-
-/// The clauses of a concatenation: the run clauses of its adjacent
-/// single-character elements and the clauses of its other elements,
-/// all conjoined - every element must match, so every clause holds.
-fn concat_clauses(children: &[Hir]) -> Branch {
-    let mut branch = Branch::new();
-    let mut run: Clause = Vec::new();
-    for child in children {
-        match run_members(child) {
-            Some(members) => {
-                if run.is_empty() {
-                    run = members;
-                } else if run.len().saturating_mul(members.len()) <= MAX_LITERALS {
-                    cross_into(&mut run, &members);
-                } else {
-                    // Extending would exceed the cap. The run so far
-                    // is already a mandatory clause, and so is the
-                    // rest of the word: a match must contain both.
-                    branch.push(std::mem::take(&mut run));
-                    run = members;
-                }
-            }
-            None => {
-                if !run.is_empty() {
-                    branch.push(std::mem::take(&mut run));
-                }
-                branch.extend(hir_clauses(child));
-            }
-        }
-    }
-    if !run.is_empty() {
-        branch.push(run);
-    }
-    branch
-}
-
-/// Extend every literal of the run clause with every member: a match
-/// of the concatenation contains one full element of the cross
-/// product.
-fn cross_into(run: &mut Clause, members: &Clause) {
-    let mut crossed = Vec::with_capacity(run.len() * members.len());
-    for prefix in run.iter() {
-        for suffix in members {
-            let mut literal = prefix.clone();
-            literal.extend_from_slice(suffix);
-            crossed.push(literal);
-        }
-    }
-    *run = crossed;
-}
-
-/// Rank two clauses: the one with longer literals wins - longer
-/// literals are rarer in ordinary code, so they reject more - and
-/// among equals the smaller clause wins.
-fn better(a: &Clause, b: &Clause) -> std::cmp::Ordering {
-    let shortest = |clause: &Clause| {
-        clause
-            .iter()
-            .map(|literal| literal.len())
-            .min()
-            .unwrap_or(0)
-    };
-    shortest(a).cmp(&shortest(b)).then(b.len().cmp(&a.len()))
-}
-
-/// The clause of an alternation: the union of the tightest clause of
-/// each alternative. A match takes exactly one alternative, so it
-/// contains that alternative's clause, hence one literal of the
-/// union. An alternative without a usable clause - one that can match
-/// without a literal, or with nothing but single-byte literals -
-/// makes the whole group demand nothing, and a union that will not
-/// fit even as single bytes is dropped: both only weaken the
-/// prefilter.
-fn alternation_clauses(children: &[Hir]) -> Branch {
-    let mut chosen: Vec<Clause> = Vec::with_capacity(children.len());
-    for child in children {
-        // Only a clause free of literals shorter than two bytes can
-        // carry a rejection: a shorter one is satisfied by nearly
-        // every line while every occurrence of its byte costs the
-        // automaton a hit. An alternative with no such clause makes
-        // the whole group demand nothing.
-        match hir_clauses(child)
+/// Soundness contract: whenever the pattern matches a text, at
+/// least one returned branch has every clause satisfied by the
+/// match. The extractor is conservative wherever the syntax is
+/// unclear: unclear constructs never add a clause (dropping a clause
+/// only weakens the prefilter), and a pattern whose branch carries
+/// no clause simply always passes. Only elements that cannot be
+/// skipped (a literal run without a `{0,..}`-style quantifier, a
+/// group with a minimum repetition of one) contribute clauses; the
+/// last character of a run made optional by `?`/`*`/`{0,..}` is
+/// dropped from the run, because the match may omit it.
+fn extract_branches(pattern: &str) -> Vec<Branch> {
+    let bytes = pattern.as_bytes();
+    match split_alternation(bytes, 0, bytes.len()) {
+        Some(branches) => branches
             .into_iter()
-            .filter(|clause| clause.iter().all(|literal| literal.len() >= 2))
-            .max_by(better)
-        {
-            Some(clause) => chosen.push(clause),
-            None => return Branch::new(),
-        }
-    }
-    match union_literals(&chosen) {
-        Some(clause) => vec![clause],
-        None => Branch::new(),
+            .map(|(start, end)| {
+                let mut branch = Branch::new();
+                let mut i = start;
+                parse_sequence(bytes, &mut i, end, &mut branch);
+                branch
+            })
+            .collect(),
+        // Unbalanced delimiters cannot happen - the pattern was
+        // compiled for validation - but bailing out to one empty
+        // branch (a rule that always passes the prefilter) keeps
+        // this sound even if they did: an empty branch satisfies
+        // every clause vacuously.
+        None => vec![Branch::new()],
     }
 }
 
-/// Union the given clauses into one, deduplicated. A union over the
-/// cap is truncated to a common prefix length, which keeps it sound:
-/// a match that contains a literal contains its prefix. `None` when
-/// the union stays over the cap even as single bytes.
-fn union_literals(clauses: &[Clause]) -> Option<Clause> {
-    let mut all: Clause = clauses.iter().flatten().cloned().collect();
-    for keep in [usize::MAX, 4, 3, 2, 1] {
-        if keep != usize::MAX {
-            for literal in &mut all {
-                literal.truncate(keep);
+/// True for escape letters that never denote a literal character.
+fn is_class_escape(byte: u8) -> bool {
+    matches!(
+        byte,
+        b's' | b'S'
+            | b'd'
+            | b'D'
+            | b'w'
+            | b'W'
+            | b'b'
+            | b'B'
+            | b'A'
+            | b'z'
+            | b'p'
+            | b'P'
+            | b'x'
+            | b'u'
+            | b'U'
+            | b'h'
+            | b'H'
+            | b'1'..=b'9'
+    )
+}
+
+/// Append the clauses of one sequence, from `*i` to `end`, to
+/// `branch`. See [`extract_branches`] for the soundness rules.
+fn parse_sequence(bytes: &[u8], i: &mut usize, end: usize, branch: &mut Branch) {
+    while *i < end {
+        let byte = bytes[*i];
+        match byte {
+            b'(' => parse_group(bytes, i, end, branch),
+            b'[' => {
+                skip_class(bytes, i, end);
+                skip_quantifier(bytes, i, end);
+            }
+            b'.' => {
+                *i += 1;
+                skip_quantifier(bytes, i, end);
+            }
+            b'\\' if *i + 1 < end && is_class_escape(bytes[*i + 1]) => {
+                *i += 2;
+                skip_quantifier(bytes, i, end);
+            }
+            b'^' | b'$' => {
+                *i += 1;
+                skip_quantifier(bytes, i, end);
+            }
+            b'\\' | b'0'..=b'9' | b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
+                parse_literal_run(bytes, i, end, branch)
+            }
+            // Any other punctuation: a literal in the pattern, but
+            // treating it as a run boundary only weakens the
+            // prefilter. Quantifier-looking bytes after it are
+            // consumed so they do not attach to the next run.
+            _ => {
+                *i += 1;
+                skip_quantifier(bytes, i, end);
             }
         }
-        all.sort_unstable();
-        all.dedup();
-        if all.len() <= MAX_LITERALS {
-            return Some(all);
+    }
+}
+
+/// Parse one mandatory literal run starting at `*i`: literal
+/// characters, escaped punctuation and escaped control characters,
+/// ending at the first construct that is none of those. The run
+/// becomes a clause of `branch`, minus its last character when the
+/// trailing quantifier makes that character optional.
+fn parse_literal_run(bytes: &[u8], i: &mut usize, end: usize, branch: &mut Branch) {
+    let mut run: Vec<u8> = Vec::new();
+    while *i < end {
+        let byte = bytes[*i];
+        if byte == b'\\' {
+            if *i + 1 >= end {
+                break;
+            }
+            let escaped = bytes[*i + 1];
+            if is_class_escape(escaped) {
+                break;
+            }
+            match escaped {
+                b'n' => run.push(b'\n'),
+                b't' => run.push(b'\t'),
+                b'r' => run.push(b'\r'),
+                b'a' => run.push(0x07),
+                b'f' => run.push(0x0C),
+                b'v' => run.push(0x0B),
+                b'e' => run.push(0x1B),
+                b'0' => run.push(0x00),
+                // An escaped alphanumeric with no known meaning:
+                // not a literal, and the pattern syntax is unclear
+                // enough to end the run here.
+                _ if escaped.is_ascii_alphanumeric() => break,
+                // Escaped punctuation: a literal character.
+                _ => run.push(escaped),
+            }
+            *i += 2;
+            continue;
         }
+        if byte.is_ascii_alphanumeric() || byte == b'_' {
+            run.push(byte);
+            *i += 1;
+            continue;
+        }
+        break;
+    }
+    let min = peek_quantifier_min(bytes, *i, end);
+    skip_quantifier(bytes, i, end);
+    if run.is_empty() {
+        return;
+    }
+    // An optional trailing character is not part of the mandatory
+    // run: `bits?` always contains `bit`, but not necessarily `bits`.
+    // A run the quantifier makes wholly optional (`a?`) demands
+    // nothing at all.
+    if min == 0 {
+        if run.len() < 2 {
+            return;
+        }
+        run.pop();
+    }
+    branch.push(vec![fold_literal(&run)]);
+}
+
+/// Parse a group at `(`: a plain, non-capturing or flag-scoped group,
+/// possibly with alternatives inside, and its quantifier. Mandatory
+/// groups contribute their clauses to `branch`; mandatory
+/// alternations contribute one clause listing every literal of every
+/// alternative (a match takes one alternative, so one of those
+/// literals must be present); optional groups contribute nothing.
+fn parse_group(bytes: &[u8], i: &mut usize, end: usize, branch: &mut Branch) {
+    let Some(close) = find_group_close(bytes, *i, end) else {
+        // Unbalanced: give up on the whole enclosing branch.
+        *i = end;
+        branch.clear();
+        return;
+    };
+    let mut inner_start = *i + 1;
+    if bytes.get(inner_start) == Some(&b'?') {
+        // Flag group: `(?i)` stands alone, `(?i:...)` scopes flags.
+        let mut j = inner_start + 1;
+        while j < close && bytes[j] != b':' && bytes[j] != b')' {
+            j += 1;
+        }
+        if j >= close || bytes[j] == b')' {
+            // Pure flag group: no content to parse.
+            *i = close + 1;
+            skip_quantifier(bytes, i, end);
+            return;
+        }
+        inner_start = j + 1;
+    }
+    let Some(alternatives) = split_alternation(bytes, inner_start, close) else {
+        *i = end;
+        branch.clear();
+        return;
+    };
+    let mut alternative_branches: Vec<Branch> = Vec::new();
+    for (start, stop) in alternatives {
+        let mut alternative = Branch::new();
+        let mut k = start;
+        parse_sequence(bytes, &mut k, stop, &mut alternative);
+        alternative_branches.push(alternative);
+    }
+    let min = peek_quantifier_min(bytes, close + 1, end);
+    *i = close + 1;
+    skip_quantifier(bytes, i, end);
+    if min == 0 {
+        // Optional group: its content is never required.
+        return;
+    }
+    if alternative_branches.len() == 1 {
+        // A mandatory sequence: every clause of the content holds.
+        branch.append(&mut alternative_branches[0]);
+        return;
+    }
+    // A mandatory alternation: a match takes one of the alternatives,
+    // and that alternative then satisfies ALL of its clauses - so
+    // one clause of each alternative is a necessary condition.
+    // Keeping one clause per alternative (its longest-literal one)
+    // instead of the union of everything keeps the prefilter tight:
+    // the union would let a short literal of one alternative
+    // (a bare digit, say) open the gate for every other.
+    // An alternative without a clause can match without any literal,
+    // so the group then demands nothing.
+    if alternative_branches.iter().any(Branch::is_empty) {
+        return;
+    }
+    let mut literals: Vec<String> = Vec::new();
+    for alternative in &alternative_branches {
+        let chosen = alternative
+            .iter()
+            .max_by_key(|clause| clause.iter().map(String::len).max().unwrap_or(0))
+            .expect("a non-empty alternative holds at least one clause");
+        literals.extend(chosen.iter().cloned());
+    }
+    if !literals.is_empty() {
+        branch.push(literals);
+    }
+}
+
+/// Skip a `[...]` class starting at `*i`, honoring escapes and the
+/// `^]` first-character exceptions. Leaves `*i` on the byte after
+/// the closing bracket, or at `end`.
+fn skip_class(bytes: &[u8], i: &mut usize, end: usize) {
+    *i += 1; // the opening '['
+    if *i < end && bytes[*i] == b'^' {
+        *i += 1;
+    }
+    if *i < end && bytes[*i] == b']' {
+        *i += 1;
+    }
+    while *i < end && bytes[*i] != b']' {
+        if bytes[*i] == b'\\' {
+            *i += 1;
+        }
+        *i += 1;
+    }
+    if *i < end {
+        *i += 1; // the closing ']'
+    }
+}
+
+/// The minimum repetition of the quantifier at `*i`, or 1 when there
+/// is no quantifier.
+fn peek_quantifier_min(bytes: &[u8], i: usize, end: usize) -> u32 {
+    match bytes.get(i) {
+        Some(b'*') | Some(b'?') => 0,
+        Some(b'+') => 1,
+        Some(b'{') => {
+            let mut j = i + 1;
+            let mut digits = 0u32;
+            while j < end && bytes[j].is_ascii_digit() {
+                digits = digits * 10 + (bytes[j] - b'0') as u32;
+                j += 1;
+            }
+            // Only a well-formed `{m,n}` / `{m,}` / `{m}` counts as a
+            // quantifier; a bare `{` is a literal brace. `{0}` and
+            // `{0,n}` are optional repetitions.
+            if j < end && (bytes[j] == b'}' || bytes[j] == b',') {
+                digits
+            } else {
+                1
+            }
+        }
+        _ => 1,
+    }
+}
+
+/// Skip the quantifier at `*i`, if any.
+fn skip_quantifier(bytes: &[u8], i: &mut usize, end: usize) {
+    match bytes.get(*i) {
+        Some(b'*') | Some(b'+') | Some(b'?') => *i += 1,
+        Some(b'{') => {
+            let mut j = *i + 1;
+            while j < end && bytes[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j < end && bytes[j] == b',' {
+                j += 1;
+            }
+            while j < end && bytes[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j < end && bytes[j] == b'}' {
+                j += 1;
+                if j < end && bytes[j] == b'?' {
+                    j += 1; // lazy repetition
+                }
+                *i = j;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Find the closing parenthesis of the group that opens at `start`.
+fn find_group_close(bytes: &[u8], start: usize, end: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut i = start;
+    while i < end {
+        match bytes[i] {
+            b'\\' => i += 1,
+            b'[' => {
+                let mut class = i + 1;
+                if class < end && bytes[class] == b'^' {
+                    class += 1;
+                }
+                if class < end && bytes[class] == b']' {
+                    class += 1;
+                }
+                while class < end && bytes[class] != b']' {
+                    if bytes[class] == b'\\' {
+                        class += 1;
+                    }
+                    class += 1;
+                }
+                i = class;
+            }
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
     }
     None
 }
 
-/// The merged prefilter of one language: its rules (the language
-/// bucket plus the language-agnostic bucket), one `aho-corasick`
-/// automaton over the literals of every clause of every rule, and the
-/// clause index that maps hits back to candidate rules.
-///
-/// The automaton reports every occurrence of every literal -
-/// overlapping ones included, so a longer literal of one clause can
-/// never shadow a shorter literal of another - and each hit marks
-/// the literal present. It matches ASCII case-insensitively over
-/// ASCII-lowercase patterns, which collapses the case variants of
-/// one literal into a single pattern without losing a hit. A rule is
-/// a candidate when one of its branches has every clause satisfied; a
-/// rule whose extraction yielded no clause always passes, its empty
-/// conjunction holding vacuously. The prefilter only ever over-approximates, so it can
-/// produce false positives, which the regex pass then dismisses,
-/// never false negatives.
+/// Split a range into its top-level alternation branches, or None
+/// when the range holds unbalanced delimiters (the caller then gives
+/// up on the whole rule). Escapes and classes are respected.
+fn split_alternation(bytes: &[u8], start: usize, end: usize) -> Option<Vec<(usize, usize)>> {
+    let mut branches = Vec::new();
+    let mut branch_start = start;
+    let mut depth = 0usize;
+    let mut i = start;
+    while i < end {
+        match bytes[i] {
+            b'\\' => i += 1,
+            b'[' => {
+                let mut class = i + 1;
+                if class < end && bytes[class] == b'^' {
+                    class += 1;
+                }
+                if class < end && bytes[class] == b']' {
+                    class += 1;
+                }
+                while class < end && bytes[class] != b']' {
+                    if bytes[class] == b'\\' {
+                        class += 1;
+                    }
+                    class += 1;
+                }
+                if class >= end {
+                    return None; // unterminated class
+                }
+                i = class;
+            }
+            b'(' => depth += 1,
+            b')' => {
+                if depth == 0 {
+                    return None; // unbalanced group
+                }
+                depth -= 1;
+            }
+            b'|' if depth == 0 => {
+                branches.push((branch_start, i));
+                branch_start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if depth != 0 {
+        return None; // unbalanced group
+    }
+    branches.push((branch_start, end));
+    Some(branches)
+}
+
+/// Fold a literal to the comparison alphabet: ASCII lowercase. The
+/// scan folds the text the same way, so the two sides meet.
+fn fold_literal(run: &[u8]) -> String {
+    run.iter()
+        .map(|b| b.to_ascii_lowercase())
+        .collect::<Vec<u8>>()
+        .into_iter()
+        .map(|b| b as char)
+        .collect()
+}
+
+/// The merged prefilter of one language: its rules, the literal
+/// index over their clauses, and a small Aho-Corasick automaton that
+/// finds the literals of a text in one pass. The automaton is a
+/// class-based full DFA: each byte maps to a class of the literal
+/// alphabet (plus one "other" class), transitions live in one flat
+/// table with a power-of-two stride, and the high bit of a table
+/// entry marks that the target state carries literal ids - so the
+/// scan pays one table load per byte and touches the output lists
+/// only when a literal is actually found.
 struct BucketFilter {
-    /// The rules of the merged bucket, in evaluation order.
     rules: Vec<Arc<CompiledRule>>,
-    /// Per rule: branch -> clause -> literal ids in the automaton.
+    /// Per rule: branch -> clause -> literal ids.
     clause_ids: Vec<Vec<Vec<Vec<u32>>>>,
-    /// The literal automaton of the bucket.
-    ac: AhoCorasick,
-    /// Number of distinct literals in the automaton.
+    /// Byte -> class of its folded form.
+    class_of: [u8; 256],
+    /// Flattened transitions: state * stride + class -> next state
+    /// with the high bit set when the target state has outputs.
+    goto: Vec<u32>,
+    /// State -> literal ids found there (own and via fail links).
+    output: Vec<Vec<u32>>,
+    /// Power-of-two row stride of `goto`.
+    stride: usize,
     literals: usize,
 }
 
+/// The high bit of a `goto` entry: the target state carries outputs.
+const HAS_OUTPUT: u32 = 0x8000_0000;
+const STATE_MASK: u32 = 0x7fff_ffff;
+
 impl BucketFilter {
     fn new(rules: &[Arc<CompiledRule>]) -> Self {
-        // One automaton pattern per distinct literal, shared across
-        // the rules, branches and clauses that carry it. The pattern
-        // is the literal folded to ASCII lowercase and the automaton
-        // matches ASCII case-insensitively, so the case variants the
-        // extractor expanded from a case-insensitive class collapse
-        // into one pattern; the non-ASCII fold variants the regex
-        // itself matches (U+017F for `s`) keep their own bytes and
-        // their own patterns. Every variant of every literal is
-        // still found, so the prefilter stays sound.
+        // Collect the literal alphabet and give each distinct folded
+        // literal an id.
         let mut literal_ids: HashMap<Vec<u8>, u32> = HashMap::new();
-        let mut patterns: Vec<Vec<u8>> = Vec::new();
-        let mut clause_ids = Vec::with_capacity(rules.len());
+        let mut clause_ids: Vec<Vec<Vec<Vec<u32>>>> = Vec::new();
         for compiled in rules {
             let mut rule_branches = Vec::new();
             for branch in &compiled.branches {
                 let mut branch_clauses = Vec::new();
                 for clause in branch {
-                    let mut ids = Vec::with_capacity(clause.len());
+                    let mut ids = Vec::new();
                     for literal in clause {
-                        let key: Vec<u8> = literal
+                        let key = literal
+                            .as_bytes()
                             .iter()
-                            .map(|byte| byte.to_ascii_lowercase())
-                            .collect();
-                        let next = patterns.len() as u32;
-                        let id = *literal_ids.entry(key.clone()).or_insert(next);
-                        if id == next {
-                            patterns.push(key);
-                        }
+                            .map(|b| b.to_ascii_lowercase())
+                            .collect::<Vec<u8>>();
+                        let next = literal_ids.len() as u32;
+                        let id = *literal_ids.entry(key).or_insert(next);
                         ids.push(id);
                     }
                     branch_clauses.push(ids);
@@ -888,42 +995,144 @@ impl BucketFilter {
             }
             clause_ids.push(rule_branches);
         }
-        // Extraction bounds every clause far below the automaton
-        // builder's limits, so the build cannot fail; the panic is
-        // unreachable and named for the reader. A flat DFA is the
-        // fastest shape for the walk-heavy gate, and the folded
-        // pattern set keeps it small; only unanchored searches
-        // happen, so the anchored half of the table is not built.
-        let mut builder = AhoCorasick::builder();
-        builder.ascii_case_insensitive(true);
-        builder.kind(Some(AhoCorasickKind::DFA));
-        builder.start_kind(StartKind::Unanchored);
-        let ac = builder
-            .build(&patterns)
-            .expect("the literal sets are bounded by extraction");
-        let literals = patterns.len();
+        let literals = literal_ids.len();
+        // Classes: one per distinct literal byte, plus one for
+        // everything else. Upper-case bytes fold into the class of
+        // their lower-case form.
+        let mut class_of = [0u8; 256];
+        let mut byte_classes: HashMap<u8, u8> = HashMap::new();
+        for (literal, _) in literal_ids.iter() {
+            for &byte in literal {
+                let next = byte_classes.len() as u8;
+                byte_classes.entry(byte).or_insert(next);
+            }
+        }
+        let other = byte_classes.len() as u8;
+        for byte in 0..256u32 {
+            let folded = (byte as u8).to_ascii_lowercase();
+            class_of[byte as usize] = *byte_classes.get(&folded).unwrap_or(&other);
+        }
+        let classes = byte_classes.len() + 1;
+        let stride = classes.next_power_of_two();
+        // Build the trie over class sequences, then turn it into a
+        // full DFA with a breadth-first pass: missing edges follow
+        // the fail links, outputs accumulate along them. State 0 is
+        // the root; a missing edge and an edge to the root are the
+        // same thing, which is why 0 doubles as "no transition".
+        const NONE: u32 = 0;
+        let mut trie: Vec<Vec<u32>> = vec![vec![NONE; classes]; 1];
+        let mut output: Vec<Vec<u32>> = vec![Vec::new()];
+        let mut fail: Vec<u32> = vec![0];
+        for (literal, &id) in literal_ids.iter() {
+            let mut state = 0usize;
+            for &byte in literal {
+                let class = byte_classes[&byte] as usize;
+                if trie[state][class] == NONE {
+                    trie.push(vec![NONE; classes]);
+                    output.push(Vec::new());
+                    fail.push(0);
+                    trie[state][class] = (trie.len() - 1) as u32;
+                }
+                state = trie[state][class] as usize;
+            }
+            output[state].push(id);
+        }
+        let mut queue = std::collections::VecDeque::new();
+        for &target in trie[0].iter().take(classes) {
+            if target != NONE {
+                fail[target as usize] = 0;
+                queue.push_back(target as usize);
+            }
+        }
+        while let Some(state) = queue.pop_front() {
+            let fail_state = fail[state] as usize;
+            // The class index reaches into the current row, the fail
+            // row and the child row at once; a plain index loop is
+            // the honest shape of the algorithm.
+            #[allow(clippy::needless_range_loop)]
+            for class in 0..classes {
+                let child = trie[state][class];
+                if child != NONE {
+                    let child = child as usize;
+                    fail[child] = trie[fail_state][class];
+                    let inherited = output[fail[child] as usize].clone();
+                    output[child].extend_from_slice(&inherited);
+                    queue.push_back(child);
+                } else {
+                    trie[state][class] = trie[fail_state][class];
+                }
+            }
+        }
+        // Flatten with the output flag folded into each entry.
+        let mut goto = Vec::with_capacity(trie.len() * stride);
+        for row in &trie {
+            for class in 0..stride {
+                let target = if class < classes { row[class] } else { row[0] };
+                let entry = if target != 0 && !output[target as usize].is_empty() {
+                    target | HAS_OUTPUT
+                } else {
+                    target
+                };
+                goto.push(entry);
+            }
+        }
         Self {
             rules: rules.to_vec(),
             clause_ids,
-            ac,
+            class_of,
+            goto,
+            output,
+            stride,
             literals,
         }
     }
 
-    /// The set of literals present in the text, as a bitset indexed
-    /// by automaton pattern id.
+    /// The set of literals of the folded text, as a bitset.
     fn scan(&self, text: &str) -> Vec<u64> {
         let mut present = vec![0u64; self.literals / 64 + 1];
-        for hit in self.ac.find_overlapping_iter(text) {
-            let id = hit.pattern().as_u32();
-            present[(id / 64) as usize] |= 1 << (id % 64);
+        let bytes = text.as_bytes();
+        let len = bytes.len();
+        let class_of = &self.class_of;
+        let stride = self.stride;
+        let mut state = 0usize;
+        let mut i = 0;
+        while i < len {
+            let byte = bytes[i];
+            let class;
+            // U+017F (LONG S) and U+212A (KELVIN SIGN) fold to `s`
+            // and `k` under Unicode simple case folding, the fold
+            // the regex engine uses for `(?i)`: the scanner must see
+            // them as such or a case-insensitive literal could be
+            // missed.
+            if byte < 0x80 {
+                class = class_of[byte as usize] as usize;
+                i += 1;
+            } else if byte == 0xC5 && bytes.get(i + 1) == Some(&0xBF) {
+                class = class_of[b's' as usize] as usize;
+                i += 2;
+            } else if byte == 0xE2
+                && bytes.get(i + 1) == Some(&0x84)
+                && bytes.get(i + 2) == Some(&0xAA)
+            {
+                class = class_of[b'k' as usize] as usize;
+                i += 3;
+            } else {
+                class = class_of[byte as usize] as usize;
+                i += 1;
+            }
+            let entry = self.goto[state * stride + class];
+            state = (entry & STATE_MASK) as usize;
+            if entry & HAS_OUTPUT != 0 {
+                for &id in &self.output[state] {
+                    present[(id / 64) as usize] |= 1 << (id % 64);
+                }
+            }
         }
         present
     }
 
-    /// True when rule `index` is a candidate: one of its branches has
-    /// every clause satisfied, each by at least one present literal -
-    /// or the rule has no clause at all and always passes.
+    /// True when rule `index` has one branch with every clause
+    /// satisfied by `present`.
     fn is_candidate(&self, index: usize, present: &[u64]) -> bool {
         self.clause_ids[index].iter().any(|branch| {
             branch.iter().all(|clause| {
@@ -934,7 +1143,7 @@ impl BucketFilter {
         })
     }
 
-    /// True when any rule of the filter is a candidate.
+    /// True when any rule of the filter has one satisfied branch.
     fn any_candidate(&self, present: &[u64]) -> bool {
         self.clause_ids
             .iter()
@@ -992,149 +1201,85 @@ mod tests {
         }
     }
 
-    /// Clauses of a pattern that walks to a single branch, for
-    /// comparison: one entry per clause, literals sorted and made
-    /// printable.
+    /// Clauses of a pattern, flattened for comparison: one
+    /// (branch, clause) entry per extracted clause, literals sorted.
     fn clauses_of(pattern: &str) -> Vec<Vec<String>> {
-        let branches = required_clauses(pattern);
-        assert_eq!(branches.len(), 1, "the pattern walks to one branch");
-        branches
+        extract_branches(pattern)
             .into_iter()
-            .next()
-            .unwrap()
-            .into_iter()
+            .flatten()
             .map(|mut clause| {
                 clause.sort();
                 clause
-                    .iter()
-                    .map(|literal| String::from_utf8_lossy(literal).into_owned())
-                    .collect()
             })
             .collect()
     }
 
-    /// The extractor keeps only mandatory clauses: optional groups
-    /// and quantifiers with a zero minimum demand nothing, and the
-    /// clauses of a concatenation all hold at once.
+    /// The extractor keeps only mandatory literals, drops the last
+    /// character of a run an optional quantifier covers, gives a
+    /// mandatory alternation one clause per alternative (its
+    /// longest-literal one, so a bare digit of one alternative
+    /// cannot open the gate for the others), and demands nothing
+    /// from optional groups.
     #[test]
     fn extractor_keeps_only_mandatory_literals() {
-        // `md` and `5` are mandatory; `(?:\b|_)`, `(?:hex)?` and
-        // `\s*` are not, and the single-byte clauses (`5`, `(`) are
-        // pruned: they never carry a rejection.
+        // `md`, `5` are mandatory; `(?:\b|_)` and `(?:hex)?` are not.
         assert_eq!(
             clauses_of(r"(?i)(?:\b|_)md[-_]?5(?:hex)?\s*\("),
-            vec![vec!["MD", "Md", "mD", "md"]]
+            vec![
+                vec![String::from("md")],
+                vec![String::from("5")],
+                vec![String::from("(")],
+            ]
         );
-        // One clause per mandatory element of the concatenation,
-        // each with its case variants.
-        let clauses = clauses_of(r"(?i)\b(?:512|768)\s*-?\s*bits?\b[^\n]{0,40}\b(?:rsa|dsa)\b");
-        assert_eq!(clauses.len(), 3);
-        assert_eq!(clauses[0], vec!["512", "768"]);
-        assert!(clauses[1].iter().all(|lit| lit.len() == 3));
-        assert!(clauses[1].contains(&"bit".to_string()));
-        assert!(clauses[2].contains(&"rsa".to_string()));
-        assert!(clauses[2].contains(&"dsa".to_string()));
-        // A mandatory alternation unions the clauses of its
-        // alternatives; an optional group demands nothing.
-        assert_eq!(clauses_of(r"ab(?:bc|cd)?de"), vec![vec!["ab"], vec!["de"]]);
-        // A class too large to list and nothing else mandatory: no
-        // usable clause, the rule always passes the prefilter.
-        let branches = required_clauses(r"[A-Za-z0-9+/=._-]{16,}");
-        assert!(branches.iter().all(Branch::is_empty));
-    }
-
-    /// A top-level alternation keeps one branch per alternative: a
-    /// match takes exactly one of them, so the literals of one
-    /// alternative never open the gate of another.
-    #[test]
-    fn top_level_alternation_keeps_branches() {
-        let branches = required_clauses(r"\bmd5\(|weak::md5");
-        assert_eq!(branches.len(), 2);
-        // Branch one: the adjacent literals merge into one
-        // `md5(` run.
-        assert_eq!(branches[0], vec![vec![b"md5(".to_vec()]]);
-        // Branch two: one `weak::md5` run.
-        assert_eq!(branches[1], vec![vec![b"weak::md5".to_vec()]]);
-    }
-
-    /// Case-insensitive classes arrive expanded to every byte string
-    /// the regex matches, including the Unicode simple-fold variants
-    /// that reach into the pattern's own alphabet (`(?i)s` also
-    /// matches U+017F), so the automaton matches raw text without
-    /// any folding of its own.
-    #[test]
-    fn extractor_expands_case_variants() {
-        let clauses = clauses_of(r"(?i)\bsecrets?\b");
-        assert_eq!(clauses.len(), 1);
-        assert!(clauses[0].contains(&"secret".to_string()));
-        assert!(clauses[0].contains(&"Secret".to_string()));
-        assert!(clauses[0].contains(&"\u{17f}ecret".to_string()));
-    }
-
-    /// A nested alternation unions the tightest clause of each of
-    /// its alternatives, and a union that grows past the cap is
-    /// truncated to a common prefix length rather than dropped:
-    /// every literal stays, shortened, and a match that contains a
-    /// literal contains its prefix.
-    #[test]
-    fn alternation_unions_and_truncates() {
-        // Branches short enough to fit whole.
-        let clauses = clauses_of(r"(?:\b|_)(?:secp256[kr]1|prime256v1|nistp256)(?:\b|_)");
-        assert_eq!(clauses.len(), 1);
-        for literal in ["nistp256", "prime256v1", "secp256k1", "secp256r1"] {
-            assert!(clauses[0].contains(&literal.to_string()), "{literal}");
-        }
-        // Nine case-expanded alternatives overflow the cap and come
-        // back as four-byte prefixes.
-        let clauses =
-            clauses_of(r"(?i)\b(?:alpha|bravo|charlie|delta|echo|foxtrot|golf|hotel|india)\b");
-        assert_eq!(clauses.len(), 1);
-        assert!(clauses[0].len() <= MAX_LITERALS);
-        assert!(clauses[0].iter().all(|literal| literal.len() == 4));
-        assert!(clauses[0].contains(&"char".to_string()));
-        assert!(clauses[0].contains(&"foxt".to_string()));
-    }
-
-    /// A concatenation cross-multiplies adjacent single-character
-    /// elements into one longer clause: `random.` with its case
-    /// variants, then the two clauses of the factored alternation.
-    #[test]
-    fn concatenation_crosses_runs() {
-        // The parser factors the common prefix of the alternatives,
-        // so the group contributes the `rand` run clause and the
-        // `(?:om|int)` union clause, in addition to the `random.`
-        // run; the single-byte `(` clause is pruned.
-        let clauses = required_clauses(r"(?i)\brandom\.(random|randint)\s*\(");
-        assert_eq!(clauses.len(), 1);
-        let clauses = &clauses[0];
-        assert_eq!(clauses.len(), 3);
-        assert!(
-            clauses[0]
-                .iter()
-                .all(|literal| literal.len() == "random.".len())
+        // `bits?` demands `bit`, never `bits`.
+        assert_eq!(
+            clauses_of(r"(?i)\b(?:512|768)\s*-?\s*bits?\b[^\n]{0,40}\b(?:rsa|dsa)\b"),
+            vec![
+                vec![String::from("512"), String::from("768")],
+                vec![String::from("bit")],
+                vec![String::from("dsa"), String::from("rsa")],
+            ]
         );
-        assert!(clauses[0].iter().any(|literal| literal == b"random."));
-        assert!(
-            clauses[1]
-                .iter()
-                .all(|literal| literal.len() == "rand".len())
+        // One clause per alternative of a mandatory alternation, and
+        // the chosen clause carries the alternative's longest
+        // literal: `secp256[kr]1` contributes `secp256`, not `1`.
+        assert_eq!(
+            clauses_of(r"(?:\b|_)(?:secp256[kr]1|prime256v1|nistp256)(?:\b|_)"),
+            vec![vec![
+                String::from("nistp256"),
+                String::from("prime256v1"),
+                String::from("secp256")
+            ]]
         );
-        assert!(clauses[1].iter().any(|literal| literal == b"rand"));
-        assert!(clauses[2].iter().any(|literal| literal == b"om"));
-        assert!(clauses[2].iter().any(|literal| literal == b"int"));
+        // An optional group demands nothing; the runs around it do.
+        assert_eq!(
+            clauses_of(r"a(?:b|c)?d"),
+            vec![vec![String::from("a")], vec![String::from("d")]]
+        );
+        // Escaped punctuation belongs to the run; classes, anchors
+        // and word boundaries end it.
+        assert_eq!(
+            clauses_of(r"openssl_(?:encrypt|decrypt)\s*\("),
+            vec![
+                vec![String::from("openssl_")],
+                vec![String::from("decrypt"), String::from("encrypt")],
+                vec![String::from("(")],
+            ]
+        );
+        // A wholly optional run (`a?`) demands nothing.
+        assert_eq!(clauses_of(r"a?b"), vec![vec![String::from("b")]]);
     }
 
     /// Every embedded rule must be prefilterable: at least one of
-    /// its branches must hold a mandatory-literal clause, so the
-    /// prefilter can reject a text no rule can match. A rule whose
-    /// extraction came out empty would silently disable the
-    /// prefilter for its whole bucket - this pins that it cannot
-    /// regress unnoticed.
+    /// its branches carries a clause, so the prefilter can reject a
+    /// text no rule can match. A rule whose branches all came out
+    /// empty would silently disable the prefilter for its whole
+    /// bucket - this pins that it cannot regress unnoticed.
     #[test]
     fn every_embedded_rule_holds_a_mandatory_literal() {
         let rules = load_rules().expect("embedded rules load");
         for rule in &rules {
-            let prefilterable = required_clauses(&rule.pattern)
+            let prefilterable = extract_branches(&rule.pattern)
                 .iter()
                 .any(|branch| !branch.is_empty());
             assert!(

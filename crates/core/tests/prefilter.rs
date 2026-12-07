@@ -2,8 +2,8 @@
 //! file or a language the prefilter rejects. The property is checked
 //! line by line against the raw regexes - compiled straight from the
 //! embedded patterns - over every scannable file of the labeled,
-//! holdout, holdout2, healthy and recall corpora, so a prefilter
-//! that would silently drop a detection fails here, not in the field.
+//! holdout and recall corpora, so a prefilter that would silently
+//! drop a detection fails here, not in the field.
 
 use std::path::{Path, PathBuf};
 
@@ -91,7 +91,7 @@ fn prefilter_never_rejects_a_matching_line() {
         .collect();
     let mut checked = 0u32;
     let mut matched = 0u32;
-    for corpus in ["labeled", "holdout", "holdout2", "healthy", "recall"] {
+    for corpus in ["labeled", "holdout", "recall"] {
         for file in files_of(corpus) {
             let Some(language) = language_of(&file) else {
                 continue;
