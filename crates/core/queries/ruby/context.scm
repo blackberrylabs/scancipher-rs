@@ -39,3 +39,22 @@
 ;; Receiver attribution: obj.method(...), and name = initializer.
 (call receiver: (identifier) @receiver)
 (assignment left: (identifier) @decl.name right: (_)) @decl
+
+;; --- Phase 3 (docs/arbitration-syntax-tree.md, sections 5c, 5d
+;; and the positional facts). The import-alias table (imp.alias with
+;; its target: the path itself, or the module and the original name
+;; of a from-import), the plain calls with their argument lists
+;; (call.name with call.args.node, the positional facts' data) and
+;; the literal initializers bound to a declarator (init.name with
+;; init.value, flattened by the engine when they span lines). The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+;; Ruby binds require'd modules by file name, so the language has
+;; no import-alias table; the call and initializer shapes still
+;; serve the positional and initializer analyses.
+(call method: (identifier) @call.name arguments: (argument_list) @call.args.node)
+(assignment left: (identifier) @init.name right: (array) @init.value)
+(assignment left: (constant) @init.name right: (array) @init.value)
+(assignment left: (identifier) @init.name right: (string) @init.value)
+(assignment left: (constant) @init.name right: (string) @init.value)

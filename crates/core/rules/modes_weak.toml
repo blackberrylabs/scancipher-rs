@@ -75,12 +75,22 @@ category = "weak-iv"
 severity = "high"
 algorithm = "IV"
 pqc = "n/a"
-pattern = "(?:^|[^A-Za-z0-9_])(?:(?i:(?:[A-Za-z0-9]+_)+(?:iv|nonce)(?:_[A-Za-z0-9]+)*|(?:iv|nonce)(?:_[A-Za-z0-9]+)+)|[a-z]+(?:Iv|IV|Nonce|NONCE)[A-Za-z0-9]*|[A-Z][a-z0-9]+(?:Iv|IV|Nonce|NONCE)[A-Za-z0-9]*|(?:Iv|IV|Nonce|NONCE|iv|nonce)[A-Z][A-Za-z0-9]*)(?:\\s*:\\s*[A-Za-z0-9_&<>\\[\\]; ]+)?(?:\\s*\\[[^\\]\\n]{0,30}\\])?\\s*(?::=|=>|[:=])\\s*(?:\\*?b?[\\\"'][A-Za-z0-9+/=._\\-\\\\]{4,}[\\\"']|\\w+(?:\\.\\w+)*\\s*\\(\\s*[\\\"'][A-Za-z0-9+/=._!\\\\-]{4,}[\\\"']|[\\\"'][^\\\"'\\n]{4,}[\\\"']\\s*\\.\\s*(?:getBytes|toByteArray|to_vec)\\s*\\(|Encoding\\.\\w+\\.GetBytes\\s*\\(\\s*[\\\"']|\\{\\s*0x|\\[\\s*0x|\\[\\s*0u8;|\\[\\s*0;\\s*\\d|\\[\\]byte\\s*\\{|\\[\\]byte\\s*\\(\\s*[\\\"']|new\\s+byte\\s*\\[|new\\s+Uint8Array\\s*\\(|byteArrayOf\\s*\\(|bytes\\s*\\(\\s*\\[|\\{[ \\t]*$|\\[[0-9]{1,4}\\][ \\t]*(?:u?int|byte)?[ \\t]*\\{(?:[^}\\n]|$))|(?:^|[^A-Za-z0-9_])(?i:(?:[A-Za-z0-9]+_)*(?:iv|nonce)(?:_[A-Za-z0-9]+)*)(?:\\s*\\[[^\\]\\n]{0,30}\\])?\\s*(?::=|=>|[:=])\\s*(?:\\{\\s*0x|\\[\\s*0x|\\[\\]byte\\s*\\{|new\\s+byte\\s*\\[|new\\s+Uint8Array\\s*\\(|byteArrayOf\\s*\\(|bytes\\s*\\(\\s*\\[|\\{[ \\t]*$|\\[[0-9]{1,4}\\][ \\t]*(?:u?int|byte)?[ \\t]*\\{(?:[^}\\n]|$))|(?i)\\bbyte\\[\\][ \\t]+\\w*(?:iv|nonce)\\w*[ \\t]*=[ \\t]*$"
+pattern = "(?:^|[^A-Za-z0-9_])(?:(?i:(?:[A-Za-z0-9]+_)+(?:iv|nonce)(?:_[A-Za-z0-9]+)*|(?:iv|nonce)(?:_[A-Za-z0-9]+)+)|[a-z][A-Za-z0-9]*(?:Iv|IV|Nonce|NONCE)[A-Za-z0-9]*|[A-Z][a-z0-9]+(?:Iv|IV|Nonce|NONCE)[A-Za-z0-9]*|(?:Iv|IV|Nonce|NONCE|iv|nonce)[A-Z][A-Za-z0-9]*)(?:\\s*:\\s*[A-Za-z0-9_&<>\\[\\]; ]+)?(?:\\s*\\[[^\\]\\n]{0,30}\\])?\\s*(?::=|=>|[:=])\\s*(?:\\*?b?[\\\"'][A-Za-z0-9+/=._\\-\\\\]{4,}[\\\"']|\\w+(?:\\.\\w+)*\\s*\\(\\s*[\\\"'][A-Za-z0-9+/=._!\\\\-]{4,}[\\\"']|[\\\"'][^\\\"'\\n]{4,}[\\\"']\\s*\\.\\s*(?:getBytes|toByteArray|to_vec)\\s*\\(|Encoding\\.\\w+\\.GetBytes\\s*\\(\\s*[\\\"']|\\{\\s*0x|\\{\\s*[\\\"'][A-Za-z0-9+/=._!-]{4,}[\\\"']|\\[\\s*0x|\\[\\s*0u8;|\\[\\s*0;\\s*\\d|\\[\\]byte\\s*\\{|\\[\\]byte\\s*\\(\\s*[\\\"']|new\\s+byte\\s*\\[|new\\s+Uint8Array\\s*\\(|byteArrayOf\\s*\\(|bytes\\s*\\(\\s*\\[|\\{[ \\t]*$|\\[[0-9]{1,4}\\][ \\t]*(?:u?int|byte)?[ \\t]*\\{(?:[^}\\n]|$))|(?:^|[^A-Za-z0-9_])(?i:(?:[A-Za-z0-9]+_)*(?:iv|nonce)(?:_[A-Za-z0-9]+)*)(?:\\s*\\[[^\\]\\n]{0,30}\\])?\\s*(?::=|=>|[:=])\\s*(?:\\{\\s*0x|\\{\\s*[\\\"'][A-Za-z0-9+/=._!-]{4,}[\\\"']|\\[\\s*0x|\\[\\]byte\\s*\\{|new\\s+byte\\s*\\[|new\\s+Uint8Array\\s*\\(|byteArrayOf\\s*\\(|bytes\\s*\\(\\s*\\[|\\{[ \\t]*$|\\[[0-9]{1,4}\\][ \\t]*(?:u?int|byte)?[ \\t]*\\{(?:[^}\\n]|$))|(?i)\\bbyte\\[\\][ \\t]+\\w*(?:iv|nonce)\\w*[ \\t]*=[ \\t]*$"
 title = "Static IV or nonce held in a named constant"
 recommendation = "An IV or nonce assigned from a literal or a fixed byte initializer is static: with GCM, nonce reuse is catastrophic. Generate a fresh IV or nonce per message."
 replacement = "random IV per message"
 cwe = "CWE-329"
 referential = "NIST"
+
+[rule.tree]
+# Multi-line literal initializers (docs/arbitration-syntax-tree.md,
+# 5d): the tree pass synthesizes the single-line form of a
+# multi-line array or brace initializer bound to the declarator and
+# runs the rule's pattern over it, so the finding anchors on the
+# declaration line. The suppress_in list keeps prose mentions
+# silent.
+analysis = "initializer"
+suppress_in = ["string", "comment"]
 
 [[rule]]
 id = "JCA-AES-DEFAULT"

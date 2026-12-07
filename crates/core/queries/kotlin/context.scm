@@ -46,3 +46,19 @@
   (value_arguments))
 (property_declaration) @decl
 (property_declaration (variable_declaration (identifier) @decl.name))
+
+;; --- Phase 3 (docs/arbitration-syntax-tree.md, sections 5c, 5d
+;; and the positional facts). The import-alias table (imp.alias with
+;; its target: the path itself, or the module and the original name
+;; of a from-import), the plain calls with their argument lists
+;; (call.name with call.args.node, the positional facts' data) and
+;; the literal initializers bound to a declarator (init.name with
+;; init.value, flattened by the engine when they span lines). The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(import (qualified_identifier) @imp.target (identifier) @imp.alias)
+(call_expression (identifier) @call.name (value_arguments) @call.args.node)
+(call_expression (navigation_expression (parenthesized_expression (range_expression)) (identifier) @range.fn) (value_arguments)) @range.draw
+(property_declaration (variable_declaration (identifier) @init.name) (string_literal) @init.value)
+(property_declaration (variable_declaration (identifier) @init.name) (multiline_string_literal) @init.value)

@@ -135,3 +135,33 @@ replacement = "RSA >= 3072"
 cwe = "CWE-326"
 referential = "NIST"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "SHORTKEY-DH-NODE"
+category = "short-key"
+severity = "high"
+algorithm = "DH"
+pqc = "vulnerable"
+breakable_today = true
+languages = ["js"]
+pattern = "\\bcreateDiffieHellman\\s*\\("
+title = "Undersized Diffie-Hellman key through Node crypto"
+recommendation = "createDiffieHellman builds the group from a prime size; 1536 bits or less is breakable today. Raise the size to 2048 bits minimum (3072 under the RGS profile) and plan the move to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[rule.tree]
+# Positional size fact (docs/arbitration-syntax-tree.md, section 5):
+# the regex names the call, and the finding exists only when the
+# tree confirms argument 1 is one of the undersized primes. Without
+# the tree (feature off, parse failure) the candidate is dropped,
+# so the call name alone never fires.
+analysis = "positional_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.size_argument]
+functions = ["createDiffieHellman"]
+index = 1
+sizes = [512, 768, 1024, 1536]

@@ -149,12 +149,20 @@ category = "broken-algorithm"
 severity = "high"
 algorithm = "RC4"
 pqc = "n/a"
-pattern = "(?i)\\brc4\\b\\s*[.:(]|\\barc4\\.new\\s*\\(|\\bevp_rc4\\b|\\bcipher::rc4\\w*\\b|\\brc4::(?:\\w+::)*new\\w*|\\bcipher\\.new\\s*\\(\\s*[\\\"']rc4[\\\"']|openssl_(?:encrypt|decrypt)\\s*\\([^,]+,\\s*[\\\"']rc4[\\\"']|\\brc4_set_key\\s*\\(|\\bmbedtls_arc4[A-Za-z0-9_]*[ \\t]*\\(|\\bRC4Engine\\b|\\bnew[ \\t]+RC4[ \\t]*\\(|forge\\.cipher\\.createCipher[ \\t]*\\([ \\t]*[\"']rc4[\"']|\\bOpenSSL::Cipher\\.new[ \\t]*\\([ \\t]*[\"']rc4[\"']|Crypto\\.Cipher[ \\t]+import[ \\t]+[^#\\n]*\\bARC4\\b[ \\t]+as\\b|\\bCryptoJS\\.RC4Drop\\b|\\bMCRYPT_ARCFOUR\\b"
+pattern = "(?i)\\brc4\\b\\s*[.:(]|\\brc4\\w*\\s*\\(|\\barc4\\.new\\s*\\(|\\bevp_rc4\\b|\\bcipher::rc4\\w*\\b|\\brc4::(?:\\w+::)*new\\w*|\\bcipher\\.new\\s*\\(\\s*[\\\"']rc4[\\\"']|openssl_(?:encrypt|decrypt)\\s*\\([^,]+,\\s*[\\\"']rc4[\\\"']|\\brc4_set_key\\s*\\(|\\bmbedtls_arc4[A-Za-z0-9_]*[ \\t]*\\(|\\bRC4Engine\\b|\\bnew[ \\t]+RC4[ \\t]*\\(|forge\\.cipher\\.createCipher[ \\t]*\\([ \\t]*[\"']rc4[\"']|\\bOpenSSL::Cipher\\.new[ \\t]*\\([ \\t]*[\"']rc4[\"']|Crypto\\.Cipher[ \\t]+import[ \\t]+[^#\\n]*\\bARC4\\b[ \\t]+as\\b|\\bCryptoJS\\.RC4Drop\\b|\\bMCRYPT_ARCFOUR\\b"
 title = "Use of RC4"
 recommendation = "Replace RC4 with AES-256 in GCM; RC4 is broken in practice."
 replacement = "AES-256-GCM"
 cwe = "CWE-327"
 referential = "NIST"
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a): the
+# widened `\brc4\w*\s*\(` alternative also names hand-rolled and
+# wrapper functions, so a finding inside a comment or a prose string
+# is suppressed; real code stays a finding.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
 
 [[rule.alternatives]]
 algorithm = "ChaCha20-Poly1305"
@@ -168,12 +176,22 @@ severity = "high"
 algorithm = "RC4"
 pqc = "n/a"
 languages = ["js"]
-pattern = "(?i)createCipheriv?\\s*\\(\\s*[\"']rc4"
+pattern = "(?i)create(?:De)?Cipheriv?\\s*\\(\\s*[\"']rc4"
 title = "RC4 selected through Node crypto"
 recommendation = "Replace RC4 with AES-256 in GCM; RC4 is broken in practice."
 replacement = "AES-256-GCM"
 cwe = "CWE-327"
 referential = "NIST"
+
+[rule.tree]
+# Import-alias resolution and prose suppression
+# (docs/arbitration-syntax-tree.md, 5a and 5c): an aliased binding
+# (`import { createDecipheriv as dec } from "crypto"`) reaches the
+# call through the import table, and a mention of the constructor in
+# a comment or a log string stays silent.
+analysis = "import_alias"
+suppress_in = ["string", "comment"]
+resolved_pattern = "(?i)\\bcreate(?:De)?Cipheriv?\\s*\\(\\s*[\"']rc4"
 
 [[rule]]
 id = "RC4-JAVA"
@@ -182,12 +200,20 @@ severity = "high"
 algorithm = "RC4"
 pqc = "n/a"
 languages = ["java", "kt"]
-pattern = "Cipher\\.getInstance\\s*\\(\\s*[\"']RC4[\"']"
+pattern = "Cipher\\.getInstance\\s*\\(\\s*[\"'](?:RC4|ARCFOUR)(?:/[^\"']*)?[\"']"
 title = "RC4 selected through Java Cipher"
 recommendation = "Replace RC4 with AES-256 in GCM; RC4 is broken in practice."
 replacement = "AES-256-GCM"
 cwe = "CWE-327"
 referential = "NIST"
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a): the
+# widened ARCFOUR standard name also appears in prose, so a finding
+# inside a comment or a log string is suppressed; the crypto-API
+# argument of the real call stays a finding.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
 
 [[rule]]
 id = "MD4-GENERIC"

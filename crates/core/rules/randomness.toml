@@ -16,6 +16,19 @@ replacement = "secrets"
 cwe = "CWE-338"
 referential = "NIST"
 
+[rule.tree]
+# Import-alias resolution (docs/arbitration-syntax-tree.md, 5c):
+# `import random as rnd` binds the module through the import, which
+# a line engine cannot see. The tree pass rewrites an aliased call
+# to its fully qualified form and runs the resolved pattern - the
+# main pattern, whose package name the rewrite restores - on it, so
+# `rnd.randint(...)` fires. No suppress_in: the python prose
+# allowlist names format(), whose arguments regularly hold real
+# generator calls (`format(random.getrandbits(64), "x")`), so a
+# suppression there would eat true positives.
+analysis = "import_alias"
+resolved_pattern = '(?i)\brandom\.(?:random|randint|randrange|choice|shuffle|getrandbits|uniform)\s*\('
+
 [[rule]]
 id = "RND-JS"
 category = "insecure-randomness"
@@ -44,14 +57,44 @@ replacement = "SecureRandom"
 cwe = "CWE-338"
 referential = "NIST"
 
-# Documented limit: an aliased math/rand import (`mrand "math/rand"`)
-# binds the receiver only through the import, which a line engine
-# cannot see. `mrand.New(mrand.NewSource(..))` is caught through the
-# math/rand-only NewSource API, but an aliased `mrand.Intn(..)` is
-# indistinguishable line-locally from a fuzz context receiver
-# (`c.Intn(..)` in the kubernetes gofuzz corpus) and stays unflagged:
-# flagging the import line itself would fire on every legitimate
-# math/rand use, including the healthy corpus.
+[rule.tree]
+# Import-alias resolution (docs/arbitration-syntax-tree.md, 5c):
+# Kotlin binds `import java.util.Random as JRandom` through the
+# alias; the resolved pattern names the fully qualified class, so
+# the rewrite `JRandom(..)` -> `java.util.Random(..)` fires and a
+# SecureRandom binding never satisfies it.
+analysis = "import_alias"
+resolved_pattern = '\bjava\.util\.Random\b|\bRandom\.next(?:Int|Long|Double|Float|Boolean)\s*\('
+
+[[rule]]
+id = "RND-KT-RANGE"
+category = "insecure-randomness"
+severity = "medium"
+algorithm = "kotlin.random"
+pqc = "n/a"
+languages = ["kt"]
+pattern = "\\.random\\s*\\("
+title = "Random draw from a Kotlin integer range"
+recommendation = "kotlin.random is a general-purpose generator, not a CSPRNG. Use SecureRandom for security values: tokens, one-time codes, nonces."
+replacement = "SecureRandom"
+cwe = "CWE-338"
+referential = "NIST"
+
+[rule.tree]
+# Range confirmation (docs/arbitration-syntax-tree.md, section 5):
+# `.random()` is a candidate the line engine cannot type - it also
+# names List.random() - so the candidate is a finding only when the
+# tree confirms the call draws from a range expression
+# (`(a..b).random()`, the shape the query files capture as data).
+analysis = "range_draw"
+suppress_in = ["string", "comment"]
+
+# An aliased math/rand import (`mrand "math/rand"`) binds the
+# receiver only through the import, which a line engine cannot see;
+# the tree pass resolves it (analysis `import_alias` below). The
+# alias resolution is deliberately asymmetric: the resolved pattern
+# names the fully qualified `math/rand` package, so a `crypto/rand`
+# binding (`crand.Int` for the big.Int CSPRNG) can never satisfy it.
 
 [[rule]]
 id = "RND-GO"
@@ -66,6 +109,16 @@ recommendation = "Use crypto/rand: crypto/rand.Read or math/big.Int with crypto/
 replacement = "crypto/rand"
 cwe = "CWE-338"
 referential = "NIST"
+
+[rule.tree]
+# Import-alias resolution (docs/arbitration-syntax-tree.md, 5c):
+# the tree pass rewrites `mrand.Intn(..)` to its fully qualified
+# `math/rand.Intn(..)` form and runs the resolved pattern - which
+# names the package, so a crypto/rand binding never satisfies it -
+# and prose mentions of the package stay silent.
+analysis = "import_alias"
+suppress_in = ["string", "comment"]
+resolved_pattern = '(?i)\bmath/rand\.(?:Intn|Int31n|Int63n|Int|Int31|Int63|Uint32|Uint64|Perm|Shuffle|Float32|Float64|ExpFloat64|NormFloat64|N)\s*\(|\bmath/rand\.Seed\s*\(|\bmath/rand\.New(?:Source)?\s*\('
 
 [[rule]]
 id = "RND-CS"

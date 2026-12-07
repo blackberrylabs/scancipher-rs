@@ -426,6 +426,17 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             continue;
         }
         for line_match in engine.scan_line(language, line) {
+            // A tree-confirmed rule (a positional size, a range
+            // draw) is a finding only once the tree pass confirms
+            // its fact. With the `tree` feature off there is no
+            // pass, so the candidate is dropped here and the engine
+            // keeps its regex-only behavior.
+            #[cfg(not(feature = "tree"))]
+            if line_match.rule.rule.tree.as_ref().is_some_and(|spec| {
+                crate::rules::CONFIRMING_TREE_ANALYSES.contains(&spec.analysis.as_str())
+            }) {
+                continue;
+            }
             let rule = &line_match.rule.rule;
             // Configuration files and cryptographic material files
             // are scanned by the secret and versioned-material rules
@@ -440,30 +451,47 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             matched.push((index, line_match));
         }
     }
-    // Tree pass (docs/arbitration-syntax-tree.md, sections 5a and
+    // Tree pass (docs/arbitration-syntax-tree.md, sections 5 and
     // 6): only files the prefilter kept reach the parser - the tree
     // confirms, enriches or suppresses what the regex already
     // found, it never goes looking on its own. The discrimination
     // analysis (a) suppresses a finding of an opted-in rule whose
     // match sits in a comment or a prose string, and collapses a
     // receiver use whose declaration already carries the same
-    // rule's detection. The query runs only when a matched rule
-    // opted in; the parse itself keeps the phase 1 gate, so every
-    // prefiltered candidate file is handed to the parser whatever
-    // its rules are. A bucket without a grammar (config, material)
-    // and a file that fails to parse yield "no opinion" and every
-    // match stands; with the feature off nothing here exists and
-    // the regex result is returned untouched. The 10 MB size cap
-    // is already enforced above, before reading.
+    // rule's detection. The phase 3 analyses (c), (d) and the
+    // positional facts compose on top: the confirming analyses keep
+    // their candidates only on the tree's fact, and the alias and
+    // initializer analyses add findings on lines the regex never
+    // matched - so the query also runs when the bucket holds a rule
+    // that opted into one of them, findings or not. A bucket without
+    // a grammar (config, material) and a file that fails to parse
+    // yield "no opinion": every match stands except the confirming
+    // candidates, which never existed for the line engine; with
+    // the feature off nothing here exists and the regex result is
+    // returned untouched. The 10 MB size cap is already enforced
+    // above, before reading.
     #[cfg(feature = "tree")]
     let matched = {
         let grammar = crate::tree::grammar_for(language, path.extension().and_then(|e| e.to_str()));
         let opted_in = matched
             .iter()
             .any(|(_, line_match)| line_match.rule.rule.tree.is_some());
-        let analysis =
-            grammar.and_then(|grammar| crate::tree::analyze_file(grammar, &text, opted_in));
-        crate::tree::arbitrate(analysis.as_ref(), matched, &text)
+        let analysis = grammar.and_then(|grammar| {
+            crate::tree::analyze_file(
+                grammar,
+                &text,
+                opted_in || engine.has_tree_analyses(language),
+            )
+        });
+        let arbitrated = crate::tree::arbitrate(analysis.as_ref(), matched, &text);
+        crate::tree::compose(
+            analysis.as_ref(),
+            arbitrated,
+            &lines,
+            &text,
+            |line, analysis| engine.scan_line_for_analysis(language, line, analysis),
+            |line| engine.scan_line_resolved(language, line),
+        )
     };
     for (index, line_match) in matched {
         let line = lines[index];

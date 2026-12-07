@@ -43,3 +43,21 @@
   function: (member_expression object: (identifier) @receiver)
   arguments: (arguments))
 (variable_declarator name: (identifier) @decl.name value: (_)) @decl
+
+;; --- Phase 3 (docs/arbitration-syntax-tree.md, sections 5c, 5d
+;; and the positional facts). The import-alias table (imp.alias with
+;; its target: the path itself, or the module and the original name
+;; of a from-import), the plain calls with their argument lists
+;; (call.name with call.args.node, the positional facts' data) and
+;; the literal initializers bound to a declarator (init.name with
+;; init.value, flattened by the engine when they span lines). The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(import_statement (import_clause (namespace_import (identifier) @imp.alias)) source: (string) @imp.target)
+(import_statement (import_clause (named_imports (import_specifier name: (identifier) @imp.orig alias: (identifier) @imp.alias))) source: (string) @imp.module)
+(variable_declarator name: (identifier) @imp.alias value: (call_expression function: (identifier) @req.fn arguments: (arguments (string) @imp.target)) (#eq? @req.fn "require"))
+(call_expression function: (identifier) @call.name arguments: (arguments) @call.args.node)
+(variable_declarator name: (identifier) @init.name value: (array) @init.value)
+(variable_declarator name: (identifier) @init.name value: (string) @init.value)
+(variable_declarator name: (identifier) @init.name value: (template_string) @init.value)

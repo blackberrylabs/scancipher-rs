@@ -37,3 +37,18 @@
   function: (selector_expression operand: (identifier) @receiver))
 (var_spec (identifier) @decl.name) @decl
 (short_var_declaration left: (expression_list (identifier) @decl.name)) @decl
+
+;; --- Phase 3 (docs/arbitration-syntax-tree.md, sections 5c, 5d
+;; and the positional facts). The import-alias table (imp.alias with
+;; its target: the path itself, or the module and the original name
+;; of a from-import), the plain calls with their argument lists
+;; (call.name with call.args.node, the positional facts' data) and
+;; the literal initializers bound to a declarator (init.name with
+;; init.value, flattened by the engine when they span lines). The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(import_spec name: (package_identifier) @imp.alias path: (interpreted_string_literal) @imp.target)
+(call_expression function: (identifier) @call.name arguments: (argument_list) @call.args.node)
+(var_spec name: (identifier) @init.name value: (expression_list (composite_literal (literal_value) @init.value)))
+(const_spec name: (identifier) @init.name value: (expression_list (interpreted_string_literal) @init.value))

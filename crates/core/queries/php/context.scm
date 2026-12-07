@@ -49,3 +49,19 @@
 (assignment_expression
   left: (variable_name (name) @decl.name)
   right: (_)) @decl
+
+;; --- Phase 3 (docs/arbitration-syntax-tree.md, sections 5c, 5d
+;; and the positional facts). The import-alias table (imp.alias with
+;; its target: the path itself, or the module and the original name
+;; of a from-import), the plain calls with their argument lists
+;; (call.name with call.args.node, the positional facts' data) and
+;; the literal initializers bound to a declarator (init.name with
+;; init.value, flattened by the engine when they span lines). The
+;; node kinds are frozen by the pinned grammar version; the query
+;; tests pin the shapes.
+
+(namespace_use_clause (qualified_name) @imp.target (name) @imp.alias)
+(function_call_expression function: (name) @call.name arguments: (arguments) @call.args.node)
+(const_declaration (const_element (name) @init.name (array_creation_expression) @init.value))
+(assignment_expression left: (variable_name (name) @init.name) right: (string) @init.value)
+(assignment_expression left: (variable_name (name) @init.name) right: (array_creation_expression) @init.value)

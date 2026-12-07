@@ -40,7 +40,7 @@ category = "quantum-risk"
 severity = "info"
 algorithm = "RSA"
 pqc = "vulnerable"
-pattern = '\bRS(256|384|512)\b'
+pattern = '\bRS(256|384|512)\b|\w+RS(?:256|384|512)\b'
 title = "RSA-based JWT algorithm"
 recommendation = "RS256/384/512 are RSA signatures and fall to a quantum adversary. Move tokens to ML-DSA-based algorithms when the ecosystem allows it."
 replacement = "ML-DSA-65"
@@ -145,12 +145,21 @@ category = "quantum-risk"
 severity = "info"
 algorithm = "EdDSA"
 pqc = "vulnerable"
-pattern = "(?i)\\b(?:ed25519|ed448|eddsa)(?:_\\w+)?\\s*(?:::|\\.)\\s*(?:sign|verify|new|generate|key|seed|private|public|ed25519|ed448)\\w*|\\bED(?:25519|448)[ \\t]+\\$[A-Za-z0-9_]+|\\bRbNaCl::SigningKey\\b|\\bgenerateKeyPairSync[ \\t]*\\([ \\t]*[\"'](?:ed25519|ed448)[\"']"
+pattern = "(?i)\\b(?:ed25519|ed448|eddsa)(?:_\\w+)?\\s*(?:::|\\.)\\s*(?:sign|verify|new|generate|key|seed|private|public|ed25519|ed448)\\w*|\\bnew\\s+Ed(?:25519|448)\\w*\\s*\\(|\\bcrypto_sign\\w*\\s*\\(|\\bED(?:25519|448)[ \\t]+\\$[A-Za-z0-9_]+|\\bRbNaCl::SigningKey\\b|\\bgenerateKeyPairSync[ \\t]*\\([ \\t]*[\"'](?:ed25519|ed448)[\"']"
 title = "EdDSA / Ed25519 signature"
 recommendation = "EdDSA is excellent against classical adversaries and still falls to a quantum one. Plan the move to ML-DSA."
 replacement = "ML-DSA-65"
 cwe = "CWE-328"
 migration = "ML-DSA-65"
+
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the widened alternatives (Ed25519-named classes, the libsodium
+# crypto_sign family) also appear in prose, so a finding inside a
+# comment or a log string is suppressed; real code stays one.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
 
 [[rule]]
 id = "X25519-GENERIC"
@@ -158,7 +167,7 @@ category = "quantum-risk"
 severity = "info"
 algorithm = "X25519"
 pqc = "vulnerable"
-pattern = "(?i)\\bx25519(?:_\\w+)?\\b|\\b(?:EphemeralSecret|StaticSecret)\\b|\\bRbNaCl::PrivateKey\\b"
+pattern = "(?i)\\bx25519(?:_\\w+)?\\b|\\bnew\\s+X25519\\w*\\s*\\(|\\b(?:EphemeralSecret|StaticSecret)\\b|\\bRbNaCl::PrivateKey\\b"
 title = "X25519 key agreement"
 recommendation = "X25519 is excellent against classical adversaries and still falls to a quantum one. Move key agreement to the X25519MLKEM768 hybrid."
 replacement = "X25519MLKEM768"
@@ -237,12 +246,20 @@ severity = "info"
 algorithm = "ECC"
 pqc = "vulnerable"
 languages = ["c"]
-pattern = "(?i)\\bEVP_PKEY_CTX_set_ec_paramgen_curve_nid\\s*\\(|\\bEVP_PKEY_CTX_new_id\\s*\\(\\s*(?:EVP_PKEY_RSA|EVP_PKEY_EC|EVP_PKEY_DSA|EVP_PKEY_DH|EVP_PKEY_X25519|EVP_PKEY_X448|EVP_PKEY_ED25519|EVP_PKEY_ED448)\\b"
+pattern = "(?i)\\bEVP_PKEY_CTX_set_ec_paramgen_curve_nid\\s*\\(|\\bEVP_PKEY_CTX_new_id\\s*\\(\\s*(?:EVP_PKEY_RSA|EVP_PKEY_EC|EVP_PKEY_DSA|EVP_PKEY_DH|EVP_PKEY_X25519|EVP_PKEY_X448|EVP_PKEY_ED25519|EVP_PKEY_ED448)\\b|\\bEVP_PKEY_new_\\w+\\s*\\(\\s*(?:EVP_PKEY_X25519|EVP_PKEY_X448|EVP_PKEY_ED25519|EVP_PKEY_ED448)\\b"
 title = "Classical key generation context through the OpenSSL EVP API"
 recommendation = "An RSA or EC key generated through EVP_PKEY falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
 replacement = "ML-DSA-65"
 cwe = "CWE-328"
 migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a): the
+# widened raw-key constructor alternative names algorithm constants
+# that also appear in prose, so a finding inside a comment or a log
+# string is suppressed; real code stays a finding.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
 
 [[rule]]
 id = "QUANTUM-GO-CURVE"
@@ -391,12 +408,21 @@ severity = "info"
 algorithm = "EdDSA"
 pqc = "vulnerable"
 languages = ["java", "kt"]
-pattern = "Signature\\.getInstance\\s*\\(\\s*[\\\"'](?:Ed25519|Ed448|EdDSA)[\\\"']"
-title = "EdDSA signature through the JCA"
-recommendation = "An EdDSA (Ed25519 or Ed448) signature scheme falls to a quantum adversary. Plan the move to ML-DSA."
+pattern = "(?:Signature|KeyPairGenerator)\\.getInstance\\s*\\(\\s*[\\\"'](?:Ed25519|Ed448|EdDSA)[\\\"']"
+title = "EdDSA key or signature through the JCA"
+recommendation = "An EdDSA (Ed25519 or Ed448) key or signature scheme falls to a quantum adversary. Plan the move to ML-DSA."
 replacement = "ML-DSA-65"
 cwe = "CWE-328"
 migration = "ML-DSA-65"
+
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a): the
+# algorithm name reaches the engine as a string argument, which also
+# happens in prose; a finding inside a comment or a log string is
+# suppressed, the crypto-API argument of the real call stays one.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
 
 [[rule]]
 id = "QUANTUM-JCA-EC-INIT"
@@ -550,3 +576,31 @@ recommendation = "sodium_crypto_box and sodium_crypto_kx run an X25519 key agree
 replacement = "X25519MLKEM768"
 cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule]]
+id = "QUANTUM-MBEDTLS-RSA"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["c"]
+pattern = "\\bmbedtls_rsa_gen_key\\s*\\("
+title = "Classical RSA key generated through mbed TLS"
+recommendation = "RSA generated at a quantum-vulnerable size still falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[rule.tree]
+# Positional size fact (docs/arbitration-syntax-tree.md, section 5):
+# the regex names the call, and the finding exists only when the
+# tree confirms argument 4 is one of the quantum-era sizes. Without
+# the tree (feature off, parse failure) the candidate is dropped,
+# so the call name alone never fires.
+analysis = "positional_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.size_argument]
+functions = ["mbedtls_rsa_gen_key"]
+index = 4
+sizes = [2048, 3072, 4096, 7680, 15360]

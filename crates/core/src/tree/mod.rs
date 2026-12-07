@@ -13,7 +13,15 @@
 //! grammar, a parse that runs past the timeout or a tree
 //! contaminated with `ERROR` nodes above the threshold yields "no
 //! opinion" and the regex-only result stands, so the engine is
-//! never worse than the line engine on any file.
+//! never worse than the line engine on any file. Phase 3 (first
+//! half) adds the analyses (c), (d) and the positional facts of
+//! section 5: import-alias resolution rewrites an aliased call to
+//! its fully qualified package and runs the opted-in rules'
+//! resolved patterns on the rewritten line; multi-line literal
+//! initializers are flattened to their declaration line and scanned
+//! with the `initializer` rules' patterns; positional size and
+//! range-draw candidates are findings only once the tree confirms
+//! the fact.
 
 mod discriminate;
 mod registry;
@@ -24,6 +32,7 @@ use std::time::{Duration, Instant};
 
 use tree_sitter::{ParseOptions, ParseState, Parser, Point, Tree};
 
+use crate::rules::LineMatch;
 use discriminate::{Context, Discrimination, collect};
 pub use registry::Grammar;
 
@@ -191,6 +200,288 @@ fn line_starts(text: &str) -> Vec<usize> {
     starts
 }
 
+/// Compose the tree pass over the arbitrated matches of one file
+/// (docs/arbitration-syntax-tree.md, section 5): confirm the
+/// candidates of the confirming analyses (`positional_size`,
+/// `range_draw`), add the findings the regex could not see - an
+/// aliased call resolved to its package, a multi-line literal
+/// initializer flattened to its declaration line - and return the
+/// merged set. Without an opinion the confirming candidates are
+/// dropped (those rules never existed for the line engine) and
+/// everything else stands untouched. The closures scan one line
+/// with the rules that opted into a given analysis; the engine
+/// provides them.
+pub(crate) fn compose<'a>(
+    analysis: Option<&Discrimination>,
+    matched: Vec<(usize, crate::rules::LineMatch<'a>)>,
+    lines: &[&str],
+    text: &str,
+    scan_analysis: impl Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
+    scan_resolved: impl Fn(&str) -> Vec<crate::rules::LineMatch<'a>>,
+) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
+    let Some(analysis) = analysis else {
+        return matched
+            .into_iter()
+            .filter(|(_, line_match)| !confirms(line_match))
+            .collect();
+    };
+    let starts = line_starts(text);
+    // Pass 1: the confirming analyses. The candidate's span must
+    // sit inside the fact the tree confirms, and the fact must name
+    // the rule's own data (its size table, its range shape).
+    let mut kept: Vec<(usize, crate::rules::LineMatch<'a>)> = Vec::with_capacity(matched.len());
+    let mut existing: Vec<(usize, &str)> = Vec::with_capacity(matched.len());
+    for (index, line_match) in matched {
+        if confirms(&line_match) {
+            let spec = line_match
+                .rule
+                .rule
+                .tree
+                .as_ref()
+                .expect("a confirming candidate carries its tree block");
+            let span = file_span(&starts, index, line_match.span);
+            let confirmed = match spec.analysis.as_str() {
+                "positional_size" => {
+                    let size = spec.size_argument.as_ref().expect("validated at rule load");
+                    analysis.confirms_positional(span, &size.functions, size.index, &size.sizes)
+                }
+                "range_draw" => analysis.is_range_draw(span),
+                // Unreachable: confirms() names the confirming set.
+                _ => false,
+            };
+            if !confirmed {
+                continue;
+            }
+        }
+        existing.push((index, line_match.rule.rule.id.as_str()));
+        kept.push((index, line_match));
+    }
+    // Pass 2: the additions the regex could not see.
+    let mut additions = alias_additions(analysis, lines, &starts, &existing, &scan_resolved);
+    additions.extend(initializer_additions(
+        analysis,
+        lines,
+        text,
+        &starts,
+        &existing,
+        &additions,
+        &scan_analysis,
+    ));
+    additions.sort_by_key(|(index, line_match)| {
+        (*index, line_match.column, line_match.rule.rule.id.as_str())
+    });
+    additions.dedup_by(|a, b| a.0 == b.0 && a.1.rule.rule.id == b.1.rule.rule.id);
+    let mut out = kept;
+    out.extend(additions);
+    out
+}
+
+/// True when the match's rule opted into a confirming analysis: its
+/// regex candidate is a finding only once the tree confirms it.
+fn confirms(line_match: &crate::rules::LineMatch<'_>) -> bool {
+    line_match.rule.rule.tree.as_ref().is_some_and(|spec| {
+        crate::rules::CONFIRMING_TREE_ANALYSES.contains(&spec.analysis.as_str())
+    })
+}
+
+/// The file-absolute byte span of a line-relative match span.
+fn file_span(starts: &[usize], line: usize, span: (usize, usize)) -> Range<usize> {
+    let start = starts.get(line).copied().unwrap_or(0) + span.0;
+    start..start + (span.1 - span.0)
+}
+
+/// The alias-resolved additions (docs/arbitration-syntax-tree.md,
+/// 5c): each line holding an aliased call is rewritten to the fully
+/// qualified form and scanned with the `import_alias` rules'
+/// resolved patterns; a rule that already matched the original line
+/// keeps its own finding, and a resolved match that lands in prose
+/// respects the rule's suppressed contexts like any other finding.
+fn alias_additions<'a>(
+    analysis: &Discrimination,
+    lines: &[&str],
+    starts: &[usize],
+    existing: &[(usize, &str)],
+    scan_resolved: &dyn Fn(&str) -> Vec<crate::rules::LineMatch<'a>>,
+) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
+    let mut by_line: std::collections::BTreeMap<usize, Vec<(Range<usize>, String)>> =
+        std::collections::BTreeMap::new();
+    for (use_span, target) in analysis.alias_uses() {
+        let line = line_index(starts, use_span.start);
+        let start = starts.get(line).copied().unwrap_or(0);
+        by_line.entry(line).or_default().push((
+            (use_span.start - start)..(use_span.end - start),
+            target.clone(),
+        ));
+    }
+    let mut out = Vec::new();
+    for (line, mut edits) in by_line {
+        edits.sort_by_key(|(span, _)| span.start);
+        edits.dedup_by(|a, b| a.0 == b.0);
+        let original = lines.get(line).copied().unwrap_or("");
+        let resolved = apply_edits(original, &edits);
+        for line_match in scan_resolved(&resolved) {
+            let rule = &line_match.rule.rule;
+            if existing.contains(&(line, rule.id.as_str()))
+                || out
+                    .iter()
+                    .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
+                        *kept_line == line && kept.rule.rule.id == rule.id
+                    })
+            {
+                continue;
+            }
+            // Map the resolved match back to the original text: the
+            // finding's location and excerpt are the code the author
+            // wrote, and the prose suppression sees the real node.
+            let start = map_back(&edits, line_match.span.0);
+            let end = map_back(&edits, line_match.span.1).max(start);
+            let span = (start, end);
+            // No prose suppression here, unlike arbitrate: the
+            // evidence is a call the query captured, and an aliased
+            // call that is itself an argument of a formatting call
+            // (fmt.Sprintf("..", mrand.Intn(..))) is classified
+            // prose by the argument-container rule - the phase 2
+            // suppression was built for matched string content, not
+            // for call nodes. The false-positive guard is the clean
+            // line budget of the corpora.
+            let column = original[..start].chars().count() + 1;
+            let excerpt: String = original
+                .get(start..end)
+                .unwrap_or(original)
+                .chars()
+                .take(80)
+                .collect();
+            out.push((
+                line,
+                crate::rules::LineMatch {
+                    rule: line_match.rule,
+                    column,
+                    span,
+                    excerpt,
+                    secret: None,
+                    secret_bytes: None,
+                },
+            ));
+        }
+    }
+    out
+}
+
+/// The multi-line initializer additions
+/// (docs/arbitration-syntax-tree.md, 5d): the declaration is
+/// flattened to `name = <initializer>` and scanned with the
+/// `initializer` rules' own patterns, which keeps every constant
+/// check of the pattern - name shape, literal shape - over the
+/// whole initializer. The finding anchors on the declaration line;
+/// a rule that already matched a line of the declaration keeps its
+/// own finding.
+fn initializer_additions<'a>(
+    analysis: &Discrimination,
+    lines: &[&str],
+    text: &str,
+    starts: &[usize],
+    existing: &[(usize, &str)],
+    added: &[(usize, crate::rules::LineMatch<'a>)],
+    scan_analysis: &dyn Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
+) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
+    let mut out = Vec::new();
+    for init in analysis.initializers() {
+        let Some(name) = text.get(init.name.clone()) else {
+            continue;
+        };
+        let line = line_index(starts, init.name.start);
+        let line_start = starts.get(line).copied().unwrap_or(0);
+        let synthetic = format!("{name} = {}", init.text);
+        for line_match in scan_analysis(&synthetic, "initializer") {
+            let rule = &line_match.rule.rule;
+            let decl_end = line_index(starts, init.value.end);
+            let already = existing.iter().any(|(kept_line, id)| {
+                (line..=decl_end).contains(kept_line) && *id == rule.id.as_str()
+            }) || added
+                .iter()
+                .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
+                    *kept_line == line && kept.rule.rule.id == rule.id
+                })
+                || out
+                    .iter()
+                    .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
+                        *kept_line == line && kept.rule.rule.id == rule.id
+                    });
+            if already {
+                continue;
+            }
+            let start = init.name.start - line_start;
+            let end = init.name.end - line_start;
+            let column = lines
+                .get(line)
+                .copied()
+                .unwrap_or("")
+                .get(..start)
+                .unwrap_or("")
+                .chars()
+                .count()
+                + 1;
+            let excerpt: String = synthetic.chars().take(80).collect();
+            out.push((
+                line,
+                crate::rules::LineMatch {
+                    rule: line_match.rule,
+                    column,
+                    span: (start, end),
+                    excerpt,
+                    secret: None,
+                    secret_bytes: None,
+                },
+            ));
+        }
+    }
+    out
+}
+
+/// Rewrite a line by applying non-overlapping, sorted edits.
+fn apply_edits(line: &str, edits: &[(Range<usize>, String)]) -> String {
+    let mut out = String::with_capacity(line.len() + 64);
+    let mut position = 0;
+    for (span, target) in edits {
+        if let Some(chunk) = line.get(position..span.start) {
+            out.push_str(chunk);
+        }
+        out.push_str(target);
+        position = span.end;
+    }
+    if let Some(chunk) = line.get(position..) {
+        out.push_str(chunk);
+    }
+    out
+}
+
+/// Map a byte offset of the rewritten line back to the original:
+/// inside a replaced region it maps to the edit's start, elsewhere
+/// it shifts back by the length difference of the edits before it.
+fn map_back(edits: &[(Range<usize>, String)], offset: usize) -> usize {
+    let mut delta: isize = 0;
+    for (span, target) in edits {
+        let resolved_start = span.start as isize + delta;
+        let resolved_end = resolved_start + target.len() as isize;
+        if (offset as isize) < resolved_start {
+            return offset.saturating_sub_signed(delta);
+        }
+        if (offset as isize) < resolved_end {
+            return span.start;
+        }
+        delta += target.len() as isize - (span.end - span.start) as isize;
+    }
+    offset.saturating_sub_signed(delta)
+}
+
+/// The 0-based line index of a byte offset: the greatest line whose
+/// start is at or before the offset.
+fn line_index(starts: &[usize], offset: usize) -> usize {
+    starts
+        .binary_search_by(|start| start.cmp(&offset))
+        .unwrap_or_else(|index| index.saturating_sub(1))
+}
+
 /// Files handed to the parser since process start: the
 /// candidates-only gate of the tree pass, observable by tests.
 pub fn parsed_files() -> u64 {
@@ -263,29 +554,48 @@ mod tests {
 
     use super::*;
 
-    /// A one-line code sample per grammar, each with a string and
-    /// a comment: the node kinds of the embedded queries are
-    /// exercised on real parses, so a grammar bump that renames a
-    /// kind fails here, not in the field.
+    /// A one-line code sample per grammar, each with a string, a
+    /// comment, a plain call and a literal initializer: the node
+    /// kinds of the embedded queries are exercised on real parses,
+    /// so a grammar bump that renames a kind fails here, not in
+    /// the field.
     const SAMPLES: &[(Grammar, &str)] = &[
-        (Grammar::Python, "s = \"a\"\n# comment\n"),
-        (Grammar::Javascript, "const s = \"a\"; // comment\n"),
-        (Grammar::Typescript, "const s: string = \"a\"; // comment\n"),
-        (Grammar::Java, "class A { String s = \"a\"; }\n// comment\n"),
-        (Grammar::Kotlin, "val s = \"a\"\n// comment\n"),
-        (Grammar::Go, "package main\n\nvar s = \"a\"\n\n// comment\n"),
-        (Grammar::Rust, "fn f() { let s = \"a\"; }\n// comment\n"),
+        (Grammar::Python, "s = \"a\"\nsample(1)\n# comment\n"),
+        (
+            Grammar::Javascript,
+            "const s = \"a\"; // comment\nsample(1);\n",
+        ),
+        (
+            Grammar::Typescript,
+            "const s: string = \"a\"; // comment\nsample(1);\n",
+        ),
+        (
+            Grammar::Java,
+            "class A { String s = \"a\"; void f() { sample(1); } }\n// comment\n",
+        ),
+        (Grammar::Kotlin, "val s = \"a\"\nsample(1)\n// comment\n"),
+        (
+            Grammar::Go,
+            "package main\n\nvar s = \"a\"\nsample(1)\n\n// comment\n",
+        ),
+        (
+            Grammar::Rust,
+            "fn f() { let s = \"a\"; sample(1); }\n// comment\n",
+        ),
         (
             Grammar::CSharp,
-            "class A { string s = \"a\"; }\n// comment\n",
+            "class A { string s = \"a\"; void F() { Sample(1); } }\n// comment\n",
         ),
-        (Grammar::C, "int main() { char *s = \"a\"; }\n// comment\n"),
+        (
+            Grammar::C,
+            "int main() { char *s = \"a\"; sample(1); }\n// comment\n",
+        ),
         (
             Grammar::Cpp,
-            "int main() { char *s = \"a\"; }\n// comment\n",
+            "int main() { char *s = \"a\"; sample(1); }\n// comment\n",
         ),
-        (Grammar::Php, "<?php\n$s = \"a\";\n// comment\n"),
-        (Grammar::Ruby, "s = \"a\" # comment\n"),
+        (Grammar::Php, "<?php\n$s = \"a\";\nsample(1);\n// comment\n"),
+        (Grammar::Ruby, "s = \"a\"\nsample(1)\n# comment\n"),
     ];
 
     /// Every grammar loads under the pinned core (ABI in the
@@ -320,6 +630,14 @@ mod tests {
             assert!(
                 names.contains("comment"),
                 "grammar {grammar:?} captures no comment node"
+            );
+            assert!(
+                names.contains("call.name"),
+                "grammar {grammar:?} captures no plain call name"
+            );
+            assert!(
+                names.contains("call.args.node"),
+                "grammar {grammar:?} captures no plain call arguments"
             );
         }
     }

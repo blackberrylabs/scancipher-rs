@@ -17,7 +17,7 @@ use serde::Deserialize;
 use crate::models::{PqcState, Severity};
 
 /// Version of the embedded rule set, bumped when rules change behavior.
-pub const RULES_VERSION: &str = "2026-12.6";
+pub const RULES_VERSION: &str = "2026-12.7";
 
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
@@ -43,23 +43,79 @@ pub struct AlternativeSpec {
 
 /// Optional syntax-tree block of a rule
 /// (docs/arbitration-syntax-tree.md, section 5): `analysis` names
-/// the tree analysis that can confirm, enrich or suppress the
-/// rule's regex findings, `suppress_in` lists the node contexts a
-/// finding is suppressed in. Phase 2 opts the algorithm-name rules
-/// into the `discrimination` analysis; every rule without a block
-/// keeps its regex-only behavior.
+/// the tree analysis the rule participates in, `suppress_in` lists
+/// the node contexts a finding is suppressed in (the phase 2
+/// discrimination behavior, available to every rule that carries a
+/// block). Phase 3 adds the analyses of section 5c and 5d and the
+/// positional facts: `import_alias` (the rule's `resolved_pattern`
+/// runs against the alias-resolved form of a line), `initializer`
+/// (the rule's pattern runs against the synthesized single-line
+/// form of a multi-line literal initializer), `positional_size` (a
+/// regex candidate is kept only when the tree confirms the rule's
+/// size argument table) and `range_draw` (a candidate is kept only
+/// when the tree confirms the call draws from a range). Every rule
+/// without a block keeps its regex-only behavior.
 #[derive(Debug, Clone, Deserialize)]
 pub struct TreeSpec {
-    /// Name of the tree analysis the rule opts into, a lowercase
-    /// snake_case identifier (for instance `jca_keypair` or
-    /// `positional_size`).
+    /// Name of the tree analysis the rule opts into, one of
+    /// [`KNOWN_TREE_ANALYSES`].
     pub analysis: String,
     /// Node contexts a finding is suppressed in (for instance
     /// `["string", "comment"]`); the discrimination analysis makes
     /// it the default for every rule in phase 2.
     #[serde(default)]
     pub suppress_in: Vec<String>,
+    /// Pattern applied to the alias-resolved form of a line
+    /// (analysis `import_alias` only): the import table rewrites an
+    /// aliased call to its package, and this pattern - written for
+    /// the resolved, fully qualified name - decides the finding.
+    #[serde(default)]
+    pub resolved_pattern: Option<String>,
+    /// Positional size fact (analysis `positional_size` only): the
+    /// call names, the 1-based argument index holding the key size,
+    /// and the integer literal values that confirm the candidate.
+    #[serde(default)]
+    pub size_argument: Option<SizeArgument>,
 }
+
+/// A positional size fact: the allowlist of call names whose
+/// argument at `index` (1-based) is a key size, with the integer
+/// values that confirm a rule candidate. Data of the rule file, so
+/// the tree pass never names an API itself.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SizeArgument {
+    /// Call names the fact applies to, matched exactly.
+    pub functions: Vec<String>,
+    /// 1-based index of the size argument.
+    pub index: usize,
+    /// Key size values that confirm the rule's candidate.
+    pub sizes: Vec<u64>,
+}
+
+/// Analyses a rule may name in `[rule.tree]`.
+pub const KNOWN_TREE_ANALYSES: &[&str] = &[
+    "discrimination",
+    "import_alias",
+    "initializer",
+    "positional_size",
+    "range_draw",
+];
+
+/// Analyses that confirm or add findings on their own and therefore
+/// need the query on every prefiltered candidate file, findings or
+/// not (docs/arbitration-syntax-tree.md, section 5c and 5d).
+pub const ACTIVE_TREE_ANALYSES: &[&str] = &[
+    "import_alias",
+    "initializer",
+    "positional_size",
+    "range_draw",
+];
+
+/// Analyses whose regex candidates are findings only once the tree
+/// confirms them: without the pass (feature off, no grammar, parse
+/// failure) the candidate is dropped, so the rule never fires on
+/// the call name alone.
+pub const CONFIRMING_TREE_ANALYSES: &[&str] = &["positional_size", "range_draw"];
 
 /// Node contexts the tree classifies a finding into
 /// (docs/arbitration-syntax-tree.md, section 5a); the only values
@@ -240,25 +296,18 @@ pub fn load_rules() -> Result<Vec<Rule>, RuleError> {
 }
 
 /// Validate a rule's optional syntax-tree block (arbitration
-/// section 5): the analysis name is a lowercase snake_case
-/// identifier and every suppressed context is one the tree actually
-/// classifies into. A block a phase 2 analysis would silently
-/// misread must fail at startup, never at scan time.
+/// section 5): the analysis name is one the tree pass knows, every
+/// suppressed context is one the tree actually classifies into, and
+/// the analysis-specific data is present and well formed - an
+/// `import_alias` rule declares a compilable `resolved_pattern`, a
+/// `positional_size` rule declares a call allowlist, a 1-based
+/// argument index and at least one size. A block a later phase
+/// would silently misread must fail at startup, never at scan time.
 fn validate_tree(rule: &Rule) -> Result<(), RuleError> {
     let Some(spec) = &rule.tree else {
         return Ok(());
     };
-    let valid_name = !spec.analysis.is_empty()
-        && spec
-            .analysis
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_lowercase())
-        && spec
-            .analysis
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    if !valid_name {
+    if !KNOWN_TREE_ANALYSES.contains(&spec.analysis.as_str()) {
         return Err(RuleError::BadTreeAnalysis {
             id: rule.id.clone(),
             analysis: spec.analysis.clone(),
@@ -271,6 +320,35 @@ fn validate_tree(rule: &Rule) -> Result<(), RuleError> {
                 context: context.clone(),
             });
         }
+    }
+    match spec.analysis.as_str() {
+        "import_alias" => {
+            let Some(resolved) = &spec.resolved_pattern else {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            };
+            Regex::new(resolved).map_err(|e| RuleError::BadResolvedPattern {
+                id: rule.id.clone(),
+                source: e,
+            })?;
+        }
+        "positional_size" => {
+            let Some(size) = &spec.size_argument else {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            };
+            if size.functions.is_empty() || size.index == 0 || size.sizes.is_empty() {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            }
+        }
+        _ => {}
     }
     Ok(())
 }
@@ -300,6 +378,14 @@ pub enum RuleError {
     BadTreeAnalysis { id: String, analysis: String },
     #[error("rule {id} suppresses in unknown tree context {context:?}")]
     UnknownTreeContext { id: String, context: String },
+    #[error("rule {id} analysis {analysis:?} misses its required tree data")]
+    MissingTreeData { id: String, analysis: String },
+    #[error("rule {id} has an invalid resolved pattern")]
+    BadResolvedPattern {
+        id: String,
+        #[source]
+        source: regex::Error,
+    },
 }
 
 /// One compiled rule. The regex is compiled lazily, on the first
@@ -312,6 +398,9 @@ pub enum RuleError {
 pub struct CompiledRule {
     pub rule: Rule,
     regex: OnceLock<Regex>,
+    /// The alias-resolved pattern of `[rule.tree]`, compiled on
+    /// first use exactly like the main one.
+    resolved_regex: OnceLock<Regex>,
     /// The mandatory-literal branches of the pattern (see
     /// [`required_clauses`]): every match satisfies every clause of
     /// one of them. Empty when the pattern has no usable clause, in
@@ -326,6 +415,21 @@ impl CompiledRule {
     fn regex(&self) -> &Regex {
         self.regex.get_or_init(|| {
             Regex::new(&self.rule.pattern).expect("the pattern was validated at engine build")
+        })
+    }
+
+    /// The rule's alias-resolved regex, compiled on first use; the
+    /// pattern was validated at engine build. An `import_alias`
+    /// rule always declares one.
+    fn resolved_regex(&self) -> &Regex {
+        self.resolved_regex.get_or_init(|| {
+            let pattern = self
+                .rule
+                .tree
+                .as_ref()
+                .and_then(|spec| spec.resolved_pattern.as_deref())
+                .unwrap_or_default();
+            Regex::new(pattern).expect("the resolved pattern was validated at engine build")
         })
     }
 }
@@ -425,6 +529,7 @@ impl Engine {
             let compiled = Arc::new(CompiledRule {
                 rule,
                 regex: OnceLock::new(),
+                resolved_regex: OnceLock::new(),
                 branches,
             });
             let keys: Vec<String> = if compiled.rule.languages.is_empty() {
@@ -595,6 +700,114 @@ impl Engine {
                     secret,
                     secret_bytes: None,
                 });
+            }
+        }
+        out
+    }
+
+    /// True when any rule active for the language opts into a tree
+    /// analysis that confirms or adds findings on its own
+    /// ([`ACTIVE_TREE_ANALYSES`]): the tree pass then needs its
+    /// query on every prefiltered candidate file of the bucket,
+    /// findings or not, because an aliased call or a multi-line
+    /// initializer produces a finding on a line the regex never
+    /// matched (docs/arbitration-syntax-tree.md, section 5).
+    pub fn has_tree_analyses(&self, language: &str) -> bool {
+        for key in [language, ""] {
+            let Some(bucket) = self.buckets.get(key) else {
+                continue;
+            };
+            if bucket.iter().any(|compiled| {
+                compiled
+                    .rule
+                    .tree
+                    .as_ref()
+                    .is_some_and(|spec| ACTIVE_TREE_ANALYSES.contains(&spec.analysis.as_str()))
+            }) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Match one line with only the rules that opted into the named
+    /// tree analysis, bypassing the literal prefilter: the scanned
+    /// text is a synthesized form (the single-line flattening of a
+    /// multi-line initializer), whose literals the main pattern's
+    /// prefilter was never built for. Only the few opted-in rules
+    /// run, so the pass stays cheap.
+    pub fn scan_line_for_analysis(
+        &self,
+        language: &str,
+        line: &str,
+        analysis: &str,
+    ) -> Vec<LineMatch<'_>> {
+        let mut out = Vec::new();
+        for bucket in [self.buckets.get(language), self.buckets.get("")] {
+            let Some(bucket) = bucket else {
+                continue;
+            };
+            for compiled in bucket {
+                if compiled
+                    .rule
+                    .tree
+                    .as_ref()
+                    .is_none_or(|spec| spec.analysis != analysis)
+                {
+                    continue;
+                }
+                if let Some(m) = compiled.regex().find(line) {
+                    let column = line[..m.start()].chars().count() + 1;
+                    let excerpt: String = m.as_str().chars().take(80).collect();
+                    out.push(LineMatch {
+                        rule: compiled,
+                        column,
+                        span: (m.start(), m.end()),
+                        excerpt,
+                        secret: None,
+                        secret_bytes: None,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// Match the alias-resolved form of a line with the rules that
+    /// opted into `import_alias`, using each rule's
+    /// `resolved_pattern` - written for the fully qualified name the
+    /// import table rewrites the alias to, so a `crypto/rand`
+    /// binding can never satisfy a `math/rand` rule. The main
+    /// prefilter is bypassed for the same reason as
+    /// [`Engine::scan_line_for_analysis`]: only the few opted-in
+    /// rules run.
+    pub fn scan_line_resolved(&self, language: &str, line: &str) -> Vec<LineMatch<'_>> {
+        let mut out = Vec::new();
+        for bucket in [self.buckets.get(language), self.buckets.get("")] {
+            let Some(bucket) = bucket else {
+                continue;
+            };
+            for compiled in bucket {
+                if compiled
+                    .rule
+                    .tree
+                    .as_ref()
+                    .is_none_or(|spec| spec.analysis != "import_alias")
+                {
+                    continue;
+                }
+                if let Some(m) = compiled.resolved_regex().find(line) {
+                    let column = line[..m.start()].chars().count() + 1;
+                    let excerpt: String = m.as_str().chars().take(80).collect();
+                    out.push(LineMatch {
+                        rule: compiled,
+                        column,
+                        span: (m.start(), m.end()),
+                        excerpt,
+                        secret: None,
+                        secret_bytes: None,
+                    });
+                }
             }
         }
         out
@@ -1133,23 +1346,24 @@ replacement = "test"
 
     /// The optional `[rule.tree]` block parses and validates
     /// (arbitration section 5): the analysis name and the
-    /// suppressed contexts are checked at load time. Phase 2 opts
-    /// the algorithm-name rules in; a rule whose evidence is the
-    /// matched literal itself - a secret or entropy rule - must
-    /// never carry one, and the opted-in set is frozen here so a
-    /// stray opt-in fails a test, not a scan.
+    /// suppressed contexts are checked at load time. A rule whose
+    /// evidence is the matched literal itself - a secret or entropy
+    /// rule - must never carry one, and the rules opted into each
+    /// analysis are frozen here so a stray opt-in fails a test, not
+    /// a scan.
     #[test]
     fn tree_block_parses_and_validates() {
         let spec: Rule = toml::from_str(&rule_toml(
-            "[tree]\nanalysis = \"jca_keypair\"\nsuppress_in = [\"string\", \"comment\"]\n",
+            "[tree]\nanalysis = \"import_alias\"\nsuppress_in = [\"string\", \"comment\"]\nresolved_pattern = \"test\"\n",
         ))
         .expect("a well-formed tree block parses");
         assert!(validate_tree(&spec).is_ok(), "a valid block validates");
         let tree = spec.tree.expect("the tree block deserializes");
-        assert_eq!(tree.analysis, "jca_keypair");
+        assert_eq!(tree.analysis, "import_alias");
         assert_eq!(tree.suppress_in, ["string", "comment"]);
-        // The rules opted into the phase 2 discrimination analysis.
-        let opted_in = [
+        // The rules opted into the phase 2 discrimination analysis
+        // (plus its suppress_in-only users of other analyses).
+        let discrimination = [
             "RSA-JWT",
             "ECC-GENERIC",
             "ECDH-GENERIC",
@@ -1162,23 +1376,24 @@ replacement = "test"
             "PQC-SPHINCS",
             "PQC-FALCON",
             "PQC-LIBOQS",
+            "RC4-CALL",
+            "RC4-JS",
+            "RC4-JAVA",
+            "EDDSA-GENERIC",
+            "QUANTUM-EVP-ECKEY",
+            "QUANTUM-JCA-SIGNATURE-ED",
+            "WEAK-IV-CONST",
+            "RND-KT-RANGE",
+            "QUANTUM-MBEDTLS-RSA",
+            "SHORTKEY-DH-NODE",
         ];
-        let mut seen = 0;
+        let import_alias = ["RND-GO", "RND-PY", "RC4-JS", "RND-JAVA"];
+        let mut seen = std::collections::BTreeMap::new();
         for rule in load_rules().expect("embedded rules load") {
             let Some(tree) = &rule.tree else {
                 continue;
             };
-            seen += 1;
-            assert!(
-                opted_in.contains(&rule.id.as_str()),
-                "rule {} opts into the tree",
-                rule.id
-            );
-            assert_eq!(
-                tree.analysis, "discrimination",
-                "rule {} names an unknown analysis",
-                rule.id
-            );
+            seen.insert(rule.id.clone(), tree.analysis.clone());
             // A rule whose evidence is the literal itself must never
             // be suppressed by context: the finding IS the string.
             assert!(
@@ -1186,27 +1401,95 @@ replacement = "test"
                 "rule {} carries secret or entropy evidence",
                 rule.id
             );
+            // An import_alias rule declares its resolved pattern; a
+            // positional_size rule declares its size table.
+            if tree.analysis == "import_alias" {
+                assert!(
+                    tree.resolved_pattern.is_some(),
+                    "rule {} resolves no pattern",
+                    rule.id
+                );
+            }
+            if tree.analysis == "positional_size" {
+                let size = tree
+                    .size_argument
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("rule {} declares no size argument", rule.id));
+                assert!(
+                    !size.functions.is_empty() && size.index >= 1 && !size.sizes.is_empty(),
+                    "rule {} declares an empty size argument",
+                    rule.id
+                );
+            }
         }
-        assert_eq!(seen, opted_in.len(), "an opted-in rule went missing");
+        for (id, analysis) in &seen {
+            let expected = if discrimination.contains(&id.as_str()) {
+                if id == "RC4-JS" {
+                    // Opted into alias resolution and prose
+                    // suppression at once: the analysis names the
+                    // richer capability.
+                    "import_alias"
+                } else {
+                    match id.as_str() {
+                        "RND-KT-RANGE" => "range_draw",
+                        "QUANTUM-MBEDTLS-RSA" | "SHORTKEY-DH-NODE" => "positional_size",
+                        "WEAK-IV-CONST" => "initializer",
+                        _ => "discrimination",
+                    }
+                }
+            } else if import_alias.contains(&id.as_str()) {
+                "import_alias"
+            } else {
+                panic!("rule {id} opted into the tree unexpectedly ({analysis})");
+            };
+            assert_eq!(*analysis, expected, "rule {id} opts into {expected}");
+        }
+        for id in discrimination.iter().chain(import_alias.iter()) {
+            assert!(seen.contains_key(*id), "rule {id} lost its tree block");
+        }
     }
 
     /// A malformed analysis name or an unknown suppressed context
     /// fails at load time, never at scan time.
     #[test]
     fn a_bad_tree_block_fails_to_load() {
-        let bad_name: Rule = toml::from_str(&rule_toml("[tree]\nanalysis = \"Jca KeyPair\"\n"))
+        let bad_name: Rule = toml::from_str(&rule_toml("[tree]\nanalysis = \"telepathy\"\n"))
             .expect("the TOML itself parses; the name is rejected by validation");
         assert!(matches!(
             validate_tree(&bad_name),
             Err(RuleError::BadTreeAnalysis { .. })
         ));
         let bad_context: Rule = toml::from_str(&rule_toml(
-            "[tree]\nanalysis = \"jca_keypair\"\nsuppress_in = [\"prose\"]\n",
+            "[tree]\nanalysis = \"discrimination\"\nsuppress_in = [\"prose\"]\n",
         ))
         .expect("the TOML itself parses; the context is rejected by validation");
         assert!(matches!(
             validate_tree(&bad_context),
             Err(RuleError::UnknownTreeContext { .. })
+        ));
+        // An import_alias rule without its resolved pattern and a
+        // positional_size rule without its size table never load.
+        let no_pattern: Rule = toml::from_str(&rule_toml("[tree]\nanalysis = \"import_alias\"\n"))
+            .expect("the TOML itself parses; the missing data is rejected");
+        assert!(matches!(
+            validate_tree(&no_pattern),
+            Err(RuleError::MissingTreeData { .. })
+        ));
+        let no_size: Rule = toml::from_str(&rule_toml(
+            "[tree]\nanalysis = \"positional_size\"\n\n[tree.size_argument]\nfunctions = [\"f\"]\nindex = 2\nsizes = []\n",
+        ))
+        .expect("the TOML itself parses; the empty size list is rejected");
+        assert!(matches!(
+            validate_tree(&no_size),
+            Err(RuleError::MissingTreeData { .. })
+        ));
+        let bad_pattern: Rule = toml::from_str(&rule_toml(
+            "[tree]\nanalysis = \"import_alias\"\nresolved_pattern = \"(unclosed\"\n",
+        ))
+        .expect("the TOML itself parses; the pattern is rejected");
+        assert!(matches!(
+            validate_tree(&bad_pattern),
+            Err(RuleError::BadResolvedPattern { .. })
         ));
     }
 

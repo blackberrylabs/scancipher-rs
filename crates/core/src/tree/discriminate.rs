@@ -69,6 +69,15 @@ pub struct Discrimination {
     receivers: Vec<Range<usize>>,
     /// Declaration ranges with their declared-name ranges.
     decls: Vec<Declaration>,
+    /// The alias uses that resolve: the identifier span of a
+    /// receiver or plain call name that the import table binds.
+    alias_uses: Vec<(Range<usize>, String)>,
+    /// Plain calls with an integer literal argument.
+    sized_calls: Vec<SizedCall>,
+    /// Multi-line literal initializers bound to a declarator.
+    inits: Vec<Initializer>,
+    /// The spans of the range-draw calls the query captured.
+    range_draws: Vec<Range<usize>>,
 }
 
 /// One variable declaration the query captured: the whole
@@ -76,6 +85,34 @@ pub struct Discrimination {
 struct Declaration {
     decl: Range<usize>,
     name: Range<usize>,
+}
+
+/// One call with at least one integer literal argument, named by a
+/// plain identifier: the positional facts (analysis
+/// `positional_size`) read the argument the rule names. Calls
+/// without an integer argument cannot confirm any size and are not
+/// kept.
+pub(crate) struct SizedCall {
+    /// The call's name text.
+    name: String,
+    /// The name's byte range, to bind a regex candidate to its call.
+    name_span: Range<usize>,
+    /// Every argument that parses as an integer literal: its 1-based
+    /// position and its value.
+    args: Vec<(usize, u64)>,
+}
+
+/// One multi-line literal initializer bound to a declarator
+/// (analysis `initializer`): the name the finding anchors on, the
+/// whole span the rule already matched lines of, and the flattened
+/// text the rule's pattern runs over.
+pub(crate) struct Initializer {
+    /// The declarator name's byte range.
+    pub name: Range<usize>,
+    /// The whole initializer's byte range.
+    pub value: Range<usize>,
+    /// The initializer text flattened to one line.
+    pub text: String,
 }
 
 impl Discrimination {
@@ -146,6 +183,52 @@ impl Discrimination {
             .iter()
             .any(|range| range.start <= span.start && span.end <= range.end)
     }
+
+    /// The alias uses that resolve: the byte span of each receiver
+    /// or plain call name the import table binds, with its fully
+    /// qualified target (analysis `import_alias`).
+    pub(crate) fn alias_uses(&self) -> &[(Range<usize>, String)] {
+        &self.alias_uses
+    }
+
+    /// The multi-line literal initializers (analysis `initializer`).
+    pub(crate) fn initializers(&self) -> &[Initializer] {
+        &self.inits
+    }
+
+    /// True when the span sits inside a call the query captured as a
+    /// range draw (analysis `range_draw`).
+    pub(crate) fn is_range_draw(&self, span: Range<usize>) -> bool {
+        self.range_draws
+            .iter()
+            .any(|draw| draw.start <= span.start && span.end <= draw.end)
+    }
+
+    /// True when a call named by the rule's allowlist overlaps the
+    /// candidate's span and carries one of the rule's sizes at the
+    /// named argument index (analysis `positional_size`). The
+    /// candidate's regex matched the call name, so the overlap binds
+    /// it to its call.
+    pub(crate) fn confirms_positional(
+        &self,
+        span: Range<usize>,
+        functions: &[String],
+        index: usize,
+        sizes: &[u64],
+    ) -> bool {
+        self.sized_calls
+            .iter()
+            .filter(|call| {
+                functions.contains(&call.name)
+                    && call.name_span.start < span.end
+                    && span.start < call.name_span.end
+            })
+            .any(|call| {
+                call.args
+                    .iter()
+                    .any(|(position, value)| *position == index && sizes.contains(value))
+            })
+    }
 }
 
 /// A text slice by node range, None when the range is not a char
@@ -170,8 +253,25 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     let mut decls = Vec::new();
     let mut decl_ranges = Vec::new();
     let mut decl_names = Vec::new();
+    let mut call_names = Vec::new();
+    let mut imports: Vec<(String, String)> = Vec::new();
+    let mut sized_calls = Vec::new();
+    let mut inits = Vec::new();
+    let mut range_draws = Vec::new();
     let mut matches = cursor.matches(query, tree.root_node(), text.as_bytes());
     while let Some(match_) = matches.next() {
+        // The phase 3 facts pair captures within one match (a call
+        // name with its arguments, a declarator with its
+        // initializer, an alias with its target); gather the
+        // captures of the match first, then handle each fact.
+        let mut call_name: Option<tree_sitter::Node> = None;
+        let mut call_args_node: Option<tree_sitter::Node> = None;
+        let mut init_name: Option<Range<usize>> = None;
+        let mut init_value: Option<tree_sitter::Node> = None;
+        let mut alias: Option<String> = None;
+        let mut target: Option<String> = None;
+        let mut module: Option<String> = None;
+        let mut orig: Option<String> = None;
         for capture in match_.captures() {
             let name = query.capture_names()[capture.index as usize];
             let node = capture.node;
@@ -188,8 +288,66 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
                 "receiver" => receivers.push(range),
                 "decl" => decl_ranges.push(range),
                 "decl.name" => decl_names.push(range),
+                "call.name" => {
+                    call_names.push(range);
+                    call_name = Some(node);
+                }
+                "call.args.node" => call_args_node = Some(node),
+                "init.name" => init_name = Some(range),
+                "init.value" => init_value = Some(node),
+                "imp.alias" => alias = slice(text, &range).map(str::to_owned),
+                "imp.target" => target = unquote(slice(text, &range)).map(str::to_owned),
+                "imp.module" => module = unquote(slice(text, &range)).map(str::to_owned),
+                "imp.orig" => orig = unquote(slice(text, &range)).map(str::to_owned),
+                "range.draw" => range_draws.push(range),
                 _ => {}
             }
+        }
+        // One import binding: the local alias and its target - the
+        // path itself, or the module and the original name of a
+        // from-import, joined into the qualified form.
+        if let (Some(alias), Some(target)) = (&alias, target) {
+            imports.push((alias.clone(), target));
+        } else if let (Some(alias), Some(module), Some(orig)) = (&alias, module, orig) {
+            imports.push((alias.clone(), format!("{module}.{orig}")));
+        }
+        // One plain call with at least one integer literal
+        // argument: its name, the name's span, and every integer
+        // argument with its 1-based position.
+        if let (Some(name_node), Some(args_node)) = (call_name, call_args_node) {
+            let mut args = Vec::new();
+            for position in 0..args_node.named_child_count() {
+                let Some(child) = args_node.named_child(position as u32) else {
+                    continue;
+                };
+                if let Some(value) = int_literal(&text[child.start_byte()..child.end_byte()]) {
+                    args.push((position + 1, value));
+                }
+            }
+            if !args.is_empty() {
+                sized_calls.push(SizedCall {
+                    name: text[name_node.start_byte()..name_node.end_byte()].to_owned(),
+                    name_span: Range {
+                        start: name_node.start_byte(),
+                        end: name_node.end_byte(),
+                    },
+                    args,
+                });
+            }
+        }
+        // One multi-line literal initializer bound to a declarator.
+        if let (Some(name), Some(value_node)) = (init_name, init_value)
+            && value_node.start_position().row != value_node.end_position().row
+        {
+            let value = Range {
+                start: value_node.start_byte(),
+                end: value_node.end_byte(),
+            };
+            inits.push(Initializer {
+                name,
+                value: value.clone(),
+                text: text[value].replace(['\n', '\r'], " "),
+            });
         }
     }
     // A declared name belongs to the smallest declaration range
@@ -207,6 +365,17 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
             });
         }
     }
+    // The alias uses: every receiver and plain call name the
+    // import table binds, with its resolved target.
+    let alias_uses = receivers
+        .iter()
+        .chain(call_names.iter())
+        .filter_map(|span| {
+            let identifier = slice(text, span)?;
+            let target = imports.iter().find(|(alias, _)| alias == identifier)?;
+            Some((span.clone(), target.1.clone()))
+        })
+        .collect();
     let sort = |ranges: &mut Vec<Range<usize>>| {
         ranges.sort_by_key(|range| (range.start, range.end));
         ranges.dedup();
@@ -217,8 +386,12 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     sort(&mut call_args);
     sort(&mut prose_args);
     sort(&mut receivers);
+    sort(&mut call_names);
+    sort(&mut range_draws);
     decls.sort_by_key(|declaration| (declaration.decl.start, declaration.decl.end));
     decls.dedup_by(|a, b| a.decl == b.decl && a.name == b.name);
+    imports.sort();
+    imports.dedup();
     Discrimination {
         comments,
         strings,
@@ -227,6 +400,34 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
         prose_args,
         receivers,
         decls,
+        alias_uses,
+        sized_calls,
+        inits,
+        range_draws,
+    }
+}
+
+/// The text of a string-literal range without its quotes: import
+/// paths arrive as string nodes.
+fn unquote(raw: Option<&str>) -> Option<&str> {
+    let raw = raw?.trim();
+    raw.strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .or_else(|| {
+            raw.strip_prefix('\'')
+                .and_then(|inner| inner.strip_suffix('\''))
+        })
+        .or(Some(raw))
+}
+
+/// An integer literal argument, decimal or 0x-prefixed: the values
+/// the positional facts compare against.
+fn int_literal(raw: &str) -> Option<u64> {
+    let raw = raw.trim();
+    if let Some(hex) = raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X")) {
+        u64::from_str_radix(hex, 16).ok()
+    } else {
+        raw.parse::<u64>().ok()
     }
 }
 
