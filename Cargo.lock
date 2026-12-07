@@ -3355,12 +3355,14 @@ dependencies = [
 name = "scancipher-core"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "aho-corasick",
  "encoding_rs",
  "ignore",
  "jsonschema",
  "quick-xml 0.41.0",
  "rcgen",
  "regex",
+ "regex-syntax",
  "rustls",
  "serde",
  "serde_json",
