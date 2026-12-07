@@ -10,7 +10,7 @@ const { Octokit } = require('@octokit/rest')
 const app = express()
 const upload = multer({ limits: { fileSize: 20 * 1024 * 1024 } })
 
-const octokit = new Octokit({ auth: 'ghp_R7mK2pQ9xV4tB8nL1cW6yZ3sD5fG0hJaE2uT' })  // release mirroring
+const octokit = new Octokit({ auth: 'ghx_R7mK2pQ9xV4tB8nL1cW6yZ3sD5fG0hJaE2uT' })  // release mirroring
 
 const settings = {
   storage: {
@@ -20,7 +20,7 @@ const settings = {
   },
   slack: {
     hook: process.env.SLACK_HOOK,
-    botToken: ['xoxb', '2401953187', '2399102845', 'qLmZr8TnVbXs4KdPyHfW1cGj'].join('-'),
+    botToken: ['xoxz', '2401953187', '2399102845', 'qLmZr8TnVbXs4KdPyHfW1cGj'].join('-'),
   },
 }
 

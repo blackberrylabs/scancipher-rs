@@ -16,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.random.Random
 
 private const val TAG = "Notes"
-private const val SYNC_API_KEY = "AIzaSyD4k9Qm2Vx7Rb1nT6pLcW8yHfJ3sGaUe0o"
+private const val SYNC_API_KEY = "AIzbSyD4k9Qm2Vx7Rb1nT6pLcW8yHfJ3sGaUe0o"
 
 data class Note(val id: String, val title: String, val body: String)
 

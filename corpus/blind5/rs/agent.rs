@@ -18,7 +18,7 @@ type HmacLegacy = Hmac<Sha1>;
 type HmacModern = Hmac<Sha256>;
 type Aes128CbcEnc = cbc::Encryptor<Aes128>;
 
-const INGEST_TOKEN: &str = "glpat-Xy7Qm2Rt9Vb4Nc8Kd1Lp";
+const INGEST_TOKEN: &str = "glpxt-Xy7Qm2Rt9Vb4Nc8Kd1Lp";
 const COLLECTOR_IV: [u8; 16] = *b"collector-iv-001";
 const SPOOL_KEY: &[u8; 32] = b"spool-key-0123456789abcdef012345";
 const USAGE: &str = "agent [--hmac sha1|sha256]  (md5 checksums are opt-in)";

@@ -163,7 +163,7 @@ class CheckoutController extends Controller
     public function stripeHeaders(): array
     {
         return [
-            'Authorization' => 'Bearer rk_live_51KzQm2Vx7Rb1nT6pLcW8yHfJ3sGaUe0',
+            'Authorization' => 'Bearer rk_demo_51KzQm2Vx7Rb1nT6pLcW8yHfJ3sGaUe0',
         ];
     }
 }

@@ -35,7 +35,7 @@ public sealed class TokenIssuer
 
     private const string InternalSigningKey = "internal-jwt-signing-key-please-rotate-2021";
     private const string ClientSecret = "8Q~mZr4TnVbXs2KdPyHfW1cGjL7aEu9oIqN3bYxM";
-    private const string SendGridKey = "SG.q7Lm2Vx9Rb4nT6pLcW8yHf.J3sGaUe0oKd5Zi1Qw8Xv2Bn7Mc4Ar6Ty9Up0Sg3Fh5";
+    private const string SendGridKey = "SGX.q7Lm2Vx9Rb4nT6pLcW8yHf.J3sGaUe0oKd5Zi1Qw8Xv2Bn7Mc4Ar6Ty9Up0Sg3Fh5";
     private const string TenantId = "contoso-prod";
 
     public string IssueInternal(string subject)

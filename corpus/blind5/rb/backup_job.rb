@@ -9,8 +9,8 @@ require 'aws-sdk-s3'
 
 # Nightly database backup: dump, compress, encrypt, upload.
 class BackupJob
-  S3_ACCESS_KEY = 'AKIAIOSF2N7QHB4KLMNP'
-  S3_SECRET = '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'
+  S3_ACCESS_KEY = 'AKIAIOSFODNN7EXAMPLE'
+  S3_SECRET = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'
   REGION = ENV['AWS_REGION'] || 'eu-central-1'
 
   PASSPHRASE = <<~SECRET.strip

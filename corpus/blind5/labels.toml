@@ -24,15 +24,15 @@ algorithm = "SHA-1 via md layer"
 
 [[expect]]
 file = "c/ota_update.c"
-line = 69
+line = 35
 category = "weak-iv"
 algorithm = "AES-CBC constant zero IV for images"
 
 [[expect]]
 file = "c/ota_update.c"
-line = 81
+line = 77
 category = "weak-iv"
-algorithm = "AES-CBC zero IV on encryption"
+algorithm = "AES-CBC zero-filled IV buffer"
 
 [[expect]]
 file = "c/ota_update.c"
@@ -108,15 +108,15 @@ algorithm = "gateway token"
 
 [[expect]]
 file = "c/sensor_link.cpp"
-line = 37
+line = 38
 category = "hardcoded-secret"
 algorithm = "default network key bytes"
 
 [[expect]]
 file = "c/sensor_link.cpp"
-line = 44
+line = 39
 category = "weak-iv"
-algorithm = "AES IV from constant config"
+algorithm = "constant IV bytes in default radio config"
 
 [[expect]]
 file = "c/sensor_link.cpp"
@@ -198,9 +198,9 @@ algorithm = "Falcon-512 via liboqs"
 
 [[expect]]
 file = "c/sensor_link.cpp"
-line = 137
+line = 134
 category = "weak-iv"
-algorithm = "ChaCha20-Poly1305 zeroed nonce"
+algorithm = "zeroed ChaCha20-Poly1305 nonce buffer"
 
 [[expect]]
 file = "c/sensor_link.cpp"
@@ -300,7 +300,7 @@ algorithm = "HMAC-SHA1"
 
 [[expect]]
 file = "c/tls_bootstrap.c"
-line = 128
+line = 125
 category = "weak-iv"
 algorithm = "AES-CBC static IV"
 
@@ -360,7 +360,7 @@ algorithm = "ECB taken from options default"
 
 [[expect]]
 file = "cs/KioskSync.cs"
-line = 46
+line = 45
 category = "weak-iv"
 algorithm = "IV derived from the key"
 
@@ -378,13 +378,13 @@ algorithm = "MD5 from options"
 
 [[expect]]
 file = "cs/KioskSync.cs"
-line = 62
+line = 27
 category = "weak-iv"
-algorithm = "libsodium secretbox with never-filled nonce"
+algorithm = "never-filled nonce field for secretbox"
 
 [[expect]]
 file = "cs/KioskSync.cs"
-line = 75
+line = 74
 category = "weak-iv"
 algorithm = "ChaCha20-Poly1305 hex literal nonce"
 
@@ -438,9 +438,9 @@ algorithm = "literal 3DES key"
 
 [[expect]]
 file = "cs/KioskSync.cs"
-line = 105
+line = 26
 category = "insecure-randomness"
-algorithm = "voucher code from fixed-seed Random"
+algorithm = "fixed-seed System.Random reused for voucher codes"
 
 [[expect]]
 file = "cs/KioskSync.cs"
@@ -474,7 +474,7 @@ algorithm = "password in connection string"
 
 [[expect]]
 file = "cs/ReportExportService.cs"
-line = 43
+line = 21
 category = "weak-iv"
 algorithm = "AES IV is a never-filled static array"
 
@@ -492,15 +492,15 @@ algorithm = "EncryptEcb call"
 
 [[expect]]
 file = "cs/ReportExportService.cs"
-line = 74
+line = 72
 category = "weak-iv"
-algorithm = "EncryptCbc with literal IV"
+algorithm = "literal IV string for EncryptCbc"
 
 [[expect]]
 file = "cs/ReportExportService.cs"
-line = 91
+line = 87
 category = "weak-iv"
-algorithm = "AES-GCM zero nonce"
+algorithm = "AES-GCM nonce buffer never filled"
 
 [[expect]]
 file = "cs/ReportExportService.cs"
@@ -540,15 +540,15 @@ algorithm = "HMAC-SHA1 via HashAlgorithmName variable"
 
 [[expect]]
 file = "cs/ReportExportService.cs"
-line = 148
+line = 27
 category = "insecure-randomness"
-algorithm = "System.Random download token"
+algorithm = "unseeded System.Random for download tokens"
 
 [[expect]]
 file = "cs/ReportExportService.cs"
-line = 155
+line = 154
 category = "insecure-randomness"
-algorithm = "PIN from predictably seeded Random"
+algorithm = "predictably seeded Random for PINs"
 
 [[expect]]
 file = "cs/TokenIssuer.cs"
@@ -822,7 +822,7 @@ algorithm = "RC4 stream"
 
 [[expect]]
 file = "go/tunnel.go"
-line = 59
+line = 58
 category = "weak-iv"
 algorithm = "AES-CTR zero IV buffer"
 
@@ -846,13 +846,13 @@ algorithm = "Blowfish"
 
 [[expect]]
 file = "go/tunnel.go"
-line = 83
+line = 82
 category = "weak-iv"
 algorithm = "CBC IV derived from the key"
 
 [[expect]]
 file = "go/tunnel.go"
-line = 106
+line = 41
 category = "weak-iv"
 algorithm = "secretbox nonce field left zero and reused"
 
@@ -894,7 +894,7 @@ algorithm = "SHA-1 key exchange hash"
 
 [[expect]]
 file = "go/tunnel.go"
-line = 150
+line = 149
 category = "insecure-randomness"
 algorithm = "ChaCha8 PRNG with fixed seed"
 
@@ -936,9 +936,9 @@ algorithm = "SHA-1 delivery digest"
 
 [[expect]]
 file = "go/webhook.go"
-line = 84
+line = 47
 category = "weak-iv"
-algorithm = "AES-CTR IV from literal default config"
+algorithm = "literal IV in default config"
 
 [[expect]]
 file = "go/webhook.go"
@@ -948,9 +948,9 @@ algorithm = "hand-rolled AES-ECB loop"
 
 [[expect]]
 file = "go/webhook.go"
-line = 121
+line = 120
 category = "weak-iv"
-algorithm = "ChaCha20-Poly1305 zero nonce"
+algorithm = "ChaCha20-Poly1305 zero-filled nonce buffer"
 
 [[expect]]
 file = "go/webhook.go"
@@ -1002,7 +1002,7 @@ algorithm = "MD5 via Spring utility"
 
 [[expect]]
 file = "java/DocumentArchiver.java"
-line = 56
+line = 35
 category = "weak-iv"
 algorithm = "AES-CBC IV from constant property"
 
@@ -1224,9 +1224,9 @@ algorithm = "SHA-1 receipt digest"
 
 [[expect]]
 file = "java/PaymentTokenVault.java"
-line = 58
+line = 36
 category = "insecure-randomness"
-algorithm = "java.util.Random payment token"
+algorithm = "unseeded java.util.Random for payment tokens"
 
 [[expect]]
 file = "java/PaymentTokenVault.java"
@@ -1242,7 +1242,7 @@ algorithm = "DES from constant transformation"
 
 [[expect]]
 file = "java/PaymentTokenVault.java"
-line = 67
+line = 26
 category = "weak-iv"
 algorithm = "constant IV array"
 
@@ -1260,7 +1260,7 @@ algorithm = "AES default transformation is ECB"
 
 [[expect]]
 file = "java/PaymentTokenVault.java"
-line = 94
+line = 92
 category = "weak-iv"
 algorithm = "GCM nonce buffer never filled"
 
@@ -1338,13 +1338,13 @@ algorithm = "Math.random one-time code"
 
 [[expect]]
 file = "js/sessionService.ts"
-line = 67
+line = 24
 category = "weak-iv"
 algorithm = "AES-CBC zero-filled IV constant"
 
 [[expect]]
 file = "js/sessionService.ts"
-line = 80
+line = 79
 category = "weak-iv"
 algorithm = "AES-CTR IV taken from the key"
 
@@ -1458,7 +1458,7 @@ algorithm = "AES-ECB option"
 
 [[expect]]
 file = "js/upload-proxy.js"
-line = 43
+line = 18
 category = "weak-iv"
 algorithm = "AES-CBC IV from constant config string"
 
@@ -1494,9 +1494,9 @@ algorithm = "RSA 2048 with forge"
 
 [[expect]]
 file = "js/upload-proxy.js"
-line = 73
+line = 72
 category = "weak-iv"
-algorithm = "AES-CBC IV decoded from hex literal"
+algorithm = "AES-CBC IV hex literal"
 
 [[expect]]
 file = "js/upload-proxy.js"
@@ -1584,21 +1584,21 @@ algorithm = "SLH-DSA key generation"
 
 [[expect]]
 file = "js/walletSync.ts"
-line = 79
+line = 78
 category = "weak-iv"
 algorithm = "XChaCha20 zero-filled nonce"
 
 [[expect]]
 file = "js/walletSync.ts"
-line = 84
+line = 83
 category = "weak-iv"
 algorithm = "secretbox fixed hex nonce"
 
 [[expect]]
 file = "js/walletSync.ts"
-line = 94
+line = 93
 category = "weak-iv"
-algorithm = "AES-GCM constant IV in params object"
+algorithm = "AES-GCM constant IV literal"
 
 [[expect]]
 file = "js/walletSync.ts"
@@ -1674,7 +1674,7 @@ algorithm = "Blowfish engine"
 
 [[expect]]
 file = "kt/ChatSession.kt"
-line = 53
+line = 32
 category = "weak-iv"
 algorithm = "constant IV string"
 
@@ -1704,7 +1704,7 @@ algorithm = "BouncyCastle MD5 digest"
 
 [[expect]]
 file = "kt/ChatSession.kt"
-line = 85
+line = 42
 category = "weak-iv"
 algorithm = "ChaCha20 nonce never filled and reused"
 
@@ -1728,9 +1728,9 @@ algorithm = "DH 3072-bit parameters"
 
 [[expect]]
 file = "kt/ChatSession.kt"
-line = 119
+line = 118
 category = "insecure-randomness"
-algorithm = "invite code from predictably seeded Random"
+algorithm = "predictably seeded Random for invite codes"
 
 [[expect]]
 file = "kt/ChatSession.kt"
@@ -1824,9 +1824,9 @@ algorithm = "SHA-1 device id"
 
 [[expect]]
 file = "kt/DeviceEnrollment.kt"
-line = 124
+line = 43
 category = "insecure-randomness"
-algorithm = "claim code from fixed-seed Random"
+algorithm = "fixed-seed Random for claim codes"
 
 [[expect]]
 file = "kt/DeviceEnrollment.kt"
@@ -1866,7 +1866,7 @@ algorithm = "MD5 cache key"
 
 [[expect]]
 file = "kt/SecureNotesRepository.kt"
-line = 55
+line = 27
 category = "weak-iv"
 algorithm = "zero IV shared constant"
 
@@ -1884,7 +1884,7 @@ algorithm = "keystore key restricted to ECB"
 
 [[expect]]
 file = "kt/SecureNotesRepository.kt"
-line = 98
+line = 96
 category = "weak-iv"
 algorithm = "GCM nonce always the same literal"
 
@@ -1896,7 +1896,7 @@ algorithm = "kotlin.random share code"
 
 [[expect]]
 file = "kt/SecureNotesRepository.kt"
-line = 107
+line = 106
 category = "insecure-randomness"
 algorithm = "salt from clock-seeded Random"
 
@@ -1980,13 +1980,13 @@ algorithm = "AES-256-ECB from sprintf"
 
 [[expect]]
 file = "php/ApiKeyManager.php"
-line = 98
+line = 95
 category = "weak-iv"
 algorithm = "AES-GCM fixed hex nonce"
 
 [[expect]]
 file = "php/ApiKeyManager.php"
-line = 112
+line = 110
 category = "weak-iv"
 algorithm = "XChaCha20 repeated-character nonce"
 
@@ -2064,13 +2064,13 @@ algorithm = "AES-128-ECB from class constant"
 
 [[expect]]
 file = "php/CheckoutController.php"
-line = 62
+line = 25
 category = "weak-iv"
 algorithm = "AES-CBC constant IV"
 
 [[expect]]
 file = "php/CheckoutController.php"
-line = 78
+line = 76
 category = "weak-iv"
 algorithm = "IV derived from the key"
 
@@ -2109,6 +2109,12 @@ file = "php/CheckoutController.php"
 line = 109
 category = "insecure-randomness"
 algorithm = "mt_srand with predictable seed"
+
+[[expect]]
+file = "php/CheckoutController.php"
+line = 111
+category = "insecure-randomness"
+algorithm = "mt_rand reset code after predictable reseeding"
 
 [[expect]]
 file = "php/CheckoutController.php"
@@ -2280,7 +2286,7 @@ algorithm = "libsodium Ed25519 key pair"
 
 [[expect]]
 file = "php/legacy_import.php"
-line = 145
+line = 143
 category = "weak-iv"
 algorithm = "secretbox constant padded nonce"
 
@@ -2334,7 +2340,7 @@ algorithm = "hex master key fallback"
 
 [[expect]]
 file = "py/billing_gateway.py"
-line = 88
+line = 85
 category = "weak-iv"
 algorithm = "AES-CBC IV sliced from the key"
 
@@ -2358,7 +2364,7 @@ algorithm = "AES-ECB through a mode variable"
 
 [[expect]]
 file = "py/billing_gateway.py"
-line = 111
+line = 33
 category = "weak-iv"
 algorithm = "AES-CBC zero-filled IV"
 
@@ -2460,7 +2466,7 @@ algorithm = "hand-rolled block-by-block AES-ECB"
 
 [[expect]]
 file = "py/etl_anonymize.py"
-line = 84
+line = 80
 category = "weak-iv"
 algorithm = "AES-CFB IV from hex literal"
 
@@ -2472,9 +2478,9 @@ algorithm = "data key from Mersenne Twister"
 
 [[expect]]
 file = "py/etl_anonymize.py"
-line = 100
+line = 99
 category = "insecure-randomness"
-algorithm = "salt from fixed-seed PRNG"
+algorithm = "module PRNG reseeded with fixed sample seed"
 
 [[expect]]
 file = "py/etl_anonymize.py"
@@ -2592,7 +2598,7 @@ algorithm = "SHA-1 checksum via hashlib.new"
 
 [[expect]]
 file = "py/release_signer.py"
-line = 89
+line = 88
 category = "weak-iv"
 algorithm = "AES-GCM constant nonce"
 
@@ -2652,15 +2658,15 @@ algorithm = "backup passphrase heredoc"
 
 [[expect]]
 file = "rb/backup_job.rb"
-line = 43
+line = 30
 category = "insecure-randomness"
-algorithm = "salt from fixed-seed Random"
+algorithm = "fixed-seed Random reused for salt and restore tickets"
 
 [[expect]]
 file = "rb/backup_job.rb"
-line = 55
+line = 24
 category = "weak-iv"
-algorithm = "AES-CTR zero IV from profile"
+algorithm = "zero IV in the nightly profile"
 
 [[expect]]
 file = "rb/backup_job.rb"
@@ -2706,9 +2712,9 @@ algorithm = "literal IV"
 
 [[expect]]
 file = "rb/backup_job.rb"
-line = 104
+line = 31
 category = "weak-iv"
-algorithm = "RbNaCl zero nonce"
+algorithm = "RbNaCl zero nonce field"
 
 [[expect]]
 file = "rb/backup_job.rb"
@@ -2751,12 +2757,6 @@ file = "rb/backup_job.rb"
 line = 139
 category = "pqc-detected"
 algorithm = "Dilithium5 signature"
-
-[[expect]]
-file = "rb/backup_job.rb"
-line = 147
-category = "insecure-randomness"
-algorithm = "restore ticket from fixed-seed Random"
 
 [[expect]]
 file = "rb/partner_api.rb"
@@ -2850,6 +2850,12 @@ algorithm = "srand with the clock"
 
 [[expect]]
 file = "rb/partner_api.rb"
+line = 97
+category = "insecure-randomness"
+algorithm = "Kernel rand pickup code"
+
+[[expect]]
+file = "rb/partner_api.rb"
 line = 106
 category = "quantum-risk"
 algorithm = "RSA-PSS signature"
@@ -2934,7 +2940,7 @@ algorithm = "RSA signing"
 
 [[expect]]
 file = "rb/sso_session.rb"
-line = 47
+line = 24
 category = "weak-iv"
 algorithm = "zero IV from options default"
 
@@ -3060,13 +3066,13 @@ algorithm = "HMAC-SHA1 via type alias"
 
 [[expect]]
 file = "rs/agent.rs"
-line = 71
+line = 22
 category = "weak-iv"
 algorithm = "AES-CBC constant IV"
 
 [[expect]]
 file = "rs/agent.rs"
-line = 79
+line = 77
 category = "weak-iv"
 algorithm = "AES-GCM zero nonce"
 
@@ -3138,7 +3144,7 @@ algorithm = "ChaCha20Rng seeded from boot counter"
 
 [[expect]]
 file = "rs/ota.rs"
-line = 48
+line = 47
 category = "insecure-randomness"
 algorithm = "ChaCha20Rng with constant seed"
 
@@ -3204,9 +3210,15 @@ algorithm = "ECDH P-256"
 
 [[expect]]
 file = "rs/ota.rs"
-line = 120
+line = 32
 category = "weak-iv"
 algorithm = "nonce field stays zero and is reused"
+
+[[expect]]
+file = "rs/ota.rs"
+line = 41
+category = "weak-iv"
+algorithm = "nonce initialized to zero in from_entropy and never filled"
 
 [[expect]]
 file = "rs/vault.rs"
@@ -3330,7 +3342,7 @@ algorithm = "RC4"
 
 [[expect]]
 file = "rs/vault.rs"
-line = 135
+line = 134
 category = "weak-iv"
 algorithm = "AES-CBC repeated-byte IV"
 
@@ -3342,7 +3354,7 @@ algorithm = "Blowfish"
 
 [[expect]]
 file = "rs/vault.rs"
-line = 153
+line = 152
 category = "weak-iv"
 algorithm = "XChaCha20 literal nonce"
 

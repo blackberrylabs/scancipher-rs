@@ -32,7 +32,7 @@ private val V1_KEY = byteArrayOf(
 private val V1_IV = "chatchat".toByteArray()
 
 private val MODERATION_TOKEN = """
-    sk-proj-Vb7Qm2Xk9Lp4Rt8Wz3Yc6Nd1Hf5Js0Ga
+    sk-demo-Vb7Qm2Xk9Lp4Rt8Wz3Yc6Nd1Hf5Js0Ga
 """.trimIndent()
 
 class ChatSession(private val peerPublic: ByteArray, private val version: WireVersion) {

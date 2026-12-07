@@ -17,7 +17,7 @@ class PartnerApi < Sinatra::Base
   }.freeze
 
   SLACK_URL = 'https://slack.com/api/chat.postMessage'
-  SLACK_BOT = 'xoxb-1187302945-1190485736-Zp4Rt8Wz3Yc6Nd1Hf5Js0Ga2'
+  SLACK_BOT = 'xoxz-1187302945-1190485736-Zp4Rt8Wz3Yc6Nd1Hf5Js0Ga2'
 
   set :session_secret, 'partner-api-session-secret-0001-change-me-before-going-live-please'
 

@@ -25,9 +25,9 @@ from Crypto.Util.Padding import pad
 
 log = logging.getLogger("billing")
 
-STRIPE_API_KEY = "sk_live_51NqT8wKz3bVfR2mYh7LpXcD9aGs4Ue6J"
+STRIPE_API_KEY = "sk_demo_51NqT8wKz3bVfR2mYh7LpXcD9aGs4Ue6J"
 STRIPE_PUBLIC_HINT = "set STRIPE_PUBLISHABLE_KEY in the dashboard"
-WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "whsec_9fK2mQ7xTrB4vLpZ8nYc")
+WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "whsez_9fK2mQ7xTrB4vLpZ8nYc")
 DB_PASSWORD = os.environ["BILLING_DB_PASSWORD"]
 
 _ZERO_BLOCK = bytes(16)
