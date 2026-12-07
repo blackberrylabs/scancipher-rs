@@ -285,7 +285,7 @@ pub(crate) fn walk(
             // the arguments are the rest, without the outer parens.
             if let Some(open) = raw.find('(') {
                 let args_raw = raw[open + 1..].trim();
-                let lead = raw[open + 1..].len() - args_raw.len();
+                let lead = raw[open + 1..].len() - raw[open + 1..].trim_start().len();
                 let args = args_raw.strip_suffix(')').unwrap_or(args_raw);
                 let callee = raw[..open].trim().to_string();
                 let fact = CallFact {
@@ -306,21 +306,36 @@ pub(crate) fn walk(
             });
         } else if kinds.functions.contains(&node.kind()) {
             // The function's parameter list, whatever the grammar
-            // calls it: any child whose kind says "parameter". The
-            // parameter names are the words of each comma-separated
-            // part, first and last - name-before-type (Go) and
-            // type-before-name (C, Java) both land on one of them.
+            // calls it: any child whose kind says "parameter", or
+            // the `parameter(s)` field (a bare arrow or lambda
+            // parameter). C and C++ hang the list under the
+            // declarator chain. The parameter names are the words of
+            // each comma-separated part, first and last -
+            // name-before-type (Go) and type-before-name (C, Java)
+            // both land on one of them.
             let mut params = Vec::new();
-            for index in 0..node.child_count() {
-                let Some(child) = node.child(index) else {
-                    continue;
-                };
-                if !child.kind().contains("parameter") {
-                    continue;
+            let mut owner = Some(node);
+            while let Some(current) = owner {
+                for index in 0..current.child_count() {
+                    let Some(child) = current.child(index) else {
+                        continue;
+                    };
+                    let field = current.field_name_for_child(index);
+                    if !child.kind().contains("parameter")
+                        && !matches!(field, Some("parameter" | "parameters"))
+                    {
+                        continue;
+                    }
+                    let list = text.get(child.start_byte()..child.end_byte()).unwrap_or("");
+                    // Strip the list's own parentheses so the commas
+                    // inside are top-level.
+                    let list = list
+                        .strip_prefix('(')
+                        .and_then(|inner| inner.strip_suffix(')'))
+                        .unwrap_or(list);
+                    params.extend(parameter_names(list));
                 }
-                let start = child.start_byte();
-                let end = child.end_byte();
-                params.extend(parameter_names(text.get(start..end).unwrap_or("")));
+                owner = current.child_by_field_name("declarator");
             }
             facts.functions.push(FunctionFact { span, params });
         } else if kinds.identifiers.contains(&node.kind()) {

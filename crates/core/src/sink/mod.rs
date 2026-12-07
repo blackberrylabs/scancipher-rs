@@ -558,15 +558,19 @@ mod tests {
             }
             line
         };
-        let mut text = String::from("d = 1\n");
-        text.push_str(&terms("c", "d", 100));
-        text.push('\n');
-        text.push_str(&terms("b", "c", 1000));
-        text.push('\n');
-        text.push_str(&terms("a", "b", 1000));
-        text.push('\n');
-        text.push_str("iv = a + 1\n");
-        text.push_str("from Crypto.Cipher import AES\ncipher = AES.new(k, AES.MODE_CBC, iv=iv)\n");
+        let mut text = String::new();
+        for (name, base) in [("a", "b"), ("b", "c"), ("c", "d")] {
+            text.push_str(&terms(name, base, 1000));
+            text.push('\n');
+        }
+        text.push_str("d = 1\niv = a + 1\nAES.new(k, 1, iv=a)\n");
+        // The same chain declared in dependency order, so every
+        // level resolves.
+        for (name, base) in [("d2", "1"), ("c2", "d2"), ("b2", "c2"), ("a2", "b2")] {
+            text.push_str(&terms(name, base, 1000));
+            text.push('\n');
+        }
+        text.push_str("AES.new(k, 1, iv=a2)\n");
         let start = std::time::Instant::now();
         let rules = rules_of(Grammar::Python, &text);
         let elapsed = start.elapsed();
@@ -1020,6 +1024,151 @@ mod tests {
         assert!(
             positions.contains(&(5, 13, "SINK-IV-WEAK-IV".to_string())),
             "got {positions:?}"
+        );
+    }
+
+    // ---- Second pass over the review fixes. ----
+
+    #[test]
+    fn template_literal_with_a_substitution_is_not_constant() {
+        let sample = "crypto.createHmac(\"sha256\", `tenant-prefix:${process.env.SECRET}`);\n";
+        let rules = rules_of(Grammar::Javascript, sample);
+        assert_lacks(&rules, "HARDCODED", sample);
+    }
+
+    #[test]
+    fn python_f_string_is_not_constant() {
+        let sample =
+            "secret = f\"tenant-prefix:{os.environ['S']}\"\nhmac.new(secret, b\"m\", \"sha256\")\n";
+        let rules = rules_of(Grammar::Python, sample);
+        assert_lacks(&rules, "HARDCODED", sample);
+    }
+
+    #[test]
+    fn ruby_interpolation_is_not_constant() {
+        let sample = "OpenSSL::HMAC.digest(\"sha256\", \"tenant-prefix:#{ENV['S']}\", data)\n";
+        let rules = rules_of(Grammar::Ruby, sample);
+        assert_lacks(&rules, "HARDCODED", sample);
+    }
+
+    #[test]
+    fn php_interpolation_is_not_constant() {
+        let sample = "<?php\nhash_hmac(\"sha256\", $m, \"tenant-prefix:$secret\");\n";
+        let rules = rules_of(Grammar::Php, sample);
+        assert_lacks(&rules, "HARDCODED", sample);
+    }
+
+    #[test]
+    fn kotlin_interpolation_is_not_constant() {
+        let sample = "fun f(s: String) {\n    val k = SecretKeySpec(\"tenant-prefix:$s\".toByteArray(), \"AES\")\n}\n";
+        let rules = rules_of(Grammar::Kotlin, sample);
+        assert_lacks(&rules, "HARDCODED", sample);
+    }
+
+    #[test]
+    fn converted_literal_plus_env_is_not_constant() {
+        let sample =
+            "hmac.new(\"tenant-prefix:\".encode() + os.environb[b\"S\"], b\"m\", \"sha256\")\n";
+        let rules = rules_of(Grammar::Python, sample);
+        assert_lacks(&rules, "HARDCODED", sample);
+    }
+
+    #[test]
+    fn java_converted_literal_plus_env_is_not_constant() {
+        let sample = "class A { void f() { new SecretKeySpec((\"tenant-prefix:\".getBytes() + System.getenv(\"S\")), \"AES\"); } }\n";
+        let rules = rules_of(Grammar::Java, sample);
+        assert_lacks(&rules, "HARDCODED", sample);
+    }
+
+    #[test]
+    fn text_encoder_getbytes_does_not_neutralize_its_argument() {
+        let rules = rules_of(
+            Grammar::CSharp,
+            "class A {\n    void F() {\n        var iv = \"0123456789abcdef\";\n        var aes = Aes.Create();\n        aes.IV = Encoding.UTF8.GetBytes(iv);\n    }\n}\n",
+        );
+        assert_has(&rules, "SINK-IV-WEAK-IV");
+    }
+
+    #[test]
+    fn a_fill_inside_a_closure_reaches_the_outer_buffer() {
+        let sample = "package main\nfunc f(block cipher.Block) {\n    iv := make([]byte, 16)\n    func() { rand.Read(iv) }()\n    _ = cipher.NewCBCEncrypter(block, iv)\n}\n";
+        let rules = rules_of(Grammar::Go, sample);
+        assert_lacks(&rules, "WEAK-IV", sample);
+    }
+
+    #[test]
+    fn a_fill_in_a_sibling_function_does_not_reach_this_buffer() {
+        let rules = rules_of(
+            Grammar::Go,
+            "package main\nfunc a() {\n    iv := make([]byte, 16)\n    rand.Read(iv)\n}\nfunc b(block cipher.Block) {\n    iv := make([]byte, 16)\n    _ = cipher.NewCBCEncrypter(block, iv)\n}\n",
+        );
+        assert_has(&rules, "WEAK-IV");
+    }
+
+    #[test]
+    fn c_parameter_shadows_the_file_constant() {
+        let sample = "static const char *material = \"static-salt-123456\";\nvoid f(const unsigned char *material, int n) {\n    PKCS5_PBKDF2_HMAC(pw, n, material, 16, 1000, md, 32, out);\n}\n";
+        let rules = rules_of(Grammar::C, sample);
+        assert_lacks(&rules, "SINK-SALT", sample);
+    }
+
+    #[test]
+    fn cpp_parameter_shadows_the_file_constant() {
+        let sample = "const char *material = \"static-key-1234567890\";\nvoid f(const unsigned char *material) {\n    EVP_EncryptInit_ex(ctx, c, NULL, material, iv);\n}\n";
+        let rules = rules_of(Grammar::Cpp, sample);
+        assert_lacks(&rules, "SINK-KEY", sample);
+    }
+
+    #[test]
+    fn bare_arrow_parameter_shadows_the_file_constant() {
+        let sample = "const material = \"static-salt-123456\";\nconst f = material => crypto.createHmac(\"sha256\", material);\n";
+        let rules = rules_of(Grammar::Javascript, sample);
+        assert_lacks(&rules, "SINK-KEY", sample);
+    }
+
+    #[test]
+    fn enclosing_function_parameter_shadows_the_file_constant() {
+        let sample = "material = \"static-salt-123456\"\n\n\ndef f(material):\n    def g(d):\n        return hmac.new(material, d, \"sha256\")\n    return g\n";
+        let rules = rules_of(Grammar::Python, sample);
+        assert_lacks(&rules, "SINK-KEY", sample);
+    }
+
+    #[test]
+    fn angle_bracket_placeholder_is_not_material() {
+        let sample = "NONCE = \"<replaced-per-request>\"\n";
+        let rules = rules_of(Grammar::Python, sample);
+        assert_lacks(&rules, "SINK", sample);
+    }
+
+    /// A named value inside an array argument anchors on its own line
+    /// and column, however many entries precede it.
+    #[test]
+    fn multiline_array_entry_positions_are_exact_php() {
+        let positions = positions_of(
+            Grammar::Php,
+            "<?php\n$res = openssl_pkey_new([\n    \"digest_alg\" => \"sha512\",\n    \"private_key_bits\" =>\n        1024,\n]);\n",
+        );
+        assert!(
+            positions.contains(&(4, 9, "SINK-RSA-SHORT-KEY".to_string())),
+            "got {positions:?}"
+        );
+    }
+
+    /// A map element is born on its own entry's line, and blanks of
+    /// any width around the separator never split a character.
+    #[test]
+    fn map_element_positions_are_exact_and_boundary_safe() {
+        let positions = positions_of(
+            Grammar::Javascript,
+            "const CFG = {\n  alpha: \"alpha-value-123456\",\n  beta: \"beta-value-1234567\",\n};\ncrypto.createHmac(\"sha256\", pick(CFG.beta));\n",
+        );
+        assert!(
+            positions.contains(&(2, 9, "SINK-KEY-HARDCODED-SECRET".to_string())),
+            "got {positions:?}"
+        );
+        analyze_safely(
+            Grammar::Javascript,
+            "const M = {a\u{a0}:\u{3000}\"value-1234567890\", b\u{3000}:\u{3000}\"\u{e9}\u{e9}\u{e9}\u{e9}\"};\ncrypto.createHmac(\"sha256\", pick(M.b));\n",
         );
     }
 }

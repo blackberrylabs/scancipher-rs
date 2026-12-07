@@ -464,6 +464,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         return FileOutcome::Scanned(items);
     }
     let lines: Vec<&str> = text.lines().collect();
+    #[cfg(feature = "tree")]
     let starts = crate::token::walk::line_starts(&text);
     // The line matches of the file with their line index: the tree
     // pass arbitrates them as a set - the receiver collapse reads
@@ -528,6 +529,12 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     // the feature off nothing here exists and the regex result is
     // returned untouched. The 10 MB size cap is already enforced
     // above, before reading.
+    // The byte ranges of the material the sink layer reads as
+    // secret, collapsed findings included: no excerpt of this file
+    // may repeat those bytes. Empty without the `sink` feature.
+    #[cfg(feature = "tree")]
+    #[cfg_attr(not(feature = "sink"), allow(unused_mut))]
+    let mut sink_secrets: Vec<std::ops::Range<usize>> = Vec::new();
     #[cfg(feature = "tree")]
     let (matched, token_findings) = {
         // The query runs when a match's rule participates in a tree
@@ -601,11 +608,28 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                         .iter()
                         .map(|(line, category)| (*line, category.to_string())),
                 );
-                sink_findings.retain(|finding| {
-                    let mut lines = vec![finding.line];
-                    lines.extend(finding.birth_line);
-                    !lines
+                sink_secrets.extend(
+                    sink_findings
                         .iter()
+                        .filter_map(|finding| finding.secret.as_ref())
+                        .flat_map(|secret| secret.ranges.iter().cloned()),
+                );
+                // The consuming lines of a declaration, gathered over
+                // every sink finding that anchors there: a name-family
+                // finding and a call-role finding on one declaration
+                // are the same value.
+                let mut consumed: std::collections::HashMap<(usize, String), Vec<usize>> =
+                    std::collections::HashMap::new();
+                for finding in &sink_findings {
+                    consumed
+                        .entry((finding.line, finding.category.clone()))
+                        .or_default()
+                        .extend(finding.birth_line);
+                }
+                sink_findings.retain(|finding| {
+                    let key = (finding.line, finding.category.clone());
+                    !std::iter::once(&finding.line)
+                        .chain(consumed.get(&key).into_iter().flatten())
                         .any(|line| taken.contains(&(*line, finding.category.clone())))
                 });
                 // Two passes of the layer can name the same fact
@@ -773,35 +797,22 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         };
         // A secret finding never carries an excerpt: the evidence is
         // the redacted (kind, length) pair, and the stable id hashes
-        // the line with the secret span replaced by the placeholder -
-        // the same contract as the engine's own secret rules. A
-        // hardcoded-secret finding of the sink layer goes through
-        // this branch, so the literal never reaches a report.
-        let (evidence, id) = if let Some((kind, length)) = &finding.secret {
-            let line_start = starts
-                .get(finding.line)
-                .copied()
-                .unwrap_or(finding.span.start);
-            let span = (
-                finding
-                    .span
-                    .start
-                    .saturating_sub(line_start)
-                    .min(line.len()),
-                finding.span.end.saturating_sub(line_start).min(line.len()),
-            );
-            let context = normalize_line(&redacted_line(line, span));
+        // the line with the secret bytes replaced by the placeholder -
+        // the same contract as the engine's own secret rules.
+        let (evidence, id) = if let Some(secret) = &finding.secret {
+            let line_start = starts.get(finding.line).copied().unwrap_or(0);
+            let context = normalize_line(&redacted_ranges(line, line_start, &sink_secrets));
             (
                 Some(Evidence::Secret {
-                    kind: kind.clone(),
-                    length: *length,
+                    kind: secret.kind.clone(),
+                    length: secret.length,
                 }),
                 stable_id(
                     &finding.rule_id,
                     &relative,
                     &context,
                     occurrence,
-                    Some((kind.as_str(), *length)),
+                    Some((secret.kind.as_str(), secret.length)),
                     None,
                 ),
             )
@@ -863,6 +874,8 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         };
         items.push(item);
     }
+    #[cfg(feature = "tree")]
+    scrub_excerpts(&mut items, &text, &sink_secrets);
     FileOutcome::Scanned(items)
 }
 
@@ -1063,6 +1076,87 @@ fn normalize_line(line: &str) -> String {
 fn redacted_line(line: &str, span: (usize, usize)) -> String {
     let (start, end) = span;
     format!("{}{SECRET_PLACEHOLDER}{}", &line[..start], &line[end..])
+}
+
+/// The line with every secret range that touches it replaced by the
+/// placeholder. `line_start` is the line's byte offset in the file;
+/// the ranges are file offsets and may start or end on other lines.
+#[cfg(feature = "tree")]
+fn redacted_ranges(line: &str, line_start: usize, ranges: &[std::ops::Range<usize>]) -> String {
+    let mut local: Vec<(usize, usize)> = ranges
+        .iter()
+        .filter(|range| range.start < line_start + line.len() && range.end > line_start)
+        .map(|range| {
+            let mut start = range.start.saturating_sub(line_start).min(line.len());
+            let mut end = (range.end - line_start).min(line.len());
+            while !line.is_char_boundary(start) {
+                start -= 1;
+            }
+            while !line.is_char_boundary(end) {
+                end += 1;
+            }
+            (start, end)
+        })
+        .collect();
+    local.sort_unstable();
+    let mut out = String::new();
+    let mut done = 0usize;
+    for (start, end) in local {
+        if start >= done {
+            out.push_str(&line[done..start]);
+            out.push_str(SECRET_PLACEHOLDER);
+        }
+        done = done.max(end);
+    }
+    out.push_str(&line[done..]);
+    out
+}
+
+/// No excerpt of a file repeats the material the sink layer read as
+/// secret there: a neighboring finding (an IV, a mode, an algorithm
+/// name) can quote the same call. A truncated excerpt can hold only
+/// the start or the end of the material, so those go too.
+#[cfg(feature = "tree")]
+fn scrub_excerpts(items: &mut [CryptoItem], text: &str, ranges: &[std::ops::Range<usize>]) {
+    /// Shorter overlaps are not recognizable material.
+    const MIN: usize = 4;
+    let mut secrets: Vec<&str> = ranges
+        .iter()
+        .filter_map(|range| text.get(range.clone()))
+        .filter(|secret| secret.len() >= MIN)
+        .collect();
+    secrets.sort_unstable_by_key(|secret| std::cmp::Reverse(secret.len()));
+    secrets.dedup();
+    if secrets.is_empty() {
+        return;
+    }
+    for item in items {
+        let Some(Evidence::Pattern { excerpt }) = &mut item.evidence else {
+            continue;
+        };
+        for secret in &secrets {
+            if secret.contains(excerpt.as_str()) && excerpt.len() >= MIN {
+                *excerpt = SECRET_PLACEHOLDER.to_string();
+                continue;
+            }
+            *excerpt = excerpt.replace(secret, SECRET_PLACEHOLDER);
+            let boundaries = secret.char_indices().map(|(at, _)| at);
+            if let Some(cut) = boundaries
+                .clone()
+                .filter(|at| *at >= MIN && excerpt.ends_with(&secret[..*at]))
+                .max()
+            {
+                excerpt.truncate(excerpt.len() - cut);
+                excerpt.push_str(SECRET_PLACEHOLDER);
+            }
+            if let Some(cut) = boundaries
+                .filter(|at| secret.len() - at >= MIN && excerpt.starts_with(&secret[*at..]))
+                .min()
+            {
+                excerpt.replace_range(..secret.len() - cut, SECRET_PLACEHOLDER);
+            }
+        }
+    }
 }
 
 /// Truncated HMAC-SHA256 of the secret bytes under the project salt:

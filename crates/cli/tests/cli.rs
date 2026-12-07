@@ -319,3 +319,23 @@ fn fake_key_body_never_reaches_any_cli_surface() {
         }
     }
 }
+
+/// A hardcoded key passed straight to a crypto call reaches no CLI
+/// surface, text included, whichever layers are built in.
+#[test]
+fn inline_call_secret_never_reaches_any_cli_surface() {
+    const SECRET: &str = "Zq9!vT2#pL8@mN4$";
+    let dir = scratch_dir("inline-secret");
+    std::fs::write(
+        dir.join("app.js"),
+        format!("crypto.createHmac(\"sha256\", \"{SECRET}\");\n"),
+    )
+    .expect("the sample writes");
+    let target = dir.to_str().expect("utf-8 path");
+    for format in ["text", "json", "cbom", "sarif"] {
+        let (_, stdout, stderr) = run(&["--format", format, "scan-repo", target]);
+        assert!(!stdout.contains("Zq9!"), "{format}: {stdout}");
+        assert!(!stderr.contains("Zq9!"), "{format}: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -175,3 +175,130 @@ fn no_report_surface_carries_a_sink_secret_literal() {
     let second_ids: Vec<&str> = second.items.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(first_ids, second_ids, "the ids are stable across scans");
 }
+
+/// One scan of the given files, in a directory of its own under the
+/// target's temporary directory.
+fn scan_files(tag: &str, files: &[(String, String)]) -> scancipher_core::models::ScanReport {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(tag);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the temp corpus creates");
+    for (name, text) in files {
+        std::fs::write(dir.join(name), text).expect("the sample writes");
+    }
+    let report = scan_repo(
+        &dir,
+        &ScanOptions {
+            jobs: 1,
+            progress: None,
+        },
+    )
+    .expect("scans");
+    let _ = std::fs::remove_dir_all(&dir);
+    report
+}
+
+/// A neighboring finding quotes the same call or line as the secret:
+/// its excerpt must not repeat the material. Multibyte material
+/// after the anchor must not split a character either (it used to
+/// panic in the stable-id redaction and drop the whole file).
+#[test]
+fn neighboring_excerpts_and_multibyte_material_stay_redacted() {
+    const SECRET: &str = "Zq9!vT2#pL8@mN4$";
+    let wide = "\u{e9}\u{65e5}\u{672c}".repeat(9);
+    let files = vec![
+        (
+            "call.js".to_string(),
+            format!("crypto.createCipheriv(\"aes-128-cbc\", \"{SECRET}\", Buffer.alloc(16));\n"),
+        ),
+        (
+            "named.js".to_string(),
+            format!(
+                "const k = \"{SECRET}\";\ncrypto.createCipheriv(\"aes-128-cbc\", k, Buffer.alloc(16));\n"
+            ),
+        ),
+        (
+            "wide.js".to_string(),
+            format!("const k = \"{wide}\"; crypto.createHmac(\"sha256\", k);\n"),
+        ),
+    ];
+    let report = scan_files("neighbors", &files);
+    assert_eq!(report.files_skipped, 0, "no file is lost to a panic");
+    let json = to_string(&report).expect("the model serializes");
+    let sarif = to_string(&to_sarif(&report)).expect("SARIF serializes");
+    let cbom = to_string(&to_cbom(&report)).expect("CBOM serializes");
+    for text in [json, sarif, cbom] {
+        assert!(!text.contains("Zq9!"), "{text}");
+        assert!(!text.contains(&wide), "{text}");
+    }
+}
+
+/// A finding born on a declaration and an engine or token finding on
+/// the consuming line, same category, same value: one item.
+#[test]
+fn declaration_and_call_line_findings_collapse() {
+    let files = vec![(
+        "Seal.java".to_string(),
+        "class A {\n    void seal() throws Exception {\n        byte[] material = new byte[16];\n        Object spec = new IvParameterSpec(material);\n    }\n}\n".to_string(),
+    )];
+    let report = scan_files("collapse", &files);
+    let weak: Vec<_> = report
+        .items
+        .iter()
+        .filter(|item| item.category == "weak-iv")
+        .map(|item| item.rule_id.clone())
+        .collect();
+    assert_eq!(weak.len(), 1, "one fact, one finding: {weak:?}");
+}
+
+/// No input drops a file: the whole per-file pipeline, report
+/// building included, over pseudo-random multibyte soup.
+#[test]
+fn random_files_are_never_dropped() {
+    const SOUP: &[&str] = &[
+        "const ",
+        "key",
+        "iv",
+        "k",
+        " = ",
+        "\"0123456789abcdef\"",
+        "\"\u{65e5}\u{672c}\u{8a9e}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\"",
+        "crypto.createHmac(\"sha256\", ",
+        "crypto.createCipheriv(\"aes-128-cbc\", ",
+        "Buffer.alloc(16)",
+        ")",
+        "(",
+        ";",
+        ",",
+        "\n",
+        "{",
+        "}",
+        "[",
+        "]",
+        ".",
+        "+",
+        "`${",
+        "\u{e9}",
+        "\u{3000}",
+        ":",
+        "// ",
+        "/*",
+    ];
+    let mut state = 0x5eed_9876u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state as usize
+    };
+    let files: Vec<(String, String)> = (0..600)
+        .map(|index| {
+            let mut text = String::from("crypto.createHmac(\"sha256\", ");
+            for _ in 0..next() % 60 {
+                text.push_str(SOUP[next() % SOUP.len()]);
+            }
+            (format!("f{index}.js"), text)
+        })
+        .collect();
+    let report = scan_files("soup", &files);
+    assert_eq!(report.files_skipped, 0);
+}

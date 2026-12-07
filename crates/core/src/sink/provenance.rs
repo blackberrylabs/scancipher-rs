@@ -147,6 +147,10 @@ pub(crate) struct Registry {
     pub functions: Vec<Range<usize>>,
     /// The parameter names of each function, same order.
     pub params: Vec<Vec<String>>,
+    /// The source ranges the last classification read its material
+    /// from, when it followed a name or a map entry: what the report
+    /// must never repeat when the value turns out to be secret.
+    pub material: RefCell<Vec<Range<usize>>>,
     /// The remaining classification budget of the file.
     pub budget: Cell<usize>,
     /// The memoized weak-resolution answer of a name (clock,
@@ -173,11 +177,18 @@ impl Registry {
             let right = right.trim().trim_end_matches(';').to_string();
             let value_offset = assign
                 .text
-                .find(right.as_str())
+                .rfind(right.as_str())
                 .unwrap_or(assign.text.len());
-            let scope = facts.functions.iter().position(|function| {
-                function.span.start <= assign.span.start && assign.span.start <= function.span.end
-            });
+            let scope = facts
+                .functions
+                .iter()
+                .enumerate()
+                .filter(|(_, function)| {
+                    function.span.start <= assign.span.start
+                        && assign.span.start <= function.span.end
+                })
+                .min_by_key(|(_, function)| function.span.end - function.span.start)
+                .map(|(index, _)| index);
             for name in declared_names(&left) {
                 decls.entry(name).or_default().push(Decl {
                     value_offset,
@@ -199,56 +210,57 @@ impl Registry {
                 .map(|function| function.span.clone())
                 .collect(),
             params: facts.functions.iter().map(|f| f.params.clone()).collect(),
+            material: RefCell::new(Vec::new()),
             budget: Cell::new(CLASSIFY_BUDGET),
             weak_memo: RefCell::new(HashMap::new()),
         }
     }
 
-    /// The innermost function definition containing a byte offset.
-    pub(crate) fn scope_of(&self, offset: usize) -> Option<usize> {
-        scope_of(&self.functions, offset)
-    }
-
-    /// The declaration of a name visible at a byte offset: the last
-    /// declaration of the name in the offset's own scope (or at file
-    /// scope) at or before the offset. A declaration made inside
-    /// another function is invisible; a parameter of the offset's
-    /// scope shadows a file-scope declaration, because an
-    /// in-function rebinding of the parameter would itself be a
-    /// declaration the first branch finds.
-    pub(crate) fn get_at(&self, name: &str, offset: usize) -> Option<&Decl> {
-        let scope = self.scope_of(offset);
+    /// The scope of the declarations of a name that a use at a byte
+    /// offset sees: the nearest enclosing function that declares it,
+    /// else the file scope (`Some(None)`). `None` when a parameter
+    /// shadows the name or nothing visible declares it. A
+    /// declaration made in a sibling function is never seen.
+    pub(crate) fn visible_scope(&self, name: &str, offset: usize) -> Option<Option<usize>> {
         let decls = self.decls.get(name)?;
-        if let Some(decl) = decls
+        let declares = |scope: Option<usize>| {
+            decls
+                .iter()
+                .any(|decl| decl.scope == scope && decl.span.start <= offset)
+        };
+        let mut chain: Vec<(usize, usize)> = self
+            .functions
             .iter()
-            .rev()
-            .find(|decl| decl.scope == scope && decl.span.start <= offset)
-        {
-            return Some(decl);
-        }
-        if let Some(scope) = scope
-            && self
+            .enumerate()
+            .filter(|(_, span)| span.start <= offset && offset <= span.end)
+            .map(|(index, span)| (span.end - span.start, index))
+            .collect();
+        chain.sort_unstable();
+        for (_, scope) in chain {
+            if declares(Some(scope)) {
+                return Some(Some(scope));
+            }
+            if self
                 .params
                 .get(scope)
                 .is_some_and(|params| params.iter().any(|param| param == name))
-        {
-            return None;
+            {
+                return None;
+            }
         }
-        decls
+        declares(None).then_some(None)
+    }
+
+    /// The declaration of a name visible at a byte offset: the last
+    /// one at or before the offset in the visible scope.
+    pub(crate) fn get_at(&self, name: &str, offset: usize) -> Option<&Decl> {
+        let scope = self.visible_scope(name, offset)?;
+        self.decls
+            .get(name)?
             .iter()
             .rev()
-            .find(|decl| decl.scope.is_none() && decl.span.start <= offset)
+            .find(|decl| decl.scope == scope && decl.span.start <= offset)
     }
-}
-
-/// The innermost function containing an offset: the smallest span.
-fn scope_of(functions: &[Range<usize>], offset: usize) -> Option<usize> {
-    functions
-        .iter()
-        .enumerate()
-        .filter(|(_, span)| span.start <= offset && offset <= span.end)
-        .min_by_key(|(_, span)| span.end - span.start)
-        .map(|(index, _)| index)
 }
 
 /// The declared names of an assignment's left side: each part of a
@@ -298,6 +310,7 @@ pub(crate) struct Classifier<'a> {
 impl<'a> Classifier<'a> {
     /// Classify an expression text at a byte offset.
     pub(crate) fn classify(&self, raw: &str, offset: usize) -> Value {
+        self.registry.material.borrow_mut().clear();
         self.classize(raw, offset, 0, &mut HashSet::new())
     }
 
@@ -393,6 +406,11 @@ impl<'a> Classifier<'a> {
                         int: None,
                     };
                 }
+                let start = decl.span.start + decl.value_offset;
+                self.registry
+                    .material
+                    .borrow_mut()
+                    .push(start..start + decl.value.len());
                 let mut value = self.classize(&decl.value, decl.span.start, depth + 1, visited);
                 if value.kind == Kind::Unknown {
                     return Value::unknown();
@@ -420,7 +438,50 @@ impl<'a> Classifier<'a> {
         // not recognize as a constant (`"tenant-prefix:" +
         // process.env.SECRET`) is NOT hardcoded material: one dynamic
         // part taints the whole expression.
-        if let Some((literal, end, bytes)) = leading_literal(trimmed) {
+        if let Some((literal, end, _)) = leading_literal(trimmed) {
+            // An interpolated string carries a runtime part: it is
+            // not a constant.
+            if is_interpolated(trimmed, &literal, self.ecosystem) {
+                return Value::unknown();
+            }
+            // A literal wrapped in angle brackets is a placeholder
+            // to substitute (`<your-api-key>`), not material.
+            if literal.len() > 2
+                && literal.starts_with('<')
+                && literal.ends_with('>')
+                && !literal[1..literal.len() - 1].contains('<')
+            {
+                return Value::unknown();
+            }
+            // A concatenation is a constant only when every part is
+            // one; one dynamic part makes the whole value dynamic.
+            let parts = split_top_level_indexed(trimmed, '+');
+            if parts.len() > 1 {
+                let mut combined = String::new();
+                let mut int: Option<u64> = None;
+                for (_, part) in parts {
+                    let part = part.trim();
+                    if part.is_empty() {
+                        continue;
+                    }
+                    match self.constant_of(part, offset, depth, visited) {
+                        Some((part_literal, part_int)) => {
+                            combined.push_str(&part_literal);
+                            if part_int.is_some() {
+                                int = part_int;
+                            }
+                        }
+                        None => return Value::unknown(),
+                    }
+                }
+                return Value {
+                    kind: Kind::Literal,
+                    length: combined.len() as u32,
+                    literal: Some(combined),
+                    birth: None,
+                    int,
+                };
+            }
             let tail = trimmed[end..].trim();
             if tail.is_empty() {
                 return Value {
@@ -432,9 +493,7 @@ impl<'a> Classifier<'a> {
                 };
             }
             if tail.starts_with('.') {
-                let converted = is_conversion_tail(&tokenize(tail));
-                let _ = bytes;
-                return if converted {
+                return if is_conversion_chain(tail) {
                     Value {
                         kind: Kind::ConvertedLiteral,
                         literal: Some(literal.clone()),
@@ -465,35 +524,6 @@ impl<'a> Classifier<'a> {
                     length: literal.len() as u32,
                     birth: None,
                     int: None,
-                };
-            }
-            if tail.starts_with('+') {
-                // A concatenation is a constant only when every part
-                // is one; one dynamic part makes the whole value
-                // dynamic.
-                let mut combined = literal.clone();
-                let mut int: Option<u64> = None;
-                for (_, part) in split_top_level_indexed(trimmed, '+') {
-                    let part = part.trim();
-                    if part.is_empty() {
-                        continue;
-                    }
-                    match self.constant_of(part, offset, depth, visited) {
-                        Some((part_literal, part_int)) => {
-                            combined.push_str(&part_literal);
-                            if part_int.is_some() {
-                                int = part_int;
-                            }
-                        }
-                        None => return Value::unknown(),
-                    }
-                }
-                return Value {
-                    kind: Kind::Literal,
-                    literal: Some(combined.clone()),
-                    length: combined.len() as u32,
-                    birth: None,
-                    int,
                 };
             }
             return Value::unknown();
@@ -649,9 +679,6 @@ impl<'a> Classifier<'a> {
         depth: usize,
         visited: &mut HashSet<String>,
     ) -> Option<(String, Option<u64>)> {
-        if let Some((literal, _, _)) = leading_literal(part) {
-            return Some((literal, None));
-        }
         if let Some(int) = int_literal(part) {
             return Some((part.to_string(), Some(int)));
         }
@@ -698,6 +725,10 @@ impl<'a> Classifier<'a> {
         for row in &self.table.prngs {
             if row.ecosystems.iter().any(|e| e == self.ecosystem)
                 && covers(&row.callee, callee_tokens)
+                && !row
+                    .callee_none
+                    .iter()
+                    .any(|token| callee_tokens.contains(token))
             {
                 return true;
             }
@@ -874,11 +905,16 @@ impl<'a> Classifier<'a> {
                 continue;
             }
             let (literal, entry_offset) = map_entry(&decl.value, &key)?;
+            let entry = decl.span.start + decl.value_offset + entry_offset;
+            self.registry
+                .material
+                .borrow_mut()
+                .push(entry..entry + literal.len() + 2);
             return Some(Value {
                 kind: Kind::MapElement,
                 literal: Some(literal.clone()),
                 length: literal.len() as u32,
-                birth: Some(decl.span.start + entry_offset),
+                birth: Some(entry),
                 int: None,
             });
         }
@@ -1291,10 +1327,32 @@ fn is_zero_repeat(raw: &str) -> bool {
     false
 }
 
-/// True when a method tail converts a literal's encoding without
-/// changing its bytes: the `getBytes` family (tokenized as
-/// get+bytes), `.encode()`, `.b`, `.to_s`'s cousins. A tail that is
-/// any other method makes the value dynamic.
+/// True when a method tail only converts a literal's encoding: every
+/// segment of the chain is a conversion call and nothing follows it.
+/// Any other method, or any operator after the chain (`.getBytes() +
+/// suffix`, PHP's `. $part`), makes the value dynamic.
+fn is_conversion_chain(tail: &str) -> bool {
+    let mut rest = tail.trim();
+    while let Some(segment) = rest.strip_prefix('.') {
+        let name_end = segment
+            .find(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '!' && c != '?')
+            .unwrap_or(segment.len());
+        if !is_conversion_tail(&tokenize(&segment[..name_end])) {
+            return false;
+        }
+        rest = segment[name_end..].trim_start();
+        if rest.starts_with('(') {
+            let Some(close) = matching_paren(rest) else {
+                return false;
+            };
+            rest = rest[close + 1..].trim_start();
+        }
+    }
+    rest.is_empty()
+}
+
+/// True when a method name converts a literal's encoding without
+/// changing its bytes.
 fn is_conversion_tail(tokens: &[String]) -> bool {
     let has = |token: &str| tokens.iter().any(|t| t == token);
     let seq = |sequence: &[&str]| {
@@ -1308,11 +1366,39 @@ fn is_conversion_tail(tokens: &[String]) -> bool {
         || has("encode")
         || has("utf8")
         || has("tostring")
+        || seq(&["to", "string"])
+        || seq(&["to", "s"])
         || has("b")
         || has("encodeutf8")
-        || has("encode_")
         || has("freeze")
-        || has("to_s")
+}
+
+/// True when the leading literal interpolates a runtime value:
+/// a template literal, a Python f-string, a Ruby, PHP or Kotlin
+/// double-quoted string with a substitution.
+fn is_interpolated(raw: &str, literal: &str, ecosystem: &str) -> bool {
+    let trimmed = raw.trim_start();
+    let Some(quote_at) = trimmed.find(['"', '\'', '`']) else {
+        return false;
+    };
+    let prefix = &trimmed[..quote_at];
+    let quote = trimmed[quote_at..].chars().next();
+    let substitutes = |marker: char| {
+        literal.match_indices(marker).any(|(at, _)| {
+            literal[at + 1..]
+                .chars()
+                .next()
+                .is_some_and(|c| c == '{' || c == '_' || c.is_ascii_alphabetic())
+        })
+    };
+    match (ecosystem, quote) {
+        ("node", Some('`')) => literal.contains("${"),
+        ("py", _) => prefix.contains(['f', 'F']) && literal.contains('{'),
+        ("rb", Some('"' | '`')) => literal.contains("#{"),
+        ("php", Some('"')) => substitutes('$') || literal.contains("{$"),
+        ("kt", Some('"')) => substitutes('$'),
+        _ => false,
+    }
 }
 
 /// True when the call converts an encoded literal to bytes: the
@@ -1419,22 +1505,14 @@ fn map_entry(value: &str, key: &str) -> Option<(String, usize)> {
             (word.clone(), word.len())
         };
         let after = value[absolute + consumed..].trim_start();
-        let value_start = if let Some(tail) = after.strip_prefix("=>") {
-            tail.len() - tail.trim_start().len() + 2
-        } else if let Some(tail) = after.strip_prefix(':') {
-            tail.len() - tail.trim_start().len() + 1
-        } else {
+        let Some(tail) = after.strip_prefix("=>").or_else(|| after.strip_prefix(':')) else {
             search = absolute + consumed;
             continue;
         };
         if crate::token::table::fold(&candidate) == folded_key {
-            let value_text = value[absolute + consumed + value_start..].trim_start();
+            let value_text = tail.trim_start();
             if let Some((literal, _, _)) = leading_literal(value_text) {
-                let offset = absolute
-                    + consumed
-                    + value_start
-                    + (value_text.len() - value_text.trim_start().len());
-                return Some((literal, offset));
+                return Some((literal, value.len() - value_text.len()));
             }
         }
         search = absolute + consumed;

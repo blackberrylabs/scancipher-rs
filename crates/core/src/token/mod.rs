@@ -105,13 +105,27 @@ pub struct TokenFinding {
     /// redacted context. Set by the sink layer's secret findings; a
     /// token finding is never secret material. The kind names the
     /// material's role, the length is its byte count.
-    pub secret: Option<(String, u32)>,
+    pub secret: Option<SecretMaterial>,
     /// The line the classified value is born on, when the finding
     /// anchors elsewhere (a declaration-anchored finding whose value
     /// flows through a name): the duplicate collapse of the scan
     /// reads it, so a sink finding and an engine finding that name
     /// the same declared value keep one item.
     pub birth_line: Option<usize>,
+}
+
+/// The secret material of a finding: what the report may say about
+/// it, and where its bytes sit so no other surface repeats them.
+#[derive(Debug, Clone)]
+pub struct SecretMaterial {
+    /// The role the material plays.
+    pub kind: String,
+    /// Its byte count.
+    pub length: u32,
+    /// The byte ranges of the material in the file: the scan blanks
+    /// these bytes out of every excerpt and out of the stable-id
+    /// context.
+    pub ranges: Vec<std::ops::Range<usize>>,
 }
 
 /// The rule card of a token entry for the `--explain` surface:

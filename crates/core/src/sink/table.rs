@@ -609,4 +609,66 @@ mod tests {
             assert_eq!(row.args[8], "key", "{callee} key sits at k");
         }
     }
+
+    /// Every libsodium row, checked against the prototypes of
+    /// https://doc.libsodium.org.
+    #[test]
+    fn libsodium_rows_match_the_documented_prototypes() {
+        let documented: &[(&str, &[&str])] = &[
+            (
+                "crypto_secretbox_easy",
+                &["data", "data", "data", "nonce", "key"],
+            ),
+            (
+                "crypto_box_easy",
+                &["data", "data", "data", "nonce", "data", "key"],
+            ),
+            ("randombytes_buf_deterministic", &["data", "data", "seed"]),
+            ("crypto_sign_seed_keypair", &["data", "data", "seed"]),
+        ];
+        for (callee, roles) in documented {
+            let row = ApiTable::shared()
+                .calls
+                .iter()
+                .find(|row| row.raw == *callee)
+                .unwrap_or_else(|| panic!("the {callee} row exists"));
+            assert_eq!(row.args, *roles, "{callee}");
+        }
+    }
+
+    /// Go's `ecdsa.GenerateKey(c elliptic.Curve, r io.Reader)`.
+    #[test]
+    fn go_ecdsa_row_follows_the_source_signature() {
+        let row = ApiTable::shared()
+            .calls
+            .iter()
+            .find(|row| row.raw == "ecdsa.GenerateKey")
+            .expect("the row exists");
+        assert_eq!(row.signature, "GenerateKey(c, r)");
+        assert_eq!(row.args, ["params", "source"]);
+    }
+
+    /// Every cited source is one well-formed https URL, and the file
+    /// claims no retrieval date after the day of the review.
+    #[test]
+    fn sources_are_well_formed_and_not_dated_in_the_future() {
+        for line in EMBEDDED_API_ROLES.lines() {
+            if let Some((_, rest)) = line.split_once("url = \"") {
+                let url = rest.split('"').next().unwrap_or("");
+                let host = url.strip_prefix("https://").unwrap_or("");
+                assert!(
+                    host.split('/').next().is_some_and(|h| h.contains('.'))
+                        && !host.contains("//")
+                        && !url.contains(char::is_whitespace),
+                    "malformed source URL: {url}"
+                );
+            }
+        }
+        for word in EMBEDDED_API_ROLES.split(|c: char| !c.is_ascii_digit() && c != '-') {
+            let date = word.trim_matches('-');
+            if date.len() == 10 && date.starts_with("20") && date.matches('-').count() == 2 {
+                assert!(date <= "2026-12-07", "retrieval date in the future: {date}");
+            }
+        }
+    }
 }

@@ -522,8 +522,8 @@ source = "go-cipher"
 [[call]]
 ecosystems = ["go"]
 callee = "ecdsa.GenerateKey"
-signature = "GenerateKey(rand, curve)"
-args = ["source", "block"]
+signature = "GenerateKey(c, r)"
+args = ["params", "source"]
 source = "go-ecdsa"
 
 [[prng]]
@@ -1089,6 +1089,7 @@ source = "rfc6238"
 [[secret_name]]
 family = "seed"
 names = ["seed"]
+exclude = ["source", "env", "file", "path", "name", "header", "cache"]
 min_length = 8
 accept_word_chains = false
 provenance = ["literal", "byte-array", "decoded-literal"]
@@ -1131,7 +1132,7 @@ source = "rfc7519"
 [[secret_name]]
 family = "default-credential"
 names = ["default", "fallback"]
-exclude = ["cache", "sort", "header", "field", "column", "name"]
+exclude = ["cache", "sort", "header", "field", "column", "label", "name"]
 min_length = 12
 accept_word_chains = true
 with = ["key", "secret", "password", "token"]
@@ -1141,7 +1142,7 @@ source = "nist-sp800-57pt1r5"
 [[secret_name]]
 family = "declared-key-material"
 names = ["key"]
-exclude = ["cache", "sort", "header", "field", "column", "name"]
+exclude = ["cache", "sort", "header", "field", "column", "label", "name"]
 min_length = 12
 accept_word_chains = false
 require = "digits"
@@ -1151,7 +1152,7 @@ source = "nist-sp800-57pt1r5"
 [[secret_name]]
 family = "map-key-material"
 names = ["key", "keys", "secret", "seed", "psk", "dek"]
-exclude = ["cache", "sort", "header", "field", "column", "name", "alias"]
+exclude = ["cache", "sort", "header", "field", "column", "label", "name", "alias"]
 min_length = 8
 accept_word_chains = true
 provenance = ["map-literal"]
@@ -1198,7 +1199,7 @@ anchor = "birth"
 
 [[fact]]
 role = "seed"
-provenance = ["literal", "decoded-literal", "byte-array", "constant", "clock", "counter"]
+provenance = ["literal", "converted-literal", "decoded-literal", "byte-array", "constant", "clock", "counter"]
 category = "insecure-randomness"
 severity = "medium"
 cwe = "CWE-338"

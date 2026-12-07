@@ -24,7 +24,7 @@ use super::table::ApiTable;
 use crate::models::{PqcState, Severity};
 use crate::rules::Profile;
 use crate::token::walk::{FileFacts, line_index, line_starts, tokenize};
-use crate::token::{TokenFinding, TokenTable};
+use crate::token::{SecretMaterial, TokenFinding, TokenTable};
 use crate::tree::{Grammar, discriminate::Discrimination};
 
 /// The ecosystem of a grammar: how the table's rows address the ten
@@ -98,41 +98,21 @@ pub(crate) fn analyze(
     // instance; a generator call marks its identifier arguments as
     // holding its output.
     let mut prng_filled: HashMap<String, usize> = HashMap::new();
-    let instances: Vec<String> = registry
-        .decls
-        .iter()
-        .filter(|(_, decls)| {
-            let Some(decl) = decls.last() else {
-                return false;
-            };
-            // The declaration's right side must BE a Random-family
-            // constructor: its last callee token is `random`, without
-            // a secure or system word - `SecureRandom`,
-            // `secrets.SystemRandom` and `RandomNumberGenerator`
-            // stay out.
-            let value = decl.value.trim();
-            let Some(open) = value.find('(') else {
-                return false;
-            };
-            let tokens = tokenize(&value[..open]);
-            let last = tokens.last().cloned().unwrap_or_default();
-            let set: HashSet<&str> = tokens.iter().map(|t| t.as_str()).collect();
-            last == "random"
-                && !set.contains("secure")
-                && !set.contains("crypto")
-                && !set.contains("secrets")
-                && !set.contains("system")
-        })
-        .map(|(name, _)| name.clone())
-        .collect();
-    for name in &instances {
-        if let Some(decl) = registry
-            .decls
-            .get_mut(name)
-            .and_then(|decls| decls.last_mut())
-        {
-            decl.prng_instance = true;
-        }
+    for decl in registry.decls.values_mut().flatten() {
+        // The declaration's right side must BE a Random-family
+        // constructor: its last callee token is `random`, without a
+        // secure or system word - `SecureRandom`,
+        // `secrets.SystemRandom` and `RandomNumberGenerator` stay
+        // out.
+        let value = decl.value.trim();
+        let Some(open) = value.find('(') else {
+            continue;
+        };
+        let tokens = tokenize(&value[..open]);
+        decl.prng_instance = tokens.last().is_some_and(|last| last == "random")
+            && !tokens
+                .iter()
+                .any(|t| matches!(t.as_str(), "secure" | "crypto" | "secrets" | "system"));
     }
     for call in &facts.calls {
         let callee_set = call_token_set(&call.callee, &call.span, call.open, &alias_pairs);
@@ -149,14 +129,18 @@ pub(crate) fn analyze(
         }
     }
     for (name, offset) in &prng_filled {
-        // The generator fills the declaration the code can see at
-        // the fill site, not a later shadow: every declaration of
-        // the name at or before the fill offset - the walk records
-        // a `byte[] buf` declaration twice (statement and
-        // declarator) - holds the generator's output.
+        // The generator fills the declarations the code can see at
+        // the fill site: every one of the name, at or before the
+        // fill, in the visible scope (the walk records a `byte[] buf`
+        // declaration twice, statement and declarator). A
+        // declaration of the same name in a sibling function is not
+        // filled.
+        let Some(scope) = registry.visible_scope(name, *offset) else {
+            continue;
+        };
         if let Some(decls) = registry.decls.get_mut(name) {
             for decl in decls.iter_mut() {
-                if decl.span.start <= *offset {
+                if decl.span.start <= *offset && decl.scope == scope {
                     decl.prng_filled = Some(*offset);
                 }
             }
@@ -225,18 +209,16 @@ pub(crate) fn analyze(
         }
     }
     for (name, offset) in &secure_filled {
+        // Same visibility rule as the generator marks above.
+        let Some(scope) = registry.visible_scope(name, *offset) else {
+            continue;
+        };
         if let Some(decls) = registry.decls.get_mut(name) {
             for decl in decls.iter_mut() {
-                if decl.span.start <= *offset {
-                    // A non-crypto generator fill is a fact; only a
-                    // secure fill neutralizes. Every visible
-                    // declaration of the name is marked: the walk
-                    // records one declaration as two facts
-                    // (statement and declarator), and the reader
-                    // may resolve through either.
-                    if decl.prng_filled.is_none() {
-                        decl.secure_filled = true;
-                    }
+                // A non-crypto generator fill is a fact; only a
+                // secure fill neutralizes.
+                if decl.span.start <= *offset && decl.scope == scope && decl.prng_filled.is_none() {
+                    decl.secure_filled = true;
                 }
             }
         }
@@ -321,6 +303,7 @@ pub(crate) fn analyze(
                     emit_role_fact(
                         role,
                         &value,
+                        &registry.material.take(),
                         trimmed,
                         arg_offset,
                         table,
@@ -339,6 +322,7 @@ pub(crate) fn analyze(
                         emit_role_fact(
                             role,
                             &value,
+                            &registry.material.take(),
                             &value_text,
                             value_offset,
                             table,
@@ -400,11 +384,14 @@ pub(crate) fn analyze(
                 aliases: &aliases,
             }
             .classify(right.trim(), assign.span.start);
+            let right = right.trim().trim_end_matches(';');
+            let value_offset = assign.span.start + assign.text.rfind(right).unwrap_or(0);
             emit_role_fact(
                 &row.role,
                 &value,
-                right.trim(),
-                assign.span.start,
+                &registry.material.take(),
+                right,
+                value_offset,
                 table,
                 profile,
                 &starts,
@@ -508,10 +495,15 @@ pub(crate) fn analyze(
                             if !family_gate(family, &literal) {
                                 continue;
                             }
+                            let at = decl.span.start + decl.value_offset + offset;
                             push_secret(
                                 &family.family,
                                 literal.len() as u32,
-                                decl.span.start + decl.value_offset + offset,
+                                secret_ranges(
+                                    text,
+                                    std::slice::from_ref(&(at..at + literal.len() + 2)),
+                                ),
+                                at,
                                 &starts,
                                 text,
                                 &mut out,
@@ -535,9 +527,13 @@ pub(crate) fn analyze(
                 // line that names the slot - the same anchor
                 // discipline the engine's own secret-binding
                 // analysis uses.
+                let start = decl.span.start + decl.value_offset;
+                let mut regions = registry.material.take();
+                regions.push(start..start + decl.value.len());
                 push_secret(
                     &family.family,
                     value.length,
+                    secret_ranges(text, &regions),
                     decl.span.start,
                     &starts,
                     text,
@@ -698,7 +694,15 @@ fn write_shape(ecosystem: &str, callee_set: &[String]) -> Option<WriteShape> {
         &["get", "bytes"],
         &["urandom"],
     ];
-    if FILLS.iter().any(|seq| contains_seq(callee_set, seq)) {
+    // `Encoding.UTF8.GetBytes(secret)` converts its argument: the
+    // one `GetBytes` that writes nothing.
+    let encoder = callee_set.iter().any(|t| {
+        matches!(
+            t.as_str(),
+            "encoding" | "utf" | "utf8" | "ascii" | "unicode"
+        )
+    });
+    if !encoder && FILLS.iter().any(|seq| contains_seq(callee_set, seq)) {
         return Some(WriteShape::Fill);
     }
     // Go copy(dst, src): the builtin, destination first.
@@ -945,11 +949,7 @@ fn named_values_of(arg: &str, name: &str) -> Vec<(String, usize)> {
             let end = value_text.find([',', ']', '}']).unwrap_or(value_text.len());
             out.push((
                 value_text[..end].trim().to_string(),
-                absolute
-                    + consumed
-                    + (trimmed.len() - after.len())
-                    + separator
-                    + (value_text.len() - value_text.trim_start().len()),
+                trimmed.len() - value_text.len(),
             ));
         }
         search = absolute + consumed;
@@ -1007,6 +1007,7 @@ fn map_entries(value: &str) -> Vec<(String, usize)> {
 fn emit_role_fact(
     role: &str,
     value: &Value,
+    material: &[Range<usize>],
     raw: &str,
     arg_offset: usize,
     table: &'static ApiTable,
@@ -1041,6 +1042,8 @@ fn emit_role_fact(
                 return;
             }
             let birth = value.birth.unwrap_or(arg_offset);
+            let mut regions = material.to_vec();
+            regions.push(arg_offset..arg_offset + raw.len());
             push_secret_arg(
                 fact,
                 birth,
@@ -1049,6 +1052,7 @@ fn emit_role_fact(
                 role,
                 Some(source_line),
                 value.length,
+                secret_ranges(text, &regions),
                 out,
                 seen,
             );
@@ -1258,7 +1262,7 @@ fn push_fact(
     out.push(TokenFinding {
         line,
         column: column_of(text, starts, anchor),
-        span: anchor..anchor + value_len(value),
+        span: window(text, anchor, value_len(value)),
         rule_id: rule,
         title,
         severity: fact.severity,
@@ -1282,6 +1286,7 @@ fn push_fact(
 fn push_secret(
     family: &str,
     length: u32,
+    ranges: Vec<Range<usize>>,
     anchor: usize,
     starts: &[usize],
     text: &str,
@@ -1303,6 +1308,7 @@ fn push_secret(
         family,
         None,
         length,
+        ranges,
         out,
         seen,
     );
@@ -1320,6 +1326,7 @@ fn push_secret_arg(
     subject: &str,
     source_line: Option<usize>,
     length: u32,
+    ranges: Vec<Range<usize>>,
     out: &mut Vec<TokenFinding>,
     seen: &mut HashSet<(usize, String)>,
 ) {
@@ -1330,13 +1337,22 @@ fn push_secret_arg(
         fact.category.to_uppercase()
     );
     if !seen.insert((line, rule.clone())) {
+        // A second secret on the same line and rule is one finding,
+        // but its bytes must be blanked all the same.
+        if let Some(secret) = out
+            .iter_mut()
+            .find(|finding| finding.line == line && finding.rule_id == rule)
+            .and_then(|finding| finding.secret.as_mut())
+        {
+            secret.ranges.extend(ranges);
+        }
         return;
     }
     let birth_line = source_line.filter(|source| *source != line);
     out.push(TokenFinding {
         line,
         column: column_of(text, starts, anchor),
-        span: anchor..anchor + 40,
+        span: window(text, anchor, 40),
         rule_id: rule,
         title: format!("Hardcoded cryptographic material: {subject}"),
         severity: fact.severity,
@@ -1349,7 +1365,11 @@ fn push_secret_arg(
         migration: None,
         breakable_today: false,
         reference: None,
-        secret: Some((format!("hardcoded-{subject}"), length)),
+        secret: Some(SecretMaterial {
+            kind: format!("hardcoded-{subject}"),
+            length,
+            ranges,
+        }),
         birth_line,
     });
 }
@@ -1374,7 +1394,7 @@ fn push_key_size(
     out.push(TokenFinding {
         line,
         column: column_of(text, starts, anchor),
-        span: anchor..anchor + 24,
+        span: window(text, anchor, 24),
         rule_id: rule,
         title: crate::token::title("short-key", algorithm),
         severity: fact.severity,
@@ -1407,6 +1427,51 @@ fn value_len(value: &Value) -> usize {
         .map(|literal| literal.len())
         .unwrap_or(40)
         .clamp(8, 80)
+}
+
+/// The evidence window from an anchor: at most `length` bytes, cut at
+/// the end of the text and on a character boundary.
+fn window(text: &str, anchor: usize, length: usize) -> Range<usize> {
+    let start = anchor.min(text.len());
+    let mut end = start.saturating_add(length).min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    start..end.max(start)
+}
+
+/// The byte ranges of the material inside the regions it was read
+/// from: the contents of their string literals, or, when none holds
+/// one (a byte-array initializer), the regions themselves.
+fn secret_ranges(text: &str, regions: &[Range<usize>]) -> Vec<Range<usize>> {
+    /// Literals that name an encoding, not the material.
+    const ENCODINGS: &[&str] = &["utf8", "utf-8", "UTF-8", "ascii", "base64", "base64url"];
+    let mut out = Vec::new();
+    for region in regions {
+        let Some(slice) = text.get(region.clone()) else {
+            continue;
+        };
+        let mut at = 0usize;
+        while let Some(found) = slice[at..].find(['"', '\'', '`']) {
+            let open = at + found;
+            match leading_literal(&slice[open..]) {
+                Some((content, end, _)) => {
+                    if content.len() >= 4 && !ENCODINGS.contains(&content.as_str()) {
+                        let start = region.start + open + 1;
+                        out.push(start..start + content.len());
+                    }
+                    at = open + end;
+                }
+                None => at = open + 1,
+            }
+        }
+    }
+    if out.is_empty() {
+        // The first region is the declaration the value came from,
+        // when it was followed through a name.
+        out.extend(regions.first().cloned());
+    }
+    out
 }
 
 /// The 1-based column of a byte offset.
