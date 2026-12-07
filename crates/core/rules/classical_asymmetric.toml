@@ -47,6 +47,16 @@ replacement = "ML-DSA-65"
 cwe = "CWE-328"
 migration = "ML-DSA-65"
 
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
+
 [[rule]]
 id = "RSA-LIB"
 category = "quantum-risk"
@@ -73,6 +83,16 @@ replacement = "ML-DSA-65"
 cwe = "CWE-328"
 migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
 
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
+
 [[rule.alternatives]]
 algorithm = "SLH-DSA"
 condition = "certification or very long-lived signatures"
@@ -90,6 +110,16 @@ recommendation = "ECDH falls to a quantum adversary. Move key agreement to the X
 replacement = "X25519MLKEM768"
 cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768"
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
 
 [[rule.alternatives]]
 algorithm = "ML-KEM-1024"
@@ -134,6 +164,16 @@ recommendation = "X25519 is excellent against classical adversaries and still fa
 replacement = "X25519MLKEM768"
 cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768"
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
 
 [[rule]]
 id = "RSA-SIZE"

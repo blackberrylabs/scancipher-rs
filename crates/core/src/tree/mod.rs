@@ -1,24 +1,30 @@
 //! Syntax-tree pass over prefiltered candidate files
-//! (docs/arbitration-syntax-tree.md, phases 1 and 6).
+//! (docs/arbitration-syntax-tree.md, sections 1, 5 and 6).
 //!
 //! The tree confirms, enriches or suppresses what the regex
 //! prefilter already found; it never goes looking on its own, so it
-//! runs only on files the prefilter kept. Phase 1 is the plumbing:
-//! the pass parses and discards, no finding changes, and the
-//! fallback is total - a file with no grammar, a parse that runs
-//! past the timeout or a tree contaminated with `ERROR` nodes
-//! above the threshold yields "no opinion" and the regex-only
-//! result stands, so the engine is never worse than the line
-//! engine on any file.
+//! runs only on files the prefilter kept. Phase 2 adds the
+//! discrimination analysis (a): a finding whose matched span sits
+//! inside a comment, or inside a prose string - an argument of a
+//! logging, printing or formatting call, or a standalone message -
+//! is suppressed when its rule opts in through `[rule.tree]`, and a
+//! receiver use duplicates its declaration's detection of the same
+//! rule collapses there. The fallback is total - a file with no
+//! grammar, a parse that runs past the timeout or a tree
+//! contaminated with `ERROR` nodes above the threshold yields "no
+//! opinion" and the regex-only result stands, so the engine is
+//! never worse than the line engine on any file.
 
+mod discriminate;
 mod registry;
 
-use std::ops::ControlFlow;
+use std::ops::{ControlFlow, Range};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use tree_sitter::{ParseOptions, ParseState, Parser, Point, Tree};
 
+use discriminate::{Context, Discrimination, collect};
 pub use registry::Grammar;
 
 /// Parse timeout per file: a file that cannot be parsed in time
@@ -70,13 +76,119 @@ pub fn grammar_for(bucket: &str, extension: Option<&str>) -> Option<Grammar> {
     }
 }
 
-/// Phase 1 tree pass over one prefiltered candidate file: parse
-/// and discard. The captures of the embedded query are not read
-/// yet - no finding changes in this phase - but the file count is
-/// recorded so the plumbing tests can assert the gate.
-pub(crate) fn parse_file(grammar: Grammar, text: &str) {
+/// Tree pass over one prefiltered candidate file (phase 2). The
+/// file is parsed whenever its bucket has a grammar - the
+/// candidates-only gate is a phase 1 property the parsed-file
+/// count pins - and the discrimination query runs only when the
+/// caller has opted-in matches to arbitrate, so the analysis cost
+/// is paid only when it can change a finding. None is "no
+/// opinion": no grammar (the caller checks), a parse that ran
+/// past the timeout, a tree contaminated past the threshold, or
+/// no rule that opted in. The caller keeps its regex-only result.
+pub(crate) fn analyze_file(
+    grammar: Grammar,
+    text: &str,
+    with_query: bool,
+) -> Option<Discrimination> {
     FILES_PARSED.fetch_add(1, Ordering::Relaxed);
-    let _tree = parse(grammar, text, PARSE_TIMEOUT);
+    let tree = parse(grammar, text, PARSE_TIMEOUT)?;
+    if !with_query {
+        return None;
+    }
+    Some(collect(grammar, &tree, text))
+}
+
+/// Arbitrate the line matches of one file against its
+/// discrimination analysis: drop the matches whose rule opted in
+/// for the context they sit in (a comment, a prose string), then
+/// collapse the receiver uses whose declaration already carries
+/// the same rule's detection. Matches of rules without a tree
+/// block, and every match when there is no opinion, stand
+/// untouched, in the same order.
+pub(crate) fn arbitrate<'a>(
+    analysis: Option<&Discrimination>,
+    matches: Vec<(usize, crate::rules::LineMatch<'a>)>,
+    text: &str,
+) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
+    let Some(analysis) = analysis else {
+        return matches;
+    };
+    let starts = line_starts(text);
+    let spans: Vec<Range<usize>> = matches
+        .iter()
+        .map(|(index, line_match)| {
+            let start = starts.get(*index).copied().unwrap_or(0) + line_match.span.0;
+            start..start + (line_match.span.1 - line_match.span.0)
+        })
+        .collect();
+    // Pass 1: the string and comment suppression of the rules that
+    // opted in. The other rules never consult the tree.
+    let kept: Vec<bool> = matches
+        .iter()
+        .zip(&spans)
+        .map(|((_, line_match), span)| {
+            let Some(spec) = &line_match.rule.rule.tree else {
+                return true;
+            };
+            match analysis.context(span.clone()) {
+                Context::Comment => !spec.suppress_in.iter().any(|c| c == "comment"),
+                Context::Prose => !spec.suppress_in.iter().any(|c| c == "string"),
+                Context::Code | Context::KeptString => true,
+            }
+        })
+        .collect();
+    // Pass 2: the receiver collapse, only for the rules that opted
+    // in and only on code matches - a receiver is an identifier.
+    // The declaration's own finding must have survived pass 1: a
+    // prose-suppressed mention does not anchor a collapse.
+    let mut collapsed = vec![false; matches.len()];
+    for index in 0..matches.len() {
+        if !kept[index] || collapsed[index] {
+            continue;
+        }
+        let rule = &matches[index].1.rule.rule;
+        if rule.tree.is_none() || analysis.context(spans[index].clone()) != Context::Code {
+            continue;
+        }
+        let same_rule: Vec<Range<usize>> = (0..matches.len())
+            .filter(|&other| {
+                kept[other]
+                    && !collapsed[other]
+                    && other != index
+                    && matches[other].1.rule.rule.id == rule.id
+            })
+            .map(|other| spans[other].clone())
+            .collect();
+        if analysis.receiver_duplicates_declaration(spans[index].clone(), text, &same_rule) {
+            collapsed[index] = true;
+        }
+    }
+    let keep: Vec<bool> = (0..matches.len())
+        .map(|index| kept[index] && !collapsed[index])
+        .collect();
+    let mut out = Vec::with_capacity(matches.len());
+    for ((index, line_match), keep) in matches.into_iter().zip(keep) {
+        if keep {
+            out.push((index, line_match));
+        }
+    }
+    out
+}
+
+/// The byte offset of every line of the text, indexed the way
+/// `str::lines` numbers them: a match's line-relative span maps to
+/// its file span by shifting with the line's start. A `\r` before
+/// the newline belongs to the line in `split` but not in `lines`,
+/// which only shrinks the line from its end, so the offsets of
+/// every prefix agree.
+fn line_starts(text: &str) -> Vec<usize> {
+    let mut starts = Vec::with_capacity(64);
+    let mut position = 0;
+    for line in text.split('\n') {
+        starts.push(position);
+        position += line.len() + 1;
+    }
+    starts
 }
 
 /// Files handed to the parser since process start: the

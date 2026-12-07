@@ -1,9 +1,38 @@
-;; Minimal phase 1 query (docs/arbitration-syntax-tree.md,
-;; section 5): capture the string and comment nodes the
-;; discrimination analysis (a) will classify findings into. The
-;; node kinds are frozen by the pinned grammar version; renaming
-;; one fails the query tests, not a scan.
+;; Context query of the tree pass
+;; (docs/arbitration-syntax-tree.md, sections 5a and 6). Phase 2
+;; adds the discrimination captures: the string and comment nodes a
+;; finding is classified into, the argument lists of calls whose
+;; names mark them as logging, printing or formatting (their
+;; string arguments are prose), and the receiver and declaration
+;; shapes the receiver-attribution collapse reads. The node kinds
+;; are frozen by the pinned grammar version; renaming one fails
+;; the query tests, not a scan. The prose-call allowlist lives
+;; here, as data: a call name that does not match it keeps its
+;; string arguments, whatever the API is - the crypto calls
+;; (Cipher.getInstance, KeyPairGenerator.getInstance...) are kept
+;; without ever being enumerated. Java has no standalone string
+;; statement, so only the call shapes classify prose.
 
 (string_literal) @string
 (line_comment) @comment
 (block_comment) @comment
+
+;; Every call's argument container, prose or not: a string inside a
+;; call nested in a prose call belongs to the inner call, and the
+;; minimal containing argument list decides which call a string
+;; argument belongs to.
+(method_invocation arguments: (argument_list) @call.args)
+
+;; log.debug(...), System.out.println(...), String.format(...):
+;; the receiver is arbitrary, the method name carries the
+;; semantics.
+(method_invocation
+  name: (identifier) @prose.fn
+  arguments: (argument_list) @prose.args
+  (#match? @prose.fn "^(?i)(print|println|printf|format|log|debug|info|warn|warning|error|err|fatal|trace|severe|config|fine|finer|finest)$"))
+
+;; Receiver attribution: obj.method(...), and Type name =
+;; initializer declarations (locals and fields share the
+;; variable_declarator node).
+(method_invocation object: (identifier) @receiver)
+(variable_declarator name: (identifier) @decl.name) @decl

@@ -25,6 +25,16 @@ recommendation = "Good: ML-KEM is the NIST standard for key encapsulation. Prefe
 replacement = "ML-KEM"
 referential = "NIST"
 
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
+
 [[rule]]
 id = "PQC-DSA"
 category = "pqc-detected"
@@ -36,6 +46,16 @@ title = "ML-DSA (FIPS 204) in use"
 recommendation = "Good: ML-DSA is the NIST standard for general signatures."
 replacement = "ML-DSA"
 referential = "NIST"
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
 
 [[rule]]
 id = "PQC-SLH"
@@ -49,6 +69,16 @@ recommendation = "Good: SLH-DSA is the hash-based NIST signature standard, suite
 replacement = "SLH-DSA"
 referential = "NIST"
 
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
+
 [[rule]]
 id = "PQC-KYBER"
 category = "pqc-detected"
@@ -60,6 +90,16 @@ title = "Kyber: round-3 name of ML-KEM"
 recommendation = "Kyber is the pre-standardization name of ML-KEM. Rename to ML-KEM and align the implementation with FIPS 203."
 replacement = "ML-KEM"
 referential = "NIST"
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
 
 [[rule]]
 id = "PQC-DILITHIUM"
@@ -73,6 +113,16 @@ recommendation = "Dilithium is the pre-standardization name of ML-DSA. Rename to
 replacement = "ML-DSA"
 referential = "NIST"
 
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
+
 [[rule]]
 id = "PQC-SPHINCS"
 category = "pqc-detected"
@@ -84,6 +134,16 @@ title = "SPHINCS+: round-3 name of SLH-DSA"
 recommendation = "SPHINCS+ is the pre-standardization name of SLH-DSA. Rename to SLH-DSA and align the implementation with FIPS 205."
 replacement = "SLH-DSA"
 referential = "NIST"
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
 
 [[rule]]
 id = "PQC-FALCON"
@@ -97,6 +157,16 @@ recommendation = "Falcon is selected by NIST but FIPS 206 is not published yet. 
 replacement = "FN-DSA (when published)"
 referential = "NIST"
 
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
+
 [[rule]]
 id = "PQC-LIBOQS"
 category = "pqc-detected"
@@ -107,6 +177,16 @@ pattern = '(?i)\bliboqs\b|\boqs\b|\boqs[_-]'
 title = "liboqs: research post-quantum library"
 recommendation = "liboqs is a research library, not a certified implementation. Validate it against FIPS 203/204/205 before production use."
 replacement = "FIPS 203/204/205 implementations"
+
+[rule.tree]
+# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# the match is an algorithm name that legitimately appears in prose
+# (a log line, a comment), so a finding inside a comment or a
+# prose string is suppressed; a crypto-API argument and real code
+# stay findings.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
 
 [[rule]]
 id = "PQC-CIRCL"

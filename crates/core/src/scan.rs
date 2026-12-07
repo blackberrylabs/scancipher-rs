@@ -416,23 +416,12 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     if !engine.may_match(language, &text) {
         return FileOutcome::Scanned(items);
     }
-    // Tree pass, phase 1 plumbing (docs/arbitration-syntax-tree.md,
-    // section 6): only files the prefilter kept reach the parser -
-    // the tree confirms, enriches or suppresses what the regex
-    // already found, it never goes looking on its own. Phase 1
-    // parses and discards: no finding changes, the parsed-file
-    // count is recorded internally for the plumbing tests. A bucket
-    // without a grammar (config, material) and a file that fails to
-    // parse yield "no opinion" and the regex-only result stands.
-    // The 10 MB size cap is already enforced above, before reading.
-    #[cfg(feature = "tree")]
-    if let Some(grammar) =
-        crate::tree::grammar_for(language, path.extension().and_then(|e| e.to_str()))
-    {
-        crate::tree::parse_file(grammar, &text);
-    }
-    for (index, line) in text.lines().enumerate() {
-        let line_number = index as u32 + 1;
+    let lines: Vec<&str> = text.lines().collect();
+    // The line matches of the file with their line index: the tree
+    // pass arbitrates them as a set - the receiver collapse reads
+    // findings against each other - before any item is built.
+    let mut matched: Vec<(usize, crate::rules::LineMatch)> = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
         if is_comment(language, line) {
             continue;
         }
@@ -448,128 +437,159 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             if language == "material" && !rule.secret && rule.category != "versioned-material" {
                 continue;
             }
-            // Profile severity override (specification 6.7):
-            // overrides only ever elevate.
-            let severity = profile.severity_override(rule).unwrap_or(rule.severity);
-            // Stable id context (specification 8.1): the normalized
-            // line - for a secret, with the matched span replaced by
-            // a fixed placeholder - and an occurrence index in line
-            // order. The line number stays in the location, out of
-            // the id.
-            let context = if line_match.secret.is_some() {
-                normalize_line(&redacted_line(line, line_match.span))
-            } else {
-                normalize_line(line)
-            };
-            let occurrence = {
-                let counter = occurrences
-                    .entry((rule.id.clone(), context.clone()))
-                    .or_insert(0);
-                let index = *counter;
-                *counter += 1;
-                index
-            };
-            // Secret rules: the matched text never leaves this loop.
-            // Evidence is redacted to (kind, length) - for PEM
-            // material, the length of the block body, not of the
-            // marker - and the stable id hash excludes the secret
-            // bytes unless a salt turns them into a truncated HMAC.
-            let (evidence, id) = match &line_match.secret {
-                Some((kind, length)) => {
-                    let length = if kind.starts_with("pem-") {
-                        material_length(&text, index)
-                    } else {
-                        *length
-                    };
-                    let fingerprint = match &config.secret_salt {
-                        None => None,
-                        Some(salt) => {
-                            if kind.starts_with("pem-") {
-                                // A PEM block fingerprints its body: the
-                                // salt detects a rotated key, the most
-                                // critical asset of the tool.
-                                Some(hmac_sha256_fingerprint(
-                                    salt,
-                                    material_body(&text, index).as_bytes(),
-                                ))
-                            } else {
-                                line_match
-                                    .secret_bytes
-                                    .as_deref()
-                                    .map(|bytes| hmac_sha256_fingerprint(salt, bytes.as_bytes()))
-                            }
-                        }
-                    };
-                    (
-                        Some(Evidence::Secret {
-                            kind: kind.clone(),
-                            length,
-                        }),
-                        // The id of a PEM block does not depend on its
-                        // size: a PKCS#8 body varies by a few bytes
-                        // between keys of the same strength, and the
-                        // id stays stable for the same slot. Rotation
-                        // detection is the salt's job: with a salt,
-                        // the fingerprint above is the HMAC of the
-                        // block body and changes with it.
-                        stable_id(
-                            &rule.id,
-                            &relative,
-                            &context,
-                            occurrence,
-                            Some((
-                                kind.as_str(),
-                                if kind.starts_with("pem-") { 0 } else { length },
-                            )),
-                            fingerprint.as_deref(),
-                        ),
-                    )
-                }
-                None => (
-                    Some(Evidence::Pattern {
-                        excerpt: line_match.excerpt.clone(),
-                    }),
-                    stable_id(&rule.id, &relative, &context, occurrence, None, None),
-                ),
-            };
-            let item = CryptoItem {
-                id,
-                rule_id: rule.id.clone(),
-                title: rule.title.clone(),
-                severity,
-                category: rule.category.clone(),
-                algorithm: rule.algorithm.clone(),
-                pqc: rule.pqc,
-                origin: Origin::FirstParty,
-                location: Location::Code {
-                    file: relative.clone(),
-                    line: line_number,
-                    column: line_match.column as u32,
-                },
-                recommendation: rule.recommendation.clone(),
-                cwe: rule.cwe.clone(),
-                referential: rule.referential.clone(),
-                evidence,
-                migration: rule.migration.clone(),
-                data_lifetime: if rule.pqc == PqcState::Vulnerable {
-                    Some(config.lifetime_of(&relative))
-                } else {
-                    None
-                },
-                migration_priority: if rule.pqc == PqcState::Vulnerable {
-                    Some(match config.lifetime_of(&relative) {
-                        DataLifetime::Long => MigrationPriority::High,
-                        DataLifetime::Unknown => MigrationPriority::Medium,
-                        DataLifetime::Short => MigrationPriority::Low,
-                    })
-                } else {
-                    None
-                },
-                breakable_today: rule.breakable_today,
-                alternatives: rule.alternatives.iter().map(alternative_of).collect(),
-            };
-            items.push(item);
+            matched.push((index, line_match));
         }
+    }
+    // Tree pass (docs/arbitration-syntax-tree.md, sections 5a and
+    // 6): only files the prefilter kept reach the parser - the tree
+    // confirms, enriches or suppresses what the regex already
+    // found, it never goes looking on its own. The discrimination
+    // analysis (a) suppresses a finding of an opted-in rule whose
+    // match sits in a comment or a prose string, and collapses a
+    // receiver use whose declaration already carries the same
+    // rule's detection. The query runs only when a matched rule
+    // opted in; the parse itself keeps the phase 1 gate, so every
+    // prefiltered candidate file is handed to the parser whatever
+    // its rules are. A bucket without a grammar (config, material)
+    // and a file that fails to parse yield "no opinion" and every
+    // match stands; with the feature off nothing here exists and
+    // the regex result is returned untouched. The 10 MB size cap
+    // is already enforced above, before reading.
+    #[cfg(feature = "tree")]
+    let matched = {
+        let grammar = crate::tree::grammar_for(language, path.extension().and_then(|e| e.to_str()));
+        let opted_in = matched
+            .iter()
+            .any(|(_, line_match)| line_match.rule.rule.tree.is_some());
+        let analysis =
+            grammar.and_then(|grammar| crate::tree::analyze_file(grammar, &text, opted_in));
+        crate::tree::arbitrate(analysis.as_ref(), matched, &text)
+    };
+    for (index, line_match) in matched {
+        let line = lines[index];
+        let line_number = index as u32 + 1;
+        let rule = &line_match.rule.rule;
+        // Profile severity override (specification 6.7):
+        // overrides only ever elevate.
+        let severity = profile.severity_override(rule).unwrap_or(rule.severity);
+        // Stable id context (specification 8.1): the normalized
+        // line - for a secret, with the matched span replaced by
+        // a fixed placeholder - and an occurrence index in line
+        // order. The line number stays in the location, out of
+        // the id.
+        let context = if line_match.secret.is_some() {
+            normalize_line(&redacted_line(line, line_match.span))
+        } else {
+            normalize_line(line)
+        };
+        let occurrence = {
+            let counter = occurrences
+                .entry((rule.id.clone(), context.clone()))
+                .or_insert(0);
+            let index = *counter;
+            *counter += 1;
+            index
+        };
+        // Secret rules: the matched text never leaves this loop.
+        // Evidence is redacted to (kind, length) - for PEM
+        // material, the length of the block body, not of the
+        // marker - and the stable id hash excludes the secret
+        // bytes unless a salt turns them into a truncated HMAC.
+        let (evidence, id) = match &line_match.secret {
+            Some((kind, length)) => {
+                let length = if kind.starts_with("pem-") {
+                    material_length(&text, index)
+                } else {
+                    *length
+                };
+                let fingerprint = match &config.secret_salt {
+                    None => None,
+                    Some(salt) => {
+                        if kind.starts_with("pem-") {
+                            // A PEM block fingerprints its body: the
+                            // salt detects a rotated key, the most
+                            // critical asset of the tool.
+                            Some(hmac_sha256_fingerprint(
+                                salt,
+                                material_body(&text, index).as_bytes(),
+                            ))
+                        } else {
+                            line_match
+                                .secret_bytes
+                                .as_deref()
+                                .map(|bytes| hmac_sha256_fingerprint(salt, bytes.as_bytes()))
+                        }
+                    }
+                };
+                (
+                    Some(Evidence::Secret {
+                        kind: kind.clone(),
+                        length,
+                    }),
+                    // The id of a PEM block does not depend on its
+                    // size: a PKCS#8 body varies by a few bytes
+                    // between keys of the same strength, and the
+                    // id stays stable for the same slot. Rotation
+                    // detection is the salt's job: with a salt,
+                    // the fingerprint above is the HMAC of the
+                    // block body and changes with it.
+                    stable_id(
+                        &rule.id,
+                        &relative,
+                        &context,
+                        occurrence,
+                        Some((
+                            kind.as_str(),
+                            if kind.starts_with("pem-") { 0 } else { length },
+                        )),
+                        fingerprint.as_deref(),
+                    ),
+                )
+            }
+            None => (
+                Some(Evidence::Pattern {
+                    excerpt: line_match.excerpt.clone(),
+                }),
+                stable_id(&rule.id, &relative, &context, occurrence, None, None),
+            ),
+        };
+        let item = CryptoItem {
+            id,
+            rule_id: rule.id.clone(),
+            title: rule.title.clone(),
+            severity,
+            category: rule.category.clone(),
+            algorithm: rule.algorithm.clone(),
+            pqc: rule.pqc,
+            origin: Origin::FirstParty,
+            location: Location::Code {
+                file: relative.clone(),
+                line: line_number,
+                column: line_match.column as u32,
+            },
+            recommendation: rule.recommendation.clone(),
+            cwe: rule.cwe.clone(),
+            referential: rule.referential.clone(),
+            evidence,
+            migration: rule.migration.clone(),
+            data_lifetime: if rule.pqc == PqcState::Vulnerable {
+                Some(config.lifetime_of(&relative))
+            } else {
+                None
+            },
+            migration_priority: if rule.pqc == PqcState::Vulnerable {
+                Some(match config.lifetime_of(&relative) {
+                    DataLifetime::Long => MigrationPriority::High,
+                    DataLifetime::Unknown => MigrationPriority::Medium,
+                    DataLifetime::Short => MigrationPriority::Low,
+                })
+            } else {
+                None
+            },
+            breakable_today: rule.breakable_today,
+            alternatives: rule.alternatives.iter().map(alternative_of).collect(),
+        };
+        items.push(item);
     }
     FileOutcome::Scanned(items)
 }

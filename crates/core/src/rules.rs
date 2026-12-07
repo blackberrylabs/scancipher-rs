@@ -17,7 +17,7 @@ use serde::Deserialize;
 use crate::models::{PqcState, Severity};
 
 /// Version of the embedded rule set, bumped when rules change behavior.
-pub const RULES_VERSION: &str = "2026-12.5";
+pub const RULES_VERSION: &str = "2026-12.6";
 
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
@@ -45,9 +45,9 @@ pub struct AlternativeSpec {
 /// (docs/arbitration-syntax-tree.md, section 5): `analysis` names
 /// the tree analysis that can confirm, enrich or suppress the
 /// rule's regex findings, `suppress_in` lists the node contexts a
-/// finding is suppressed in. Phase 1 parses and validates the
-/// table; no rule carries one yet, and the behavior of every
-/// existing rule is unchanged until one opts in.
+/// finding is suppressed in. Phase 2 opts the algorithm-name rules
+/// into the `discrimination` analysis; every rule without a block
+/// keeps its regex-only behavior.
 #[derive(Debug, Clone, Deserialize)]
 pub struct TreeSpec {
     /// Name of the tree analysis the rule opts into, a lowercase
@@ -1133,8 +1133,11 @@ replacement = "test"
 
     /// The optional `[rule.tree]` block parses and validates
     /// (arbitration section 5): the analysis name and the
-    /// suppressed contexts are checked at load time, and no
-    /// embedded rule carries one yet.
+    /// suppressed contexts are checked at load time. Phase 2 opts
+    /// the algorithm-name rules in; a rule whose evidence is the
+    /// matched literal itself - a secret or entropy rule - must
+    /// never carry one, and the opted-in set is frozen here so a
+    /// stray opt-in fails a test, not a scan.
     #[test]
     fn tree_block_parses_and_validates() {
         let spec: Rule = toml::from_str(&rule_toml(
@@ -1145,12 +1148,46 @@ replacement = "test"
         let tree = spec.tree.expect("the tree block deserializes");
         assert_eq!(tree.analysis, "jca_keypair");
         assert_eq!(tree.suppress_in, ["string", "comment"]);
-        // No embedded rule opts in: phase 1 changes no rule's
-        // behavior, so the block must stay absent from the rule
-        // set the engine loads.
+        // The rules opted into the phase 2 discrimination analysis.
+        let opted_in = [
+            "RSA-JWT",
+            "ECC-GENERIC",
+            "ECDH-GENERIC",
+            "X25519-GENERIC",
+            "PQC-KEM",
+            "PQC-DSA",
+            "PQC-SLH",
+            "PQC-KYBER",
+            "PQC-DILITHIUM",
+            "PQC-SPHINCS",
+            "PQC-FALCON",
+            "PQC-LIBOQS",
+        ];
+        let mut seen = 0;
         for rule in load_rules().expect("embedded rules load") {
-            assert!(rule.tree.is_none(), "rule {} opts into the tree", rule.id);
+            let Some(tree) = &rule.tree else {
+                continue;
+            };
+            seen += 1;
+            assert!(
+                opted_in.contains(&rule.id.as_str()),
+                "rule {} opts into the tree",
+                rule.id
+            );
+            assert_eq!(
+                tree.analysis, "discrimination",
+                "rule {} names an unknown analysis",
+                rule.id
+            );
+            // A rule whose evidence is the literal itself must never
+            // be suppressed by context: the finding IS the string.
+            assert!(
+                !rule.secret && rule.min_entropy.is_none(),
+                "rule {} carries secret or entropy evidence",
+                rule.id
+            );
         }
+        assert_eq!(seen, opted_in.len(), "an opted-in rule went missing");
     }
 
     /// A malformed analysis name or an unknown suppressed context
