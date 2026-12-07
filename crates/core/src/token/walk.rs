@@ -73,7 +73,11 @@ fn kind_sets(grammar: Grammar) -> KindSets {
                 "local_variable_declaration",
                 "const_declaration",
             ],
-            functions: &["method_declaration", "constructor_declaration", "lambda_expression"],
+            functions: &[
+                "method_declaration",
+                "constructor_declaration",
+                "lambda_expression",
+            ],
         },
         Grammar::Kotlin => KindSets {
             identifiers: &["identifier"],
@@ -308,15 +312,15 @@ pub(crate) fn walk(
             // type-before-name (C, Java) both land on one of them.
             let mut params = Vec::new();
             for index in 0..node.child_count() {
-                let Some(child) = node.child(index) else { continue };
+                let Some(child) = node.child(index) else {
+                    continue;
+                };
                 if !child.kind().contains("parameter") {
                     continue;
                 }
                 let start = child.start_byte();
                 let end = child.end_byte();
-                params.extend(parameter_names(
-                    text.get(start..end).unwrap_or(""),
-                ));
+                params.extend(parameter_names(text.get(start..end).unwrap_or("")));
             }
             facts.functions.push(FunctionFact { span, params });
         } else if kinds.identifiers.contains(&node.kind()) {
@@ -404,8 +408,7 @@ pub(crate) fn parameter_names(raw: &str) -> Vec<String> {
         let words: Vec<&str> = part
             .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$')
             .filter(|word| {
-                !word.is_empty()
-                    && word.chars().next().is_some_and(|c| !c.is_ascii_digit())
+                !word.is_empty() && word.chars().next().is_some_and(|c| !c.is_ascii_digit())
             })
             .collect();
         if let Some(first) = words.first() {

@@ -1938,9 +1938,23 @@ impl BucketFilter {
             if literal.len() < 6
                 || matches!(
                     literal.to_ascii_lowercase().as_str(),
-                    "random" | "seal" | "open" | "start" | "init" | "make" | "fill"
-                        | "digest" | "sign" | "rand" | "from" | "nextint" | "nextlong"
-                        | "nextfloat" | "nextdouble" | "nextgaussian" | "nextboolean"
+                    "random"
+                        | "seal"
+                        | "open"
+                        | "start"
+                        | "init"
+                        | "make"
+                        | "fill"
+                        | "digest"
+                        | "sign"
+                        | "rand"
+                        | "from"
+                        | "nextint"
+                        | "nextlong"
+                        | "nextfloat"
+                        | "nextdouble"
+                        | "nextgaussian"
+                        | "nextboolean"
                 )
             {
                 continue;

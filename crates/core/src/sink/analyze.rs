@@ -17,16 +17,15 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use super::provenance::{
-    arg_identifier, args_are_list, byte_array_of, comment_end, covers, int_literal,
-    leading_literal, split_args_opts, split_assignment, Classifier, Decl, Kind, Registry,
-    Value,
+    Classifier, Decl, Kind, Registry, Value, arg_identifier, args_are_list, byte_array_of,
+    comment_end, covers, int_literal, leading_literal, split_args_opts, split_assignment,
 };
 use super::table::ApiTable;
 use crate::models::{PqcState, Severity};
 use crate::rules::Profile;
-use crate::token::walk::{line_index, line_starts, tokenize, FileFacts};
+use crate::token::walk::{FileFacts, line_index, line_starts, tokenize};
 use crate::token::{TokenFinding, TokenTable};
-use crate::tree::{discriminate::Discrimination, Grammar};
+use crate::tree::{Grammar, discriminate::Discrimination};
 
 /// The ecosystem of a grammar: how the table's rows address the ten
 /// buckets.
@@ -103,14 +102,18 @@ pub(crate) fn analyze(
         .decls
         .iter()
         .filter(|(_, decls)| {
-            let Some(decl) = decls.last() else { return false };
+            let Some(decl) = decls.last() else {
+                return false;
+            };
             // The declaration's right side must BE a Random-family
             // constructor: its last callee token is `random`, without
             // a secure or system word - `SecureRandom`,
             // `secrets.SystemRandom` and `RandomNumberGenerator`
             // stay out.
             let value = decl.value.trim();
-            let Some(open) = value.find('(') else { return false };
+            let Some(open) = value.find('(') else {
+                return false;
+            };
             let tokens = tokenize(&value[..open]);
             let last = tokens.last().cloned().unwrap_or_default();
             let set: HashSet<&str> = tokens.iter().map(|t| t.as_str()).collect();
@@ -203,7 +206,9 @@ pub(crate) fn analyze(
             WriteShape::Positions(positions) => positions,
         };
         for position in positions {
-            let Some((arg, offset)) = args.get(position) else { continue };
+            let Some((arg, offset)) = args.get(position) else {
+                continue;
+            };
             if let Some(name) = arg_root(arg) {
                 secure_filled.push((name.to_string(), call.args_start + offset));
             }
@@ -267,10 +272,7 @@ pub(crate) fn analyze(
             if !row.receiver.is_empty() || !row.receiver_from.is_empty() {
                 let receiver = receiver_of(&call.callee);
                 let mut receiver_tokens = tokenize(&receiver);
-                if let Some(decl) = registry.get_at(
-                    &receiver,
-                    call.span.start,
-                ) {
+                if let Some(decl) = registry.get_at(&receiver, call.span.start) {
                     receiver_tokens.extend(tokenize(&decl.value));
                 }
                 let ok = |required: &[String]| {
@@ -314,10 +316,8 @@ pub(crate) fn analyze(
                 let arg_offset = call.args_start + offset;
                 let trimmed = arg.trim();
                 if let Some(role) = row.args.get(position).map(String::as_str) {
-                    let value = classifier.classify(
-                        arg_identifier(trimmed).unwrap_or(trimmed),
-                        arg_offset,
-                    );
+                    let value =
+                        classifier.classify(arg_identifier(trimmed).unwrap_or(trimmed), arg_offset);
                     emit_role_fact(
                         role,
                         &value,
@@ -374,7 +374,11 @@ pub(crate) fn analyze(
                 continue;
             }
             if row.property.len() != property_tokens.len()
-                || row.property.iter().zip(&property_tokens).any(|(a, b)| a != b)
+                || row
+                    .property
+                    .iter()
+                    .zip(&property_tokens)
+                    .any(|(a, b)| a != b)
             {
                 continue;
             }
@@ -433,10 +437,18 @@ pub(crate) fn analyze(
                 aliases: &aliases,
             };
             for role_row in &table.name_roles {
-                if role_row.exclude.iter().any(|t| name_tokens.iter().any(|n| n == t)) {
+                if role_row
+                    .exclude
+                    .iter()
+                    .any(|t| name_tokens.iter().any(|n| n == t))
+                {
                     continue;
                 }
-                if !role_row.names.iter().any(|t| name_tokens.iter().any(|n| n == t)) {
+                if !role_row
+                    .names
+                    .iter()
+                    .any(|t| name_tokens.iter().any(|n| n == t))
+                {
                     continue;
                 }
                 let value = classifier.classify(&decl.value, decl.span.start);
@@ -480,7 +492,10 @@ pub(crate) fn analyze(
                     continue;
                 }
                 if !family.with.is_empty()
-                    && !family.with.iter().any(|t| name_tokens.iter().any(|n| n == t))
+                    && !family
+                        .with
+                        .iter()
+                        .any(|t| name_tokens.iter().any(|n| n == t))
                 {
                     continue;
                 }
@@ -539,8 +554,12 @@ pub(crate) fn analyze(
     // consumes non-crypto randomness, a clock or a counter anchors
     // where the randomness enters.
     for getter in discrimination.plain_getters() {
-        let Some(name) = text.get(getter.name.clone()) else { continue };
-        let Some(expr) = text.get(getter.expr.clone()) else { continue };
+        let Some(name) = text.get(getter.name.clone()) else {
+            continue;
+        };
+        let Some(expr) = text.get(getter.expr.clone()) else {
+            continue;
+        };
         let name_tokens = tokenize(name);
         let classifier = Classifier {
             registry,
@@ -550,7 +569,11 @@ pub(crate) fn analyze(
             aliases: &aliases,
         };
         for role_row in &table.name_roles {
-            if role_row.exclude.iter().any(|t| name_tokens.iter().any(|n| n == t)) {
+            if role_row
+                .exclude
+                .iter()
+                .any(|t| name_tokens.iter().any(|n| n == t))
+            {
                 continue;
             }
             // A getter RETURNS the material its name ends with:
@@ -897,14 +920,20 @@ fn named_values_of(arg: &str, name: &str) -> Vec<(String, usize)> {
         }
     }
     let mut search = 0usize;
-    while let Some(position) = trimmed.get(search..).and_then(|rest| rest.find(['"', '\''])) {
+    while let Some(position) = trimmed
+        .get(search..)
+        .and_then(|rest| rest.find(['"', '\'']))
+    {
         let absolute = search + position;
         let rest = trimmed.get(absolute..).unwrap_or("");
         let Some((key, consumed, _)) = leading_literal(rest) else {
             search = absolute + 1;
             continue;
         };
-        let after = trimmed.get(absolute + consumed..).unwrap_or("").trim_start();
+        let after = trimmed
+            .get(absolute + consumed..)
+            .unwrap_or("")
+            .trim_start();
         let separator = after
             .strip_prefix("=>")
             .map(|_| 2)
@@ -942,7 +971,11 @@ fn map_entries(value: &str) -> Vec<(String, usize)> {
             break;
         };
         let absolute = search + position;
-        let separator_len = if value[absolute..].starts_with("=>") { 2 } else { 1 };
+        let separator_len = if value[absolute..].starts_with("=>") {
+            2
+        } else {
+            1
+        };
         let value_start = absolute + separator_len;
         let region = value.get(value_start..).unwrap_or("");
         let end = region.find([',', '}', ']']).unwrap_or(region.len());
@@ -954,10 +987,7 @@ fn map_entries(value: &str) -> Vec<(String, usize)> {
             None => region.trim_start(),
         };
         if let Some((literal, _, _)) = leading_literal(candidate) {
-            out.push((
-                literal,
-                value_start + (region.len() - candidate.len()),
-            ));
+            out.push((literal, value_start + (region.len() - candidate.len())));
         }
         // Past the separator's region, and always forward: the
         // next search starts after the value the loop just read (or
@@ -1038,13 +1068,14 @@ fn emit_role_fact(
             push_key_size(fact, &algorithm, int, birth, starts, text, out, seen);
         }
         "algorithm" => {
-            let Some(literal) = &value.literal else { return };
-            let Some(canonical) = table.algorithm_names.get(literal) else { return };
+            let Some(literal) = &value.literal else {
+                return;
+            };
+            let Some(canonical) = table.algorithm_names.get(literal) else {
+                return;
+            };
             let specs = &TokenTable::shared().specs;
-            let Some(spec) = specs
-                .iter()
-                .find(|spec| &spec.canonical == canonical)
-            else {
+            let Some(spec) = specs.iter().find(|spec| &spec.canonical == canonical) else {
                 return;
             };
             let line = line_index(starts, arg_offset);
@@ -1166,10 +1197,13 @@ pub(crate) fn is_word_chain(value: &str) -> bool {
     if !value.contains('-') && !value.contains('_') {
         return false;
     }
-    value.split(['-', '_']).filter(|segment| !segment.is_empty()).all(|segment| {
-        segment.chars().all(|c| c.is_ascii_lowercase())
-            || segment.chars().all(|c| c.is_ascii_uppercase())
-    })
+    value
+        .split(['-', '_'])
+        .filter(|segment| !segment.is_empty())
+        .all(|segment| {
+            segment.chars().all(|c| c.is_ascii_lowercase())
+                || segment.chars().all(|c| c.is_ascii_uppercase())
+        })
 }
 
 /// Push a generic fact finding. `source_line` is the line of the

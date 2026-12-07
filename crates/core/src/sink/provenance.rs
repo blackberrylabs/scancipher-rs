@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use super::table::ApiTable;
-use crate::token::walk::{tokenize, FileFacts};
+use crate::token::walk::{FileFacts, tokenize};
 
 /// The provenance kinds, in specificity order: the classifier tries
 /// the narrow shapes before the broad ones.
@@ -175,11 +175,9 @@ impl Registry {
                 .text
                 .find(right.as_str())
                 .unwrap_or(assign.text.len());
-            let scope = facts
-                .functions
-                .iter()
-                .position(|function| function.span.start <= assign.span.start
-                    && assign.span.start <= function.span.end);
+            let scope = facts.functions.iter().position(|function| {
+                function.span.start <= assign.span.start && assign.span.start <= function.span.end
+            });
             for name in declared_names(&left) {
                 decls.entry(name).or_default().push(Decl {
                     value_offset,
@@ -326,14 +324,15 @@ impl<'a> Classifier<'a> {
         // (`("\x00" * 8).b`, `(b"\0" * 12)`).
         let mut tail = "";
         if trimmed.starts_with('(')
-            && let Some(close) = matching_paren(trimmed) {
-                let inner = &trimmed[1..close];
-                tail = trimmed[close + 1..].trim();
-                trimmed = inner.trim();
-                if trimmed.is_empty() {
-                    return Value::unknown();
-                }
+            && let Some(close) = matching_paren(trimmed)
+        {
+            let inner = &trimmed[1..close];
+            tail = trimmed[close + 1..].trim();
+            trimmed = inner.trim();
+            if trimmed.is_empty() {
+                return Value::unknown();
             }
+        }
         let value = self.classify_inner(trimmed, offset, depth, visited);
         if value.kind != Kind::Unknown && !tail.is_empty() {
             // A conversion tail (`.b`, `.freeze`, `.to_s`) keeps the
@@ -513,7 +512,11 @@ impl<'a> Classifier<'a> {
         // `[0u8; 12]`, `"\x00" * 8`, `[]byte{...}`.
         if let Some((length, zero)) = byte_array_of(trimmed) {
             return Value {
-                kind: if zero { Kind::ZeroBuffer } else { Kind::ByteArray },
+                kind: if zero {
+                    Kind::ZeroBuffer
+                } else {
+                    Kind::ByteArray
+                },
                 literal: None,
                 length,
                 birth: None,
@@ -563,7 +566,11 @@ impl<'a> Classifier<'a> {
             // (`byteArrayOf(0x00, ...)`, `bytes([1, 2])`).
             if let Some((length, zero)) = self.byte_array_call(&callee_tokens, &args) {
                 return Value {
-                    kind: if zero { Kind::ZeroBuffer } else { Kind::ByteArray },
+                    kind: if zero {
+                        Kind::ZeroBuffer
+                    } else {
+                        Kind::ByteArray
+                    },
                     literal: None,
                     length,
                     birth: None,
@@ -650,10 +657,9 @@ impl<'a> Classifier<'a> {
         }
         let value = self.classize(part, offset, depth + 1, visited);
         match value.kind {
-            Kind::Literal
-            | Kind::ConvertedLiteral
-            | Kind::DecodedLiteral
-            | Kind::ByteArray => value.literal.clone().map(|literal| (literal, value.int)),
+            Kind::Literal | Kind::ConvertedLiteral | Kind::DecodedLiteral | Kind::ByteArray => {
+                value.literal.clone().map(|literal| (literal, value.int))
+            }
             _ => None,
         }
     }
@@ -716,12 +722,7 @@ impl<'a> Classifier<'a> {
     /// is not one: `crypto.randomFillSync(new Uint8Array(16))`
     /// fills, `makeIv()` builds, and a zero-fill reading of either
     /// reports a weak IV the code does not have.
-    fn is_zero_alloc(
-        &self,
-        callee_tokens: &[String],
-        args: &[(String, usize)],
-        raw: &str,
-    ) -> bool {
+    fn is_zero_alloc(&self, callee_tokens: &[String], args: &[(String, usize)], raw: &str) -> bool {
         let exact = |wanted: &[&str]| {
             callee_tokens.len() == wanted.len()
                 && callee_tokens
@@ -796,11 +797,7 @@ impl<'a> Classifier<'a> {
         if !raw.contains('[') && !raw.contains("slice") && !raw.contains("take") {
             return None;
         }
-        let root = raw
-            .split(['[', '(', '.'])
-            .next()
-            .unwrap_or("")
-            .trim();
+        let root = raw.split(['[', '(', '.']).next().unwrap_or("").trim();
         if root.is_empty() || !is_identifier(root) {
             return None;
         }
@@ -813,9 +810,7 @@ impl<'a> Classifier<'a> {
         // fire on it.
         if raw.contains('[')
             && let Some(open) = raw.find('[')
-            && raw[open + 1..]
-                .trim_start()
-                .starts_with(['"', '\''])
+            && raw[open + 1..].trim_start().starts_with(['"', '\''])
         {
             return None;
         }
@@ -844,11 +839,7 @@ impl<'a> Classifier<'a> {
         }
         for (arg, _) in args {
             let trimmed = arg.trim();
-            let root = trimmed
-                .split(['[', '(', '.'])
-                .next()
-                .unwrap_or("")
-                .trim();
+            let root = trimmed.split(['[', '(', '.']).next().unwrap_or("").trim();
             if root.is_empty() || !is_identifier(root) {
                 continue;
             }
@@ -873,11 +864,7 @@ impl<'a> Classifier<'a> {
             if !trimmed.contains('[') && !trimmed.contains('.') {
                 continue;
             }
-            let root = trimmed
-                .split(['[', '(', '.'])
-                .next()
-                .unwrap_or("")
-                .trim();
+            let root = trimmed.split(['[', '(', '.']).next().unwrap_or("").trim();
             if root.is_empty() || !is_identifier(root) {
                 continue;
             }
@@ -914,14 +901,26 @@ impl<'a> Classifier<'a> {
     /// self-referential update (`state = state.wrapping_mul(k)`)
     /// resolves through the declaration history: the last
     /// declaration of the name that does not update itself.
-    fn is_counter(&self, raw: &str, offset: usize, depth: usize, visited: &mut HashSet<String>) -> bool {
+    fn is_counter(
+        &self,
+        raw: &str,
+        offset: usize,
+        depth: usize,
+        visited: &mut HashSet<String>,
+    ) -> bool {
         let trimmed = raw.trim();
         let has_op = ["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"]
             .iter()
             .any(|op| trimmed.contains(op));
         let has_arith_method = [
-            "wrapping_mul", "wrapping_add", "wrapping_sub", "saturating_mul",
-            "saturating_add", "saturating_sub", "checked_mul", "checked_add",
+            "wrapping_mul",
+            "wrapping_add",
+            "wrapping_sub",
+            "saturating_mul",
+            "saturating_add",
+            "saturating_sub",
+            "checked_mul",
+            "checked_add",
         ]
         .iter()
         .any(|m| trimmed.contains(m));
@@ -936,9 +935,7 @@ impl<'a> Classifier<'a> {
             if words.len() >= 32 {
                 break;
             }
-            if !word.is_empty()
-                && word.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-            {
+            if !word.is_empty() && word.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
                 words.insert(word);
             }
         }
@@ -1011,10 +1008,7 @@ impl<'a> Classifier<'a> {
                     inner = self.classize(alias, decl.span.start, depth + 1, visited);
                 }
             }
-            return matches!(
-                inner.kind,
-                Kind::Clock | Kind::Counter | Kind::PrngOutput
-            );
+            return matches!(inner.kind, Kind::Clock | Kind::Counter | Kind::PrngOutput);
         }
         false
     }
@@ -1035,8 +1029,14 @@ pub(crate) fn covers(required: &[String], present: &[String]) -> bool {
 }
 
 const ARITH_METHODS: &[&str] = &[
-    "wrapping_mul", "wrapping_add", "wrapping_sub", "saturating_mul", "saturating_add",
-    "saturating_sub", "checked_mul", "checked_add",
+    "wrapping_mul",
+    "wrapping_add",
+    "wrapping_sub",
+    "saturating_mul",
+    "saturating_add",
+    "saturating_sub",
+    "checked_mul",
+    "checked_add",
 ];
 
 /// The offset of the first top-level `(` of an expression, or None.
@@ -1119,7 +1119,9 @@ pub(crate) fn is_identifier(raw: &str) -> bool {
 /// An integer literal, decimal or 0x-prefixed, with digit separators
 /// and integer-type suffixes.
 pub(crate) fn int_literal(raw: &str) -> Option<u64> {
-    let raw = raw.trim().trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    let raw = raw
+        .trim()
+        .trim_end_matches(|c: char| c.is_ascii_alphabetic());
     let raw = raw.replace('_', "");
     if let Some(hex) = raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X")) {
         return u64::from_str_radix(hex, 16).ok();
@@ -1134,10 +1136,7 @@ pub(crate) fn leading_literal(raw: &str) -> Option<(String, usize, bool)> {
     let trimmed = raw.trim_start();
     let mut body = trimmed;
     let mut prefix_bytes = 0usize;
-    while body
-        .chars()
-        .next()
-        .is_some_and(|c| "brfuBRFU".contains(c))
+    while body.chars().next().is_some_and(|c| "brfuBRFU".contains(c))
         && body
             .chars()
             .nth(1)
@@ -1184,22 +1183,23 @@ pub(crate) fn byte_array_of(raw: &str) -> Option<(u32, bool)> {
         trimmed
     };
     // A repeat: `[element; count]`.
-    if trimmed.starts_with('[') && trimmed.ends_with(']')
+    if trimmed.starts_with('[')
+        && trimmed.ends_with(']')
         && let Some((element, count)) = trimmed
             .trim_start_matches('[')
             .trim_end_matches(']')
             .split_once(';')
+    {
+        let count = count
+            .trim()
+            .trim_end_matches(|c: char| c.is_ascii_alphabetic())
+            .trim();
+        if let Some(count) = int_literal(count)
+            && let Some(byte) = byte_element(element.trim())
         {
-            let count = count
-                .trim()
-                .trim_end_matches(|c: char| c.is_ascii_alphabetic())
-                .trim();
-            if let Some(count) = int_literal(count)
-                && let Some(byte) = byte_element(element.trim())
-            {
-                return Some((count as u32, byte == 0));
-            }
+            return Some((count as u32, byte == 0));
         }
+    }
     // A Go conversion of a literal: `[]byte("material")` - the
     // bytes are the literal's, exactly the main idiom of Go keys.
     if let Some(rest) = trimmed
@@ -1268,25 +1268,26 @@ pub(crate) fn byte_array_of(raw: &str) -> Option<(u32, bool)> {
 /// the element, not of the number: the digit run is the value.
 fn byte_element(raw: &str) -> Option<u8> {
     let trimmed = raw.trim();
-    if let Some(hex) = trimmed.strip_prefix("0x").or_else(|| trimmed.strip_prefix("0X")) {
+    if let Some(hex) = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+    {
         let digits: String = hex.chars().take_while(|c| c.is_ascii_hexdigit()).collect();
         return u8::from_str_radix(&digits, 16).ok();
     }
-    let digits: String = trimmed
-        .chars()
-        .take_while(|c| c.is_ascii_digit())
-        .collect();
+    let digits: String = trimmed.chars().take_while(|c| c.is_ascii_digit()).collect();
     digits.parse::<u8>().ok()
 }
 
 /// A zero repeat: `"\x00" * 8`, `(b"\0" * 12)`.
 fn is_zero_repeat(raw: &str) -> bool {
     if let Some((left, _)) = raw.split_once('*')
-        && let Some((literal, _, _)) = leading_literal(left.trim()) {
-            return literal.chars().all(|c| matches!(c, '\0' | '0'))
-                || literal.contains("\\x00")
-                || literal.contains("\\0");
-        }
+        && let Some((literal, _, _)) = leading_literal(left.trim())
+    {
+        return literal.chars().all(|c| matches!(c, '\0' | '0'))
+            || literal.contains("\\x00")
+            || literal.contains("\\0");
+    }
     false
 }
 
@@ -1393,8 +1394,8 @@ fn map_key_of(raw: &str) -> Option<String> {
 fn map_entry(value: &str, key: &str) -> Option<(String, usize)> {
     let folded_key = crate::token::table::fold(key);
     let mut search = 0usize;
-    while let Some(position) = value[search..]
-        .find(|c: char| c == '"' || c == '\'' || c == '_' || c.is_ascii_alphabetic())
+    while let Some(position) =
+        value[search..].find(|c: char| c == '"' || c == '\'' || c == '_' || c.is_ascii_alphabetic())
     {
         let absolute = search + position;
         let rest = &value[absolute..];
@@ -1601,9 +1602,7 @@ pub(crate) fn split_assignment(raw: &str) -> Option<(String, String)> {
             continue;
         }
         match ch {
-            '"' | '\'' | '`' if ch != '\'' || is_char_literal(&bytes, index) => {
-                quote = Some(ch)
-            }
+            '"' | '\'' | '`' if ch != '\'' || is_char_literal(&bytes, index) => quote = Some(ch),
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => depth -= 1,
             '=' if depth == 0 => {
@@ -1670,9 +1669,7 @@ fn split_top_level_indexed(raw: &str, separator: char) -> Vec<(usize, &str)> {
             continue;
         }
         match ch {
-            '"' | '\'' | '`' if ch != '\'' || is_char_literal(&chars, index) => {
-                quote = Some(ch)
-            }
+            '"' | '\'' | '`' if ch != '\'' || is_char_literal(&chars, index) => quote = Some(ch),
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => depth -= 1,
             _ if ch == separator && depth == 0 => {

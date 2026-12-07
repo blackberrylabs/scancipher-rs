@@ -613,9 +613,8 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                 // name-role on one declaration): keep the first.
                 let mut sink_seen: std::collections::HashSet<(usize, String)> =
                     std::collections::HashSet::new();
-                sink_findings.retain(|finding| {
-                    sink_seen.insert((finding.line, finding.category.clone()))
-                });
+                sink_findings
+                    .retain(|finding| sink_seen.insert((finding.line, finding.category.clone())));
                 findings.extend(sink_findings);
             }
         }
@@ -789,11 +788,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                     .start
                     .saturating_sub(line_start)
                     .min(line.len()),
-                finding
-                    .span
-                    .end
-                    .saturating_sub(line_start)
-                    .min(line.len()),
+                finding.span.end.saturating_sub(line_start).min(line.len()),
             );
             let context = normalize_line(&redacted_line(line, span));
             (
@@ -819,7 +814,14 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                 .collect();
             (
                 Some(Evidence::Pattern { excerpt }),
-                stable_id(&finding.rule_id, &relative, &context, occurrence, None, None),
+                stable_id(
+                    &finding.rule_id,
+                    &relative,
+                    &context,
+                    occurrence,
+                    None,
+                    None,
+                ),
             )
         };
         let item = CryptoItem {

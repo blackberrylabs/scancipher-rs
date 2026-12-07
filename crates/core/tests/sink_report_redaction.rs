@@ -89,8 +89,14 @@ fn corpus_root(tag: &str) -> PathBuf {
 #[test]
 fn no_report_surface_carries_a_sink_secret_literal() {
     let root = corpus_root("surfaces");
-    let report = scan_repo(&root, &ScanOptions { jobs: 1, progress: None })
-        .expect("the corpus scans");
+    let report = scan_repo(
+        &root,
+        &ScanOptions {
+            jobs: 1,
+            progress: None,
+        },
+    )
+    .expect("the corpus scans");
     let _ = std::fs::remove_dir_all(&root);
 
     // The layer detected every secret sample: the property runs
@@ -156,8 +162,14 @@ fn no_report_surface_carries_a_sink_secret_literal() {
     // while the bytes never enter the digest: two scans of the same
     // corpus agree on every id.
     let root = corpus_root("stability");
-    let second = scan_repo(&root, &ScanOptions { jobs: 1, progress: None })
-        .expect("the corpus scans again");
+    let second = scan_repo(
+        &root,
+        &ScanOptions {
+            jobs: 1,
+            progress: None,
+        },
+    )
+    .expect("the corpus scans again");
     let _ = std::fs::remove_dir_all(&root);
     let first_ids: Vec<&str> = report.items.iter().map(|item| item.id.as_str()).collect();
     let second_ids: Vec<&str> = second.items.iter().map(|item| item.id.as_str()).collect();

@@ -27,7 +27,7 @@ pub use table::ApiTable;
 
 use crate::rules::Profile;
 use crate::token::TokenFinding;
-use crate::tree::{discriminate::Discrimination, Grammar};
+use crate::tree::{Grammar, discriminate::Discrimination};
 
 /// Analyze one already-parsed file: the tree, the walk facts and the
 /// discrimination the scan's tree pass produced. The findings carry
@@ -50,7 +50,6 @@ pub(crate) fn find(
         profile,
     )
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -148,7 +147,11 @@ mod tests {
             Grammar::Go,
             "package main\n\nimport (\n    \"crypto/rand\"\n    \"io\"\n)\n\nfunc seal(key []byte) {\n    nonce := make([]byte, 12)\n    io.ReadFull(rand.Reader, nonce)\n    _ = nonce\n}\n",
         );
-        assert_lacks(&filled, "SINK-IV-WEAK-IV", "io.ReadFull(rand.Reader, nonce)");
+        assert_lacks(
+            &filled,
+            "SINK-IV-WEAK-IV",
+            "io.ReadFull(rand.Reader, nonce)",
+        );
     }
 
     #[test]
@@ -227,7 +230,11 @@ mod tests {
             Grammar::Rust,
             "fn fresh_nonce() -> [u8; 12] {\n    let mut nonce = [0u8; 12];\n    ring::rand::SystemRandom::new().fill(&mut nonce).expect(\"system randomness\");\n    nonce\n}\n",
         );
-        assert_lacks(&chained, "SINK-IV-WEAK-IV", "SystemRandom::new().fill(&mut nonce)");
+        assert_lacks(
+            &chained,
+            "SINK-IV-WEAK-IV",
+            "SystemRandom::new().fill(&mut nonce)",
+        );
     }
 
     #[test]
@@ -239,7 +246,11 @@ mod tests {
         assert_has(&rules, "SINK-KEY-HARDCODED-SECRET");
         // The 4-argument legacy EVP_EncryptInit row must not read the
         // 5-argument _ex call's key position as an IV.
-        assert_lacks(&rules, "SINK-IV-WEAK-IV", "card_key through EVP_EncryptInit_ex");
+        assert_lacks(
+            &rules,
+            "SINK-IV-WEAK-IV",
+            "card_key through EVP_EncryptInit_ex",
+        );
     }
 
     #[test]
@@ -344,9 +355,10 @@ mod tests {
             "node", "java", "kt", "py", "go", "rs", "dotnet", "c", "php", "rb",
         ] {
             assert!(
-                table.calls.iter().any(|row| {
-                    row.ecosystems.iter().any(|e| e == ecosystem)
-                }),
+                table
+                    .calls
+                    .iter()
+                    .any(|row| { row.ecosystems.iter().any(|e| e == ecosystem) }),
                 "no call row for ecosystem {ecosystem}"
             );
         }
@@ -371,16 +383,73 @@ mod tests {
     /// multibyte characters - and the crypto spellings that pull a
     /// file through the gates.
     const SOUP: &[&str] = &[
-        "key", "iv", "nonce", "seed", "salt", "secret", "AES", "cbc", "hmac", "sha256",
-        "createHmac", "createCipheriv", "NewCBCEncrypter", "IvParameterSpec", "SecretKeySpec",
-        "new", "make", "Buffer.from", "[]byte", "copy", "nextBytes", "GetBytes", "ReadFull",
-        "PutUint64", "cipher", "OpenSSL", "Cipher", "Random", "SecureRandom", "secrets",
-        "SystemRandom", "randint", "\"0123456789abcdef\"", "'aes-256-cbc'",
-        "b\"material-98765432\"", "\"tenant-prefix:\"", "process.env.SECRET", "[x] + ?:",
-        "{0}", "[0u8; 12]", "/* comment */", "// don't shift", "# py comment", "(", ")", "[",
-        "]", "{", "}", ",", ":", "=", "+", "*", "&", "?", "::", "->", "$key", "\u{e9}",
-        "\u{65e5}\u{672c}\u{8a9e}", "\"unterminated", "'static", "`backtick", "0x400",
-        "1024", "nil",
+        "key",
+        "iv",
+        "nonce",
+        "seed",
+        "salt",
+        "secret",
+        "AES",
+        "cbc",
+        "hmac",
+        "sha256",
+        "createHmac",
+        "createCipheriv",
+        "NewCBCEncrypter",
+        "IvParameterSpec",
+        "SecretKeySpec",
+        "new",
+        "make",
+        "Buffer.from",
+        "[]byte",
+        "copy",
+        "nextBytes",
+        "GetBytes",
+        "ReadFull",
+        "PutUint64",
+        "cipher",
+        "OpenSSL",
+        "Cipher",
+        "Random",
+        "SecureRandom",
+        "secrets",
+        "SystemRandom",
+        "randint",
+        "\"0123456789abcdef\"",
+        "'aes-256-cbc'",
+        "b\"material-98765432\"",
+        "\"tenant-prefix:\"",
+        "process.env.SECRET",
+        "[x] + ?:",
+        "{0}",
+        "[0u8; 12]",
+        "/* comment */",
+        "// don't shift",
+        "# py comment",
+        "(",
+        ")",
+        "[",
+        "]",
+        "{",
+        "}",
+        ",",
+        ":",
+        "=",
+        "+",
+        "*",
+        "&",
+        "?",
+        "::",
+        "->",
+        "$key",
+        "\u{e9}",
+        "\u{65e5}\u{672c}\u{8a9e}",
+        "\"unterminated",
+        "'static",
+        "`backtick",
+        "0x400",
+        "1024",
+        "nil",
     ];
 
     /// One pseudo-random input: soup entries joined with newlines
@@ -393,7 +462,11 @@ mod tests {
             for index in 0..tokens {
                 let entry = SOUP[(rng.next() as usize) % SOUP.len()];
                 if index > 0 {
-                    text.push(if rng.next().is_multiple_of(4) { '\n' } else { ' ' });
+                    text.push(if rng.next().is_multiple_of(4) {
+                        '\n'
+                    } else {
+                        ' '
+                    });
                 }
                 text.push_str(entry);
             }
@@ -466,7 +539,10 @@ mod tests {
             "cipher = OpenSSL::Cipher.new('aes-256-cbc')\nkeys = [x] + ?:\n",
         );
         // The layer stays silent; it must above all stay upright.
-        assert!(rules.iter().all(|rule| !rule.contains("MAP-KEY")), "{rules:?}");
+        assert!(
+            rules.iter().all(|rule| !rule.contains("MAP-KEY")),
+            "{rules:?}"
+        );
     }
 
     /// B3: a chain of thousand-term sums over thousand-term sums is
@@ -498,7 +574,10 @@ mod tests {
             elapsed < std::time::Duration::from_secs(1),
             "the arithmetic chain classifies in well under a second, took {elapsed:?}"
         );
-        assert!(rules.iter().all(|rule| !rule.contains("WEAK-IV")), "{rules:?}");
+        assert!(
+            rules.iter().all(|rule| !rule.contains("WEAK-IV")),
+            "{rules:?}"
+        );
     }
 
     // ---- Review fixes: M1, the random fills. ----
@@ -545,7 +624,11 @@ mod tests {
             Grammar::Go,
             "package main\n\nfunc seal(gcm AEAD, ctr uint64) {\n    nonce := make([]byte, 12)\n    binary.BigEndian.PutUint64(nonce[4:], ctr)\n    gcm.Seal(nil, nonce, plaintext, nil)\n}\n",
         );
-        assert_lacks(&rules, "WEAK-IV", "PutUint64(nonce[4:], ctr) writes into nonce");
+        assert_lacks(
+            &rules,
+            "WEAK-IV",
+            "PutUint64(nonce[4:], ctr) writes into nonce",
+        );
     }
 
     // ---- Review fixes: M2, the exact zero allocators. ----
@@ -576,7 +659,11 @@ mod tests {
             Grammar::Javascript,
             "const decipher = crypto.createDecipheriv(\"bf-cbc\", Buffer.from(ivHex, \"hex\"), iv);\n",
         );
-        assert_lacks(&rules, "HARDCODED-SECRET", "Buffer.from(ivHex, \"hex\") is unknown");
+        assert_lacks(
+            &rules,
+            "HARDCODED-SECRET",
+            "Buffer.from(ivHex, \"hex\") is unknown",
+        );
     }
 
     #[test]
@@ -585,7 +672,11 @@ mod tests {
             Grammar::Javascript,
             "const key = Buffer.from(process.env.KEY, \"base64url\");\nconst c = crypto.createCipheriv(\"aes-256-cbc\", key, iv);\n",
         );
-        assert_lacks(&rules, "HARDCODED-SECRET", "the environment carries the key");
+        assert_lacks(
+            &rules,
+            "HARDCODED-SECRET",
+            "the environment carries the key",
+        );
     }
 
     // ---- Review fixes: M4, constant-only concatenation. ----
@@ -596,7 +687,11 @@ mod tests {
             Grammar::Javascript,
             "const secret = \"tenant-prefix:\" + process.env.SECRET;\nconst h = crypto.createHmac(\"sha256\", secret);\n",
         );
-        assert_lacks(&rules, "HARDCODED-SECRET", "the environment carries the material");
+        assert_lacks(
+            &rules,
+            "HARDCODED-SECRET",
+            "the environment carries the material",
+        );
     }
 
     #[test]
@@ -630,19 +725,28 @@ mod tests {
 
     #[test]
     fn numpy_permutation_is_not_a_seed() {
-        let rules = rules_of(Grammar::Python, "import numpy as np\nshuffle = np.random.permutation(100)\n");
+        let rules = rules_of(
+            Grammar::Python,
+            "import numpy as np\nshuffle = np.random.permutation(100)\n",
+        );
         assert!(rules.is_empty(), "got {rules:?}");
     }
 
     #[test]
     fn python_randbytes_is_not_a_seed() {
-        let rules = rules_of(Grammar::Python, "import random\nbuf = random.randbytes(16)\n");
+        let rules = rules_of(
+            Grammar::Python,
+            "import random\nbuf = random.randbytes(16)\n",
+        );
         assert!(rules.is_empty(), "got {rules:?}");
     }
 
     #[test]
     fn tensorflow_random_normal_is_not_a_seed() {
-        let rules = rules_of(Grammar::Python, "import tensorflow as tf\nnoise = tf.random.normal(3)\n");
+        let rules = rules_of(
+            Grammar::Python,
+            "import tensorflow as tf\nnoise = tf.random.normal(3)\n",
+        );
         assert!(rules.is_empty(), "got {rules:?}");
     }
 
@@ -688,7 +792,11 @@ mod tests {
             Grammar::Python,
             "import hmac\n\n\ndef outer():\n    salt = \"static-test-salt\"\n\n\ndef derive(salt, data):\n    return hmac.new(salt, data, \"sha256\")\n",
         );
-        assert_lacks(&rules, "HARDCODED-SECRET", "the parameter shadows the other function's salt");
+        assert_lacks(
+            &rules,
+            "HARDCODED-SECRET",
+            "the parameter shadows the other function's salt",
+        );
     }
 
     #[test]
@@ -706,7 +814,11 @@ mod tests {
             Grammar::Python,
             "import hmac\n\n\ndef holding():\n    Secret = \"material-salt-123456\"\n\n\ndef using():\n    return hmac.new(secret, b\"m\", \"sha256\")\n",
         );
-        assert_lacks(&lowercase_use, "HARDCODED-SECRET", "secret (lowercase) is not Secret");
+        assert_lacks(
+            &lowercase_use,
+            "HARDCODED-SECRET",
+            "secret (lowercase) is not Secret",
+        );
         let same_case_use = rules_of(
             Grammar::Python,
             "import hmac\n\n\ndef holding():\n    Secret = \"material-salt-123456\"\n    return hmac.new(Secret, b\"m\", \"sha256\")\n",
@@ -771,7 +883,11 @@ mod tests {
             Grammar::Rust,
             "fn f(out: &mut Vec<u8>) {\n    let mode = StreamEncryptor::new(out, \"report-header-v1\");\n    let _ = mode;\n}\n",
         );
-        assert_lacks(&rules, "WEAK-IV", "StreamEncryptor takes a header, not an IV");
+        assert_lacks(
+            &rules,
+            "WEAK-IV",
+            "StreamEncryptor takes a header, not an IV",
+        );
     }
 
     // ---- Review fixes: the minor misses, each a positive test. ----
@@ -906,5 +1022,4 @@ mod tests {
             "got {positions:?}"
         );
     }
-
 }
