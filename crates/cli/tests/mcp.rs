@@ -717,3 +717,43 @@ fn export_cbom_replaces_a_regular_existing_file() {
         "the stale file was replaced with a valid CBOM"
     );
 }
+
+/// Allowing only a single file does not allow writing next to it:
+/// with `SCANCIPHER_MCP_ALLOW` naming only `/p/weak.py`, the scan
+/// of that file passes but its export is refused - the CBOM
+/// destination directory satisfies the same containment check
+/// as the target.
+#[test]
+fn export_cbom_refuses_a_destination_outside_the_allowed_roots() {
+    let dir = project("export-confine");
+    write_fixtures(&dir);
+    let outside = project("export-confine-outside");
+    let file = outside.join("weak.py");
+    std::fs::write(&file, "import hashlib\nh = hashlib.md5(b\"x\")\n").unwrap();
+    let allow = file.display().to_string();
+    let mut client = McpClient::start(&dir, &[("SCANCIPHER_MCP_ALLOW", allow.as_str())]);
+    client.initialize();
+
+    // The file itself stays scannable: the refusal is about
+    // writing next to it, not about scanning it.
+    let scan = McpClient::success(&client.call_tool(
+        2,
+        "crypto_scan",
+        json!({ "target": file.display().to_string() }),
+    ));
+    assert!(scan["total_findings"].as_u64().unwrap_or(0) >= 1);
+
+    let refusal = McpClient::refusal(&client.call_tool(
+        3,
+        "crypto_export_cbom",
+        json!({ "target": file.display().to_string() }),
+    ));
+    assert!(
+        refusal.contains("outside the allowed roots"),
+        "the export of a file whose directory is not allowed is refused: {refusal}"
+    );
+    assert!(
+        !outside.join("scancipher-cbom.json").exists(),
+        "no CBOM was written next to the allowed file"
+    );
+}

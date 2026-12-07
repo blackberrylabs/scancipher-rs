@@ -22,6 +22,8 @@ A `target` is a file path, a directory path, or a host name with an optional `:p
       "env": { "SCANCIPHER_MCP_ALLOW": "/home/you/other-project:/data/corpus" } } } }
   ```
 
+  The CBOM export destination obeys the same confinement from the writing side: `scancipher-cbom.json` is written without following symlinks (an existing symlink at the destination is refused), and its directory must itself be under an allowed root — allowing only a single file does not allow writing next to it.
+
 - **The code scan is local and network-free.** Nothing is uploaded, no telemetry. The only network egress of the server is the TLS audit, and only when a host target is explicitly requested.
 - **Evidence is redacted.** Whatever enters an AI assistant's context leaves the machine, so no code excerpt travels over MCP: a finding carries its location (file, line, column), open the file for context. A secret finding carries only its type and length, never its value, and secret values never leave the machine in any mode. Two documented exceptions to know about: the response carries the absolute path of the project root (the scan root, needed to locate findings), and when the project configures a secret salt in `.scancipher.toml`, a secret finding's `id` embeds a truncated HMAC-SHA256 of the secret bytes under that public salt — a verification oracle that confirms a guess without revealing anything, 96 bits, used for rotation detection.
 - **Responses are capped.** 20 findings in `summary`, 100 in `full`, with the honest `total_findings` count and a `truncated` flag; the response's `notes` field restates this contract so the assistant knows what it is seeing.

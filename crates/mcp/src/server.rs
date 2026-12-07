@@ -187,7 +187,9 @@ async fn run_scan(target: ScanTarget) -> Result<ScanReport, String> {
 /// Scan, export to CBOM, write the file under the scanned root.
 /// The CBOM is written under the root of the scan target: a
 /// directory gets `<dir>/scancipher-cbom.json`, a single file gets
-/// it next to itself.
+/// it next to itself. The destination directory passes the same
+/// containment check as the target itself: allowing only a file
+/// must not allow writing next to it.
 async fn run_export(
     target: ScanTarget,
 ) -> Result<(ScanReport, std::path::PathBuf, serde_json::Value), String> {
@@ -201,13 +203,6 @@ async fn run_export(
     };
     let (report, cbom_path, cbom) = tokio::task::spawn_blocking(
         move || -> Result<(ScanReport, std::path::PathBuf, serde_json::Value), String> {
-            let report = if is_file {
-                scancipher_core::scan::scan_single_file_at(&canonical, &root)
-            } else {
-                scancipher_core::scan::scan_repo(&canonical, &Default::default())
-            }
-            .map_err(|error| error.to_string())?;
-            let cbom = scancipher_core::export::to_cbom(&report);
             let dir = if is_file {
                 canonical
                     .parent()
@@ -216,6 +211,25 @@ async fn run_export(
             } else {
                 canonical.clone()
             };
+            // The target's own check never covered the directory
+            // the CBOM lands in: with SCANCIPHER_MCP_ALLOW naming
+            // only `/p/weak.py`, the export of that file must not
+            // write `/p/scancipher-cbom.json`.
+            if !dir.starts_with(&root) {
+                return Err(format!(
+                    "the CBOM destination directory {} is outside the allowed roots and was \
+                     refused: allowing only the file does not allow writing next to it (list its \
+                     directory in SCANCIPHER_MCP_ALLOW)",
+                    dir.display()
+                ));
+            }
+            let report = if is_file {
+                scancipher_core::scan::scan_single_file_at(&canonical, &root)
+            } else {
+                scancipher_core::scan::scan_repo(&canonical, &Default::default())
+            }
+            .map_err(|error| error.to_string())?;
+            let cbom = scancipher_core::export::to_cbom(&report);
             let bytes = serde_json::to_vec_pretty(&cbom)
                 .map_err(|error| format!("CBOM serialization failed: {error}"))?;
             let cbom_path = write_cbom(&dir, &root, &bytes)?;
