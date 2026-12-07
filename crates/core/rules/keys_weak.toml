@@ -1,6 +1,12 @@
 # Undersized asymmetric keys. Classical High severity, and they also set the
 # quantum block's at-risk flag: migrate immediately, regardless of data lifetime.
 # Actual PEM/DER key reading arrives with the conditional second engine iteration.
+#
+# The size alone proves nothing: "RSA with SHA-512" or `bytearray(1024)` next
+# to an RSA name are not short keys. A detection therefore requires a
+# key-generation context (a generate call, a named size parameter, a KeySize
+# property, an initialize call on a key generator, a bits entry in an
+# OpenSSL option array), never mere proximity of a name and a number.
 
 [[rule]]
 id = "SHORTKEY-ASYM"
@@ -9,7 +15,7 @@ severity = "high"
 algorithm = "RSA"
 pqc = "vulnerable"
 breakable_today = true
-pattern = '(?i)\b(rsa|dsa|dh|ecdh|ecdsa)\b[^\n]{0,40}\b(512|768|1024|1536)\b'
+pattern = "(?i)\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.(?:generate\\w*)\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:RSA|DSA|DH|EC|ECDSA|ECDH)_generate_key\\w*\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa)\\w*::(?:new|generate)\\s*\\(\\s*[^()\\n]{0,80}?\\b(?:512|768|1024|1536)\\b|\\b(?:key_size|modulus[_]?length)\\s*[:=]>?\\s*(?:512|768|1024|1536)\\b|\\b(?:rsa|dsa|dh|ecdh|ecdsa)\\w*\\.KeySize\\s*=\\s*(?:512|768|1024|1536)\\b|\\w*(?:generator|kpg|keygen|keypair)\\w*\\.initialize\\s*\\(\\s*(?:512|768|1024|1536)\\b|private_key_bits[\"']?\\s*=>\\s*(?:512|768|1024|1536)\\b|\\bPKey::(?:RSA|DSA|DH)\\.new\\s*\\(\\s*(?:512|768|1024|1536)\\b"
 title = "Undersized asymmetric key"
 recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
 replacement = "RSA >= 3072"
@@ -29,7 +35,7 @@ severity = "high"
 algorithm = "RSA"
 pqc = "vulnerable"
 breakable_today = true
-pattern = '(?i)\b(512|768|1024|1536)\b[^\n]{0,40}\b(rsa|dsa|dh|ecdh|ecdsa)\b'
+pattern = '(?i)\b(?:512|768|1024|1536)\s*-?\s*bits?\b[^\n]{0,40}\b(?:rsa|dsa|dh|ecdh|ecdsa)\b'
 title = "Undersized asymmetric key"
 recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
 replacement = "RSA >= 3072"
@@ -59,7 +65,7 @@ severity = "high"
 algorithm = "ECC"
 pqc = "vulnerable"
 breakable_today = true
-pattern = '(?i)\b(secp(112|128|160)[kr]1|secp160r2|brainpoolp160r1)\b'
+pattern = '(?i)(?:\b|_)secp(?:112|128|160|192)[kr]1(?:\b|_)|(?:\b|_)secp160r2\b|(?:\b|_)brainpoolp160r1\b'
 title = "Weak elliptic curve (below 224 bits)"
 recommendation = "The curve offers less than 112 bits of security and is breakable today; move to P-256 or X25519, and plan the post-quantum migration."
 replacement = "P-256 or X25519"
