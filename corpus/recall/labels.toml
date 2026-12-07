@@ -3617,3 +3617,685 @@ line = 43
 [[clean]]
 file = "rs/rustcrypto_legacy.rs"
 line = 48
+
+
+# java/JwtLibraries.java (rules 2026-12.5: JCA key agreement and
+# signature names, JJWT SignatureAlgorithm/Jwts.SIG, EC initialize,
+# multi-line byte[] IV declaration)
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 18
+category = "weak-iv"
+algorithm = "multi-line byte[] IV declaration"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 25
+category = "quantum-risk"
+algorithm = "KeyPairGenerator EC"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 26
+category = "quantum-risk"
+algorithm = "EC initialize(256)"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 40
+category = "quantum-risk"
+algorithm = "KeyAgreement XDH"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 48
+category = "quantum-risk"
+algorithm = "KeyAgreement X25519"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 56
+category = "quantum-risk"
+algorithm = "KeyAgreement X448"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 63
+category = "quantum-risk"
+algorithm = "Signature Ed25519"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 70
+category = "quantum-risk"
+algorithm = "Signature EdDSA"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 77
+category = "quantum-risk"
+algorithm = "Signature Ed448"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 86
+category = "quantum-risk"
+algorithm = "JJWT SignatureAlgorithm.EDDSA"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 93
+category = "quantum-risk"
+algorithm = "JJWT SignatureAlgorithm.ES256"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 100
+category = "quantum-risk"
+algorithm = "JJWT SignatureAlgorithm.RS256"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 107
+category = "quantum-risk"
+algorithm = "JJWT SignatureAlgorithm.PS256"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 114
+category = "quantum-risk"
+algorithm = "Jwts.SIG.ES256"
+
+[[expect]]
+file = "java/JwtLibraries.java"
+line = 121
+category = "quantum-risk"
+algorithm = "Jwts.SIG.RS256"
+
+[[clean]]
+file = "java/JwtLibraries.java"
+line = 32
+
+[[clean]]
+file = "java/JwtLibraries.java"
+line = 129
+
+[[clean]]
+file = "java/JwtLibraries.java"
+line = 136
+
+
+# js/jose_headers.ts (rules 2026-12.5: JWT/JOSE alg names)
+[[expect]]
+file = "js/jose_headers.ts"
+line = 8
+category = "quantum-risk"
+algorithm = "jose alg EdDSA"
+
+[[expect]]
+file = "js/jose_headers.ts"
+line = 16
+category = "quantum-risk"
+algorithm = "jose alg ES256"
+
+[[expect]]
+file = "js/jose_headers.ts"
+line = 23
+category = "quantum-risk"
+algorithm = "jose alg RS256"
+
+[[expect]]
+file = "js/jose_headers.ts"
+line = 30
+category = "quantum-risk"
+algorithm = "jose alg PS512"
+
+[[expect]]
+file = "js/jose_headers.ts"
+line = 36
+category = "quantum-risk"
+algorithm = "jsonwebtoken algorithm ES384"
+
+[[expect]]
+file = "js/jose_headers.ts"
+line = 41
+category = "quantum-risk"
+algorithm = "jose algorithms RS256"
+
+[[clean]]
+file = "js/jose_headers.ts"
+line = 47
+
+[[clean]]
+file = "js/jose_headers.ts"
+line = 53
+
+
+# cs/DotNetFactories.cs (rules 2026-12.5: .NET Create() factories)
+[[expect]]
+file = "cs/DotNetFactories.cs"
+line = 13
+category = "quantum-risk"
+algorithm = "ECDsa.Create()"
+
+[[expect]]
+file = "cs/DotNetFactories.cs"
+line = 19
+category = "quantum-risk"
+algorithm = "ECDiffieHellman.Create()"
+
+[[expect]]
+file = "cs/DotNetFactories.cs"
+line = 25
+category = "quantum-risk"
+algorithm = "RSA.Create()"
+
+[[expect]]
+file = "cs/DotNetFactories.cs"
+line = 31
+category = "quantum-risk"
+algorithm = "DSA.Create()"
+
+[[clean]]
+file = "cs/DotNetFactories.cs"
+line = 37
+
+[[clean]]
+file = "cs/DotNetFactories.cs"
+line = 38
+
+[[clean]]
+file = "cs/DotNetFactories.cs"
+line = 45
+
+
+# cs/MultiLineIv.cs (rules 2026-12.5: multi-line IV declarations)
+[[expect]]
+file = "cs/MultiLineIv.cs"
+line = 10
+category = "weak-iv"
+algorithm = "multi-line byte[] IV declaration"
+
+[[expect]]
+file = "cs/MultiLineIv.cs"
+line = 13
+category = "weak-iv"
+algorithm = "multi-line byte[] nonce declaration"
+
+[[expect]]
+file = "cs/MultiLineIv.cs"
+line = 19
+category = "weak-iv"
+algorithm = "byte[] WireIV = new byte[]"
+
+[[expect]]
+file = "cs/MultiLineIv.cs"
+line = 24
+category = "broken-algorithm"
+algorithm = "DES.Create()"
+
+[[clean]]
+file = "cs/MultiLineIv.cs"
+line = 16
+
+[[clean]]
+file = "cs/MultiLineIv.cs"
+line = 33
+
+[[clean]]
+file = "cs/MultiLineIv.cs"
+line = 34
+
+
+# go/asym_apis.go (rules 2026-12.5: Go crypto/rsa and crypto/ecdh APIs)
+[[expect]]
+file = "go/asym_apis.go"
+line = 16
+category = "quantum-risk"
+algorithm = "rsa.EncryptOAEP"
+
+[[expect]]
+file = "go/asym_apis.go"
+line = 21
+category = "quantum-risk"
+algorithm = "rsa.SignPKCS1v15"
+
+[[expect]]
+file = "go/asym_apis.go"
+line = 26
+category = "quantum-risk"
+algorithm = "rsa.SignPSS"
+
+[[expect]]
+file = "go/asym_apis.go"
+line = 31
+category = "quantum-risk"
+algorithm = "rsa.VerifyPKCS1v15"
+
+[[expect]]
+file = "go/asym_apis.go"
+line = 36
+category = "quantum-risk"
+algorithm = "ecdh.P256()"
+
+[[expect]]
+file = "go/asym_apis.go"
+line = 42
+category = "quantum-risk"
+algorithm = "ecdh.X25519()"
+
+[[expect]]
+file = "go/asym_apis.go"
+line = 48
+category = "quantum-risk"
+algorithm = "ed25519.GenerateKey"
+
+[[expect]]
+file = "go/asym_apis.go"
+line = 59
+category = "quantum-risk"
+algorithm = "ecdsa.SignASN1"
+
+[[clean]]
+file = "go/asym_apis.go"
+line = 58
+
+[[clean]]
+file = "go/asym_apis.go"
+line = 64
+
+
+# py/asym_classes.py (rules 2026-12.5: Python cryptography key types,
+# ec.ECDH, padding.OAEP/PSS)
+[[expect]]
+file = "py/asym_classes.py"
+line = 4
+category = "pqc-detected"
+algorithm = "ML-KEM hybrid mention"
+
+[[expect]]
+file = "py/asym_classes.py"
+line = 15
+category = "quantum-risk"
+algorithm = "X25519PrivateKey.generate"
+
+[[expect]]
+file = "py/asym_classes.py"
+line = 21
+category = "quantum-risk"
+algorithm = "X448PrivateKey.from_private_bytes"
+
+[[expect]]
+file = "py/asym_classes.py"
+line = 27
+category = "quantum-risk"
+algorithm = "Ed25519PrivateKey.generate"
+
+[[expect]]
+file = "py/asym_classes.py"
+line = 32
+category = "quantum-risk"
+algorithm = "Ed448PrivateKey.from_private_bytes"
+
+[[expect]]
+file = "py/asym_classes.py"
+line = 37
+category = "quantum-risk"
+algorithm = "ec.ECDH()"
+
+[[expect]]
+file = "py/asym_classes.py"
+line = 42
+category = "quantum-risk"
+algorithm = "padding.OAEP"
+
+[[expect]]
+file = "py/asym_classes.py"
+line = 51
+category = "quantum-risk"
+algorithm = "padding.PSS"
+
+[[clean]]
+file = "py/asym_classes.py"
+line = 59
+
+[[clean]]
+file = "py/asym_classes.py"
+line = 60
+
+[[clean]]
+file = "py/asym_classes.py"
+line = 61
+
+
+# php/sodium_legacy.php (rules 2026-12.5: sodium sign/box/kx, mcrypt)
+[[expect]]
+file = "php/sodium_legacy.php"
+line = 12
+category = "quantum-risk"
+algorithm = "sodium_crypto_sign"
+
+[[expect]]
+file = "php/sodium_legacy.php"
+line = 17
+category = "quantum-risk"
+algorithm = "sodium_crypto_sign_detached"
+
+[[expect]]
+file = "php/sodium_legacy.php"
+line = 22
+category = "quantum-risk"
+algorithm = "sodium_crypto_box"
+
+[[expect]]
+file = "php/sodium_legacy.php"
+line = 27
+category = "quantum-risk"
+algorithm = "sodium_crypto_box_open"
+
+[[expect]]
+file = "php/sodium_legacy.php"
+line = 32
+category = "quantum-risk"
+algorithm = "sodium_crypto_kx_seed_keypair"
+
+[[expect]]
+file = "php/sodium_legacy.php"
+line = 38
+category = "broken-algorithm"
+algorithm = "mcrypt MCRYPT_ARCFOUR"
+
+[[expect]]
+file = "php/sodium_legacy.php"
+line = 43
+category = "broken-algorithm"
+algorithm = "mcrypt MCRYPT_DES"
+
+[[expect]]
+file = "php/sodium_legacy.php"
+line = 48
+category = "deprecated-algorithm"
+algorithm = "mcrypt MCRYPT_3DES"
+
+[[expect]]
+file = "php/sodium_legacy.php"
+line = 53
+category = "deprecated-algorithm"
+algorithm = "mcrypt MCRYPT_BLOWFISH"
+
+[[expect]]
+file = "php/sodium_legacy.php"
+line = 58
+category = "weak-mode"
+algorithm = "mcrypt MCRYPT_MODE_ECB"
+
+[[clean]]
+file = "php/sodium_legacy.php"
+line = 64
+
+[[clean]]
+file = "php/sodium_legacy.php"
+line = 69
+
+[[clean]]
+file = "php/sodium_legacy.php"
+line = 74
+
+
+# js/cryptojs_legacy.js (rules 2026-12.5: CryptoJS family)
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 4
+category = "hardcoded-secret"
+algorithm = "CryptoJS.enc.Utf8.parse key literal"
+
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 7
+category = "broken-algorithm"
+algorithm = "CryptoJS.MD5"
+
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 11
+category = "broken-algorithm"
+algorithm = "CryptoJS.HmacMD5"
+
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 15
+category = "broken-algorithm"
+algorithm = "CryptoJS.HmacSHA1"
+
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 19
+category = "broken-algorithm"
+algorithm = "CryptoJS.SHA1"
+
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 23
+category = "broken-algorithm"
+algorithm = "CryptoJS.DES"
+
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 27
+category = "broken-algorithm"
+algorithm = "CryptoJS.RC4"
+
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 31
+category = "broken-algorithm"
+algorithm = "CryptoJS.RC4Drop"
+
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 35
+category = "deprecated-algorithm"
+algorithm = "CryptoJS.TripleDES"
+
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 40
+category = "broken-algorithm"
+algorithm = "CryptoJS.DES ECB"
+
+[[expect]]
+file = "js/cryptojs_legacy.js"
+line = 40
+category = "weak-mode"
+algorithm = "CryptoJS.mode.ECB"
+
+[[clean]]
+file = "js/cryptojs_legacy.js"
+line = 44
+
+[[clean]]
+file = "js/cryptojs_legacy.js"
+line = 48
+
+[[clean]]
+file = "js/cryptojs_legacy.js"
+line = 52
+
+
+# js/provider_tokens.js (rules 2026-12.5: provider-prefixed secrets)
+[[expect]]
+file = "js/provider_tokens.js"
+line = 4
+category = "hardcoded-secret"
+algorithm = "Stripe sk_live_ key"
+
+[[expect]]
+file = "js/provider_tokens.js"
+line = 5
+category = "hardcoded-secret"
+algorithm = "Stripe sk_test_ key"
+
+[[expect]]
+file = "js/provider_tokens.js"
+line = 6
+category = "hardcoded-secret"
+algorithm = "Stripe rk_live_ key"
+
+[[expect]]
+file = "js/provider_tokens.js"
+line = 7
+category = "hardcoded-secret"
+algorithm = "Stripe webhook whsec_ secret"
+
+[[expect]]
+file = "js/provider_tokens.js"
+line = 8
+category = "hardcoded-secret"
+algorithm = "GitHub ghp_ token"
+
+[[expect]]
+file = "js/provider_tokens.js"
+line = 9
+category = "hardcoded-secret"
+algorithm = "GitHub gho_ token"
+
+[[expect]]
+file = "js/provider_tokens.js"
+line = 10
+category = "hardcoded-secret"
+algorithm = "GitHub ghs_ token"
+
+[[expect]]
+file = "js/provider_tokens.js"
+line = 11
+category = "hardcoded-secret"
+algorithm = "GitHub github_pat_ token"
+
+[[expect]]
+file = "js/provider_tokens.js"
+line = 12
+category = "hardcoded-secret"
+algorithm = "Slack xoxb- token"
+
+[[expect]]
+file = "js/provider_tokens.js"
+line = 13
+category = "hardcoded-secret"
+algorithm = "Google AIza key"
+
+[[clean]]
+file = "js/provider_tokens.js"
+line = 14
+
+[[clean]]
+file = "js/provider_tokens.js"
+line = 15
+
+
+# py/bytes_keys.py (rules 2026-12.5: byte-string *_KEY constants)
+[[expect]]
+file = "py/bytes_keys.py"
+line = 3
+category = "hardcoded-secret"
+algorithm = "DES_KEY byte string"
+
+[[expect]]
+file = "py/bytes_keys.py"
+line = 4
+category = "hardcoded-secret"
+algorithm = "ARCHIVE_KEY byte string"
+
+[[clean]]
+file = "py/bytes_keys.py"
+line = 5
+
+[[clean]]
+file = "py/bytes_keys.py"
+line = 6
+
+
+# rb/openssl_hmac.rb (rules 2026-12.5: Ruby OpenSSL HMAC/Digest MD5, SHA-1)
+[[expect]]
+file = "rb/openssl_hmac.rb"
+line = 9
+category = "broken-algorithm"
+algorithm = "OpenSSL::HMAC.hexdigest MD5"
+
+[[expect]]
+file = "rb/openssl_hmac.rb"
+line = 13
+category = "broken-algorithm"
+algorithm = "OpenSSL::HMAC.digest MD5"
+
+[[expect]]
+file = "rb/openssl_hmac.rb"
+line = 17
+category = "broken-algorithm"
+algorithm = "OpenSSL::HMAC.hexdigest SHA1"
+
+[[expect]]
+file = "rb/openssl_hmac.rb"
+line = 21
+category = "broken-algorithm"
+algorithm = "OpenSSL::Digest::MD5"
+
+[[expect]]
+file = "rb/openssl_hmac.rb"
+line = 25
+category = "broken-algorithm"
+algorithm = "OpenSSL::Digest::SHA1"
+
+[[clean]]
+file = "rb/openssl_hmac.rb"
+line = 29
+
+[[clean]]
+file = "rb/openssl_hmac.rb"
+line = 33
+
+
+# rs/openssl_legacy.rs (rules 2026-12.5: KeySize::DSA_1024_160,
+# EcbEncryptor/EcbDecryptor type names, const _IV = *b"...")
+[[expect]]
+file = "rs/openssl_legacy.rs"
+line = 6
+category = "weak-mode"
+algorithm = "ecb::Decryptor"
+
+[[expect]]
+file = "rs/openssl_legacy.rs"
+line = 9
+category = "weak-iv"
+algorithm = "const _IV = *b\"...\""
+
+[[expect]]
+file = "rs/openssl_legacy.rs"
+line = 13
+category = "short-key"
+algorithm = "KeySize::DSA_1024_160"
+
+[[expect]]
+file = "rs/openssl_legacy.rs"
+line = 26
+category = "weak-mode"
+algorithm = "EcbDecryptor::<aes::Aes128>"
+
+[[clean]]
+file = "rs/openssl_legacy.rs"
+line = 19
+
+
+# c/token_array.c (rules 2026-12.5: static const char token arrays)
+[[expect]]
+file = "c/token_array.c"
+line = 7
+category = "hardcoded-secret"
+algorithm = "static const char api_token[N]"
+
+[[clean]]
+file = "c/token_array.c"
+line = 8
+
+[[clean]]
+file = "c/token_array.c"
+line = 9

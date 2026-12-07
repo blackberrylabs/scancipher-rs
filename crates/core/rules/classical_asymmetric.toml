@@ -66,7 +66,7 @@ category = "quantum-risk"
 severity = "info"
 algorithm = "ECC"
 pqc = "vulnerable"
-pattern = "(?i)\\becdsa\\s*\\.\\s*(?:sign|verify|new|generate|derive)|(?:\\b|_)(?:secp256[kr]1|prime256v1|nistp256)(?:\\b|_)|\\bES256\\b|namedCurve\\s*[:=]\\s*[\\\"']P-\\d+[\\\"']|\\w*(?:SigningKey|VerifyingKey)::\\w+|\\bcurve\\.GenerateKey\\b|KeyPairGenerator\\.getInstance\\s*\\(\\s*[\\\"']EC[\\\"']|\\.\\s*ECDSA\\s*\\(|\\bECC\\.generate[ \\t]*\\(|\\bEC::createKey\\b|\\bECKeyPairGenerator\\b|\\bDSS\\.(?:new|sign|verify)\\b"
+pattern = "(?i)\\becdsa\\s*\\.\\s*(?:sign|verify|new|generate|derive)|(?:\\b|_)(?:secp256[kr]1|prime256v1|nistp256)(?:\\b|_)|\\bES256\\b|namedCurve\\s*[:=]\\s*[\\\"']P-\\d+[\\\"']|\\w*(?:SigningKey|VerifyingKey)::\\w+|\\bcurve\\.GenerateKey\\b|KeyPairGenerator\\.getInstance\\s*\\(\\s*[\\\"']EC[\\\"']|\\.\\s*ECDSA\\s*\\(|\\bECC\\.generate[ \\t]*\\(|\\bEC::createKey\\b|\\bECKeyPairGenerator\\b|\\bDSS\\.(?:new|sign|verify)\\b|\\bec\\.ECDH\\s*\\("
 title = "Elliptic curve cryptography"
 recommendation = "ECC falls to a quantum adversary. Plan the migration: ML-DSA for signatures, ML-KEM hybrid for key exchange."
 replacement = "ML-DSA-65"
@@ -309,7 +309,7 @@ severity = "info"
 algorithm = "RSA"
 pqc = "vulnerable"
 languages = ["py"]
-pattern = '\bPKCS1_OAEP\b|\bPKCS1_v1_5\b|\bpss\.(?:new|sign|verify)\b|\bRSA\.import_key\b'
+pattern = '\bPKCS1_OAEP\b|\bPKCS1_v1_5\b|\bpss\.(?:new|sign|verify)\b|\bRSA\.import_key\b|\bpadding\.(?:OAEP|PSS)\b'
 title = "RSA padding or key material through PyCryptodome"
 recommendation = "PKCS#1 OAEP and v1.5 padding, RSA-PSS and imported RSA keys all fall to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
 replacement = "ML-KEM hybrid X25519MLKEM768"
@@ -329,3 +329,184 @@ recommendation = "RSA or DSA keys built through RSACryptoServiceProvider or DSAC
 replacement = "ML-KEM hybrid X25519MLKEM768"
 cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "QUANTUM-JCA-KEYAGREEMENT"
+category = "quantum-risk"
+severity = "info"
+algorithm = "X25519"
+pqc = "vulnerable"
+languages = ["java", "kt"]
+pattern = "KeyAgreement\\.getInstance\\s*\\(\\s*[\\\"'](?:XDH|X25519|X448)[\\\"']"
+title = "XDH key agreement through the JCA"
+recommendation = "An XDH (X25519 or X448) key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule]]
+id = "QUANTUM-JCA-SIGNATURE-ED"
+category = "quantum-risk"
+severity = "info"
+algorithm = "EdDSA"
+pqc = "vulnerable"
+languages = ["java", "kt"]
+pattern = "Signature\\.getInstance\\s*\\(\\s*[\\\"'](?:Ed25519|Ed448|EdDSA)[\\\"']"
+title = "EdDSA signature through the JCA"
+recommendation = "An EdDSA (Ed25519 or Ed448) signature scheme falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65"
+
+[[rule]]
+id = "QUANTUM-JCA-EC-INIT"
+category = "quantum-risk"
+severity = "info"
+algorithm = "ECC"
+pqc = "vulnerable"
+languages = ["java", "kt"]
+pattern = '\w*(?:generator|kpg|keygen|keypair)\w*\.initialize\s*\(\s*(?:256|384|521)\b'
+title = "EC key generated through the JCA at a classical size"
+recommendation = "A KeyPairGenerator initialized at 256, 384 or 521 bits generates an elliptic curve key: excellent against classical adversaries and still breakable by a quantum one. Plan the move to ML-DSA for signatures, ML-KEM hybrid for key exchange."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[[rule]]
+id = "QUANTUM-JJWT"
+category = "quantum-risk"
+severity = "info"
+algorithm = "JWT"
+pqc = "vulnerable"
+languages = ["java", "kt"]
+pattern = 'SignatureAlgorithm\.(?:EDDSA|ED25519|ES\d{3}|RS\d{3}|PS\d{3})\b|Jwts\.SIG\.(?:EDDSA|ED25519|ES\d{3}|RS\d{3}|PS\d{3})\b'
+title = "Asymmetric JWT signature through JJWT"
+recommendation = "The JJWT SignatureAlgorithm or Jwts.SIG constant selects an RSA, ECDSA or EdDSA signature: all fall to a quantum adversary. Plan the move to ML-DSA-based tokens when the ecosystem allows it."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65"
+
+[[rule]]
+id = "QUANTUM-JOSE-ALG"
+category = "quantum-risk"
+severity = "info"
+algorithm = "JWT / JOSE"
+pqc = "vulnerable"
+pattern = "[\\\"']?(?:alg|algorithms?)[\\\"']?\\s*[:=]>?\\s*(?:\\[[ \\t]*)?[\\\"'](?:EdDSA|Ed25519|ES\\d{3}|RS\\d{3}|PS\\d{3})[\\\"']"
+title = "Asymmetric JWT or JOSE algorithm name"
+recommendation = "The alg header (or algorithm option) selects an RSA, ECDSA or EdDSA signature: all fall to a quantum adversary. Plan the move to ML-DSA-based tokens when the ecosystem allows it."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65"
+
+[[rule]]
+id = "QUANTUM-CS-ECC-CREATE"
+category = "quantum-risk"
+severity = "info"
+algorithm = "ECC"
+pqc = "vulnerable"
+languages = ["cs"]
+pattern = '\b(?:ECDsa|ECDiffieHellman)\.Create\s*\(\s*\)'
+title = "Elliptic curve key through the .NET Create() factories"
+recommendation = "An ECDsa or ECDiffieHellman key from the parameterless Create() factory falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[[rule]]
+id = "QUANTUM-CS-RSA-CREATE"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["cs"]
+pattern = '\b(?:RSA|DSA)\.Create\s*\(\s*\)'
+title = "RSA or DSA key through the .NET Create() factories"
+recommendation = "An RSA or DSA key from the parameterless Create() factory falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "QUANTUM-GO-RSA"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["go"]
+pattern = '\brsa\.(?:EncryptOAEP|DecryptOAEP|SignPKCS1v15|SignPSS|VerifyPKCS1v15|VerifyPSS|EncryptPKCS1v15|DecryptPKCS1v15)\s*\('
+title = "RSA encryption or signature through the Go crypto/rsa API"
+recommendation = "RSA encryption and signatures fall to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule]]
+id = "QUANTUM-GO-ECDH"
+category = "quantum-risk"
+severity = "info"
+algorithm = "ECDH"
+pqc = "vulnerable"
+languages = ["go"]
+pattern = '\becdh\.(?:P256|P384|P521|X25519)\s*\('
+title = "ECDH key agreement through the Go crypto/ecdh API"
+recommendation = "A P-256 or X25519 key agreement through crypto/ecdh falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule]]
+id = "QUANTUM-PY-X25519"
+category = "quantum-risk"
+severity = "info"
+algorithm = "X25519"
+pqc = "vulnerable"
+languages = ["py"]
+pattern = '\b(?:X25519|X448)(?:Private|Public)Key\b'
+title = "X25519 or X448 key through the Python cryptography library"
+recommendation = "An X25519 or X448 key from the cryptography library falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule]]
+id = "QUANTUM-PY-ED25519"
+category = "quantum-risk"
+severity = "info"
+algorithm = "EdDSA"
+pqc = "vulnerable"
+languages = ["py"]
+pattern = '\b(?:Ed25519|Ed448)PrivateKey\b'
+title = "Ed25519 or Ed448 signing key through the Python cryptography library"
+recommendation = "An Ed25519 or Ed448 signing key from the cryptography library falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65"
+
+[[rule]]
+id = "QUANTUM-PHP-SODIUM-SIGN"
+category = "quantum-risk"
+severity = "info"
+algorithm = "EdDSA"
+pqc = "vulnerable"
+languages = ["php"]
+pattern = 'sodium_crypto_sign\w*\s*\('
+title = "Ed25519 signature through the PHP sodium API"
+recommendation = "sodium_crypto_sign is an Ed25519 signature and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65"
+
+[[rule]]
+id = "QUANTUM-PHP-SODIUM-KX"
+category = "quantum-risk"
+severity = "info"
+algorithm = "X25519"
+pqc = "vulnerable"
+languages = ["php"]
+pattern = 'sodium_crypto_(?:box|kx)\w*\s*\('
+title = "X25519 key agreement through the PHP sodium API"
+recommendation = "sodium_crypto_box and sodium_crypto_kx run an X25519 key agreement and fall to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768"
