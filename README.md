@@ -188,17 +188,17 @@ Measured, not claimed. Release build with the `tree` feature on (the default), 1
 
 | Measure | Value |
 |---|---|
-| Wall time, 3 runs, default threads | 0.59 s, 0.59 s, 0.59 s |
-| Wall time, 3 runs, `--jobs 1` | 5.15 s, 5.16 s, 5.17 s |
-| Throughput, default threads | about 170,000 files/s, about 1.7 GB/s |
+| Wall time, 3 runs, default threads | 0.56 s, 0.56 s, 0.57 s |
+| Wall time, 3 runs, `--jobs 1` | 4.87 s, 4.91 s, 4.91 s |
+| Throughput, default threads | about 180,000 files/s, about 1.8 GB/s |
 | Peak memory, default threads | 28.4 to 29.2 MB |
-| Peak memory, `--jobs 1` | 16.9 to 17.7 MB |
+| Peak memory, `--jobs 1` | 17.5 to 18.0 MB |
 | Cold start (`--version`) | 1.0 ms median over 20 runs |
 | Release binary, default features | 33.8 MB |
 | Release binary, `tree` feature off | about 11 MB |
 | `unsafe` blocks in the source | none |
 
-The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput. The numbers are the union engine's (the token-semantic layer on): the line engine of the same rules measures 0.52 to 0.53 s at default threads and 4.46 s with `--jobs 1` on the same machine and corpus, so the union costs about 13 percent of wall time; a file is read once, the bucket prefilter automaton carrying the rule literals and the token layer's spellings together. The same corpus with the `tree` feature off (the regex prefilter and line engine alone) scans in about 0.35 s.
+The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput. The numbers are the union engine's (the token-semantic layer on): the line engine of the same rules measures 0.49 to 0.50 s at default threads and 4.21 to 4.24 s with `--jobs 1` on the same machine and corpus, so the union costs about 14 percent of wall time; a file is read once, the bucket prefilter automaton carrying the rule literals and the token layer's spellings together. The same corpus with the `tree` feature off (the regex prefilter and line engine alone) scans in about 0.35 s.
 
 The same measure runs on every push on a pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted), on the same default-feature build, so the guard measures the tree pass: across six runs before the pass it scanned 100,000 files in 5.1 to 6.4 s, and the pass adds parse work confined to about one percent of the corpus - the guard's floor stays at 60 s, twice the specification target, with the same margin. The guard job asserts that the report says 100,000 files scanned before it looks at the clock, because a regression that skips files would otherwise read as speed.
 

@@ -59,6 +59,7 @@ struct Measure {
     total: BTreeMap<(String, String), usize>,
     matched_total: usize,
     clean_flagged: usize,
+    flagged: Vec<(String, String)>,
 }
 
 impl Measure {
@@ -128,6 +129,8 @@ fn reference_alias_corpus_union_invariants() {
                 .any(|(file, line, _)| *file == clean.file && *line == clean.line)
             {
                 m.clean_flagged += 1;
+                m.flagged
+                    .push((clean.ecosystem.clone(), clean.alias.clone()));
             }
         }
         m
@@ -164,6 +167,9 @@ fn reference_alias_corpus_union_invariants() {
         c.clean_flagged,
         labels.clean.len()
     );
+    for (ecosystem, alias) in c.flagged.iter().filter(|f| !a.flagged.contains(f)) {
+        println!("  token-added clean flag: {ecosystem}: {alias}");
+    }
 
     let mut groups: BTreeSet<(String, String)> = BTreeSet::new();
     for key in a.total.keys().chain(c.total.keys()) {

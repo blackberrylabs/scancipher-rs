@@ -339,23 +339,27 @@ need different instruments. The precision failures found are data
 fixes (string-position gating, guard tokens, the Kotlin log allowlist)
 except F3, which is implementation; none are open design risks.
 
-## 9. Adoption measurement (December 7, 2026, at rules 2026-12.10)
+## 9. Adoption measurement (December 7, 2026, at rules 2026-12.11)
 
-Two measurements, both against the line engine A of the same build.
+Two measurements, both against the line engine A of the same build,
+after the catalog round and the secrets round of the rule table (both
+merged into this branch) saturated the development corpora.
 
-### The development corpora, after the catalog round
+### The development corpora
 
-The catalog round (main, merged into this branch) raises A to
-309/357 on blind3 with 0/139 clean lines flagged and 100% on every
-non-secret category there, saturating the development set. The union
-C still matches A everywhere and adds where the catalog's rules do
-not reach: recall 551/567 vs A 550/567 on the recall corpus, 199/201
-vs 197/201 on blind, and C = A on holdout (129/132), holdout2
-(171/171), blind2 (228/228) and blind3 (309/357), all at 0 clean
-lines flagged. The healthy corpus carries 35 added true detections
+A now measures 357/357 on blind3 (0/139 clean), 228/228 on blind2,
+197/201 on blind, 129/132 on holdout and 171/171 on holdout2 - the
+development set no longer separates the engines, by design of the
+rounds that closed it. The union C matches A everywhere and still
+adds where the rules do not reach: 564/567 vs 563/567 on the recall
+corpus and 199/201 vs 197/201 on blind, with 0 clean lines flagged
+on every corpus. The healthy corpus carries 35 added true detections
 (django's MD5/SHA-1/SHA-224 hasher, checksum and database-function
 machinery, five fixed-seed PRNGs) and no added false positive, each
-verdicted in corpus/healthy/ORIGINS.md.
+verdicted in corpus/healthy/ORIGINS.md; the perf corpus measures
+the union at 0.56 s default and 4.87 s single-threaded against the
+line engine's 0.49 to 0.50 s and 4.21 to 4.24 s, about 14 percent,
+inside the 20 percent budget.
 
 ### The reference-alias corpus
 

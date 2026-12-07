@@ -558,7 +558,7 @@ impl TokenTable {
             builder.kind(Some(AhoCorasickKind::DFA));
             builder.start_kind(StartKind::Unanchored);
             builder
-                .build(&self.prefilter_literals())
+                .build(self.prefilter_literals())
                 .expect("the token table's literal set is bounded")
         })
     }

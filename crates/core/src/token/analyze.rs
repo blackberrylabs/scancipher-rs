@@ -1127,10 +1127,16 @@ fn is_zero_fill(right: &str) -> bool {
         return false;
     }
     if let Some((element, count)) = trimmed.split_once(';') {
-        let count = count.trim().trim_end_matches(|c: char| c.is_ascii_alphabetic());
-        return zero_literal(element.trim()) && !count.is_empty() && count.chars().all(|c| c.is_ascii_digit());
+        let count = count
+            .trim()
+            .trim_end_matches(|c: char| c.is_ascii_alphabetic());
+        return zero_literal(element.trim())
+            && !count.is_empty()
+            && count.chars().all(|c| c.is_ascii_digit());
     }
-    trimmed.split(',').all(|element| zero_literal(element.trim()))
+    trimmed
+        .split(',')
+        .all(|element| zero_literal(element.trim()))
 }
 
 /// True when the literal is a zero: `0`, `00`, `0u8`, `0x00` - a
