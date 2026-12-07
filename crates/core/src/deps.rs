@@ -198,12 +198,79 @@ fn stable_suffix(version: &str) -> String {
         .collect()
 }
 
-/// Line of the first raw line containing `needle`, 1-based.
-fn line_of(raw: &str, needle: &str) -> u32 {
-    raw.lines()
-        .position(|l| l.contains(needle))
-        .map(|i| i as u32 + 1)
-        .unwrap_or(1)
+/// First-line index of one dependency file. The parsers know the
+/// needles they will look up (a package name, a quoted lockfile
+/// key, an `artifactId`); the index records the first line each of
+/// them appears on in a single pass, so a lookup is a map read.
+/// The previous implementation rescanned the whole file once per
+/// package (`line_of`), which made large lockfiles quadratic: a
+/// 20,000-package Cargo.lock spent over a minute in the inventory,
+/// and the size cap admits worse.
+struct LineIndex {
+    first: std::collections::HashMap<String, u32>,
+}
+
+impl LineIndex {
+    /// `name = "..."` entries (Cargo.lock): one entry per package
+    /// name, at the first line it is declared on.
+    fn cargo_names(raw: &str) -> Self {
+        let mut first = std::collections::HashMap::new();
+        for (index, line) in raw.lines().enumerate() {
+            let Some(rest) = line.trim_start().strip_prefix("name") else {
+                continue;
+            };
+            if !rest.starts_with([' ', '=']) {
+                continue;
+            }
+            let Some(name) = first_quoted(line) else {
+                continue;
+            };
+            first.entry(name.to_string()).or_insert(index as u32 + 1);
+        }
+        Self { first }
+    }
+
+    /// Quoted JSON keys (package-lock.json, every lockfile
+    /// version): one entry per key, at the first line it opens.
+    fn json_keys(raw: &str) -> Self {
+        let mut first = std::collections::HashMap::new();
+        for (index, line) in raw.lines().enumerate() {
+            if let Some(key) = first_quoted(line) {
+                first.entry(key.to_string()).or_insert(index as u32 + 1);
+            }
+        }
+        Self { first }
+    }
+
+    /// `<artifactId>...</artifactId>` elements (pom.xml): one entry
+    /// per coordinate, at the first line it appears on.
+    fn artifact_ids(raw: &str) -> Self {
+        let mut first = std::collections::HashMap::new();
+        for (index, line) in raw.lines().enumerate() {
+            let Some((_, rest)) = line.split_once("<artifactId>") else {
+                continue;
+            };
+            let Some((id, _)) = rest.split_once("</artifactId>") else {
+                continue;
+            };
+            first.entry(id.to_string()).or_insert(index as u32 + 1);
+        }
+        Self { first }
+    }
+
+    /// Line of the needle, 1-based; 1 when absent, the line the
+    /// parsers historically reported for an entry they could not
+    /// locate.
+    fn line_of(&self, needle: &str) -> u32 {
+        self.first.get(needle).copied().unwrap_or(1)
+    }
+}
+
+/// Text of the first quoted token on a line, without the quotes.
+fn first_quoted(line: &str) -> Option<&str> {
+    let start = line.find('"')? + 1;
+    let end = start + line[start..].find('"')?;
+    Some(&line[start..end])
 }
 
 /// `Cargo.lock`: [[package]] entries; the line is the `name = "..."`
@@ -220,10 +287,11 @@ fn parse_cargo_lock(raw: &str) -> Vec<Dependency> {
     }
     toml::from_str::<Lock>(raw)
         .map(|l| {
+            let index = LineIndex::cargo_names(raw);
             l.package
                 .into_iter()
                 .map(|p| Dependency {
-                    line: line_of(raw, &format!("name = \"{}\"", p.name)),
+                    line: index.line_of(&p.name),
                     name: p.name,
                     version: p.version,
                 })
@@ -245,6 +313,9 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
     let Ok(lock) = serde_json::from_str::<Lock>(raw) else {
         return Vec::new();
     };
+    // One pass for every line number: the index replaces a rescan
+    // of the file per package.
+    let index = LineIndex::json_keys(raw);
     let mut out = Vec::new();
     if !lock.packages.is_empty() {
         for (path, value) in &lock.packages {
@@ -264,7 +335,7 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
                     .and_then(|v| v.as_str())
                     .unwrap_or_default()
                     .to_string(),
-                line: line_of(raw, &format!("\"{path}\"")),
+                line: index.line_of(path),
             });
         }
     } else if !lock.dependencies.is_empty() {
@@ -275,7 +346,7 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
         // depth-first but the collection keeps the smallest depth.
         let mut by_name: std::collections::HashMap<String, (u32, Dependency)> =
             std::collections::HashMap::new();
-        collect_v1(&lock.dependencies, raw, 0, &mut by_name);
+        collect_v1(&lock.dependencies, &index, 0, &mut by_name);
         let mut entries: Vec<Dependency> = by_name.into_values().map(|(_, d)| d).collect();
         entries.sort_by(|a, b| a.line.cmp(&b.line));
         out.extend(entries);
@@ -288,7 +359,7 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
 /// the root, not a nested override.
 fn collect_v1(
     map: &std::collections::BTreeMap<String, serde_json::Value>,
-    raw: &str,
+    index: &LineIndex,
     depth: u32,
     by_name: &mut std::collections::HashMap<String, (u32, Dependency)>,
 ) {
@@ -300,7 +371,7 @@ fn collect_v1(
                 .and_then(|v| v.as_str())
                 .unwrap_or_default()
                 .to_string(),
-            line: line_of(raw, &format!("\"{name}\"")),
+            line: index.line_of(name),
         };
         match by_name.get(name) {
             Some((known_depth, _)) if *known_depth <= depth => {}
@@ -313,7 +384,7 @@ fn collect_v1(
                 std::collections::BTreeMap<String, serde_json::Value>,
             >(nested.clone())
         {
-            collect_v1(&nested, raw, depth + 1, by_name);
+            collect_v1(&nested, index, depth + 1, by_name);
         }
     }
 }
@@ -378,6 +449,7 @@ fn parse_requirements(raw: &str) -> Vec<Dependency> {
 fn parse_pom(raw: &str) -> Vec<Dependency> {
     use quick_xml::events::Event;
     let mut reader = quick_xml::Reader::from_str(raw);
+    let index = LineIndex::artifact_ids(raw);
     let mut result = Vec::new();
     let mut in_dependency = false;
     let mut in_management = false;
@@ -432,8 +504,7 @@ fn parse_pom(raw: &str) -> Vec<Dependency> {
                         "groupId" => group = value,
                         "artifactId" => {
                             artifact = value;
-                            artifact_line =
-                                line_of(raw, &format!("<artifactId>{artifact}</artifactId>"));
+                            artifact_line = index.line_of(&artifact);
                         }
                         "version" => version = value,
                         _ => {}
