@@ -53,13 +53,6 @@ impl ClientHelloSpec {
         }
     }
 
-    /// The same offer, minus one suite: the testssl.sh removal loop.
-    pub fn without_suite(&self, suite: u16) -> Self {
-        let mut clone = self.clone();
-        clone.suites.retain(|s| *s != suite);
-        clone
-    }
-
     /// Build the ClientHello handshake body.
     pub fn build(&self) -> Vec<u8> {
         let mut body = Vec::with_capacity(256);

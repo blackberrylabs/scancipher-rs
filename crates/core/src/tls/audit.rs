@@ -17,7 +17,7 @@ use crate::models::{
 };
 use crate::tls::cert::{self, CertFacts};
 use crate::tls::enumerate::{EnumerateError, Enumerator};
-use crate::tls::hello::{ClientHelloSpec, handshake_message};
+use crate::tls::hello::handshake_message;
 use crate::tls::parse::parse_server_hello;
 use crate::tls::record::{
     CT_ALERT, CT_HANDSHAKE, CT_HEARTBEAT, handshake_messages, read_record, write_record,
@@ -317,43 +317,49 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
 
 /// Probe one ClientHello and capture the ServerHello: the
 /// compression method of the answer says whether the server ever
-/// picks TLS compression. The offer carries the full suite list and
-/// the server name, like every other probe: on a vhosted endpoint
-/// the answer must describe the audited host, and a single-suite
-/// offer loses the negotiation on servers that only accept ECDHE.
+/// picks TLS compression. The offer is the chunked full suite list
+/// with the server name, like every other probe: on a vhosted
+/// endpoint the answer must describe the audited host, and a
+/// single-suite offer loses the negotiation on servers that only
+/// accept ECDHE. A server that answers no chunk does not compress.
 fn probe_compression(enumerator: &Enumerator) -> Option<bool> {
-    let suites_offered: Vec<u16> = suites::SUITES_12.iter().map(|s| s.code).collect();
-    let spec = ClientHelloSpec::new(V_TLS12, suites_offered, enumerator.server_name.clone());
-    let mut stream = std::net::TcpStream::connect_timeout(
-        &enumerator.address,
-        crate::tls::enumerate::ATTEMPT_TIMEOUT,
-    )
-    .ok()?;
-    stream
-        .set_write_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
+    for (spec, record_version) in enumerator.offers(V_TLS12) {
+        if Instant::now() >= enumerator.deadline {
+            return None;
+        }
+        let mut stream = std::net::TcpStream::connect_timeout(
+            &enumerator.address,
+            crate::tls::enumerate::ATTEMPT_TIMEOUT,
+        )
         .ok()?;
-    write_record(
-        &mut stream,
-        CT_HANDSHAKE,
-        V_TLS12,
-        &handshake_message(&spec.build()),
-    )
-    .ok()?;
-    let read_deadline =
-        (Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT).min(enumerator.deadline);
-    while let Some(record) = read_record(&mut stream, read_deadline).ok()? {
-        if record.content_type == CT_HANDSHAKE {
-            for (message_type, body) in handshake_messages(&record.payload) {
-                if message_type == 2 {
-                    if let Some(hello) = parse_server_hello(body) {
-                        return Some(hello.compression != 0);
+        stream
+            .set_write_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
+            .ok()?;
+        write_record(
+            &mut stream,
+            CT_HANDSHAKE,
+            record_version,
+            &handshake_message(&spec.build()),
+        )
+        .ok()?;
+        let read_deadline =
+            (Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT).min(enumerator.deadline);
+        while let Some(record) = read_record(&mut stream, read_deadline).ok()? {
+            if record.content_type == CT_HANDSHAKE {
+                for (message_type, body) in handshake_messages(&record.payload) {
+                    if message_type == 2 {
+                        if let Some(hello) = parse_server_hello(body) {
+                            return Some(hello.compression != 0);
+                        }
+                        return None;
                     }
-                    return None;
                 }
             }
-        }
-        if record.content_type == CT_ALERT {
-            return None;
+            if record.content_type == CT_ALERT {
+                // No shared suite in this chunk: the next one may
+                // carry the one the server accepts.
+                break;
+            }
         }
     }
     None
@@ -365,74 +371,79 @@ fn probe_compression(enumerator: &Enumerator) -> Option<bool> {
 /// payload than the request carried: RFC 6520 requires at least
 /// sixteen bytes of padding in an honest echo, so the echoed
 /// payload_length field, not the record size, tells a
-/// vulnerability from a conformant server (CVE-2014-0160).
+/// vulnerability from a conformant server (CVE-2014-0160). The
+/// handshake offer is the chunked full suite list: the chunk that
+/// completes a handshake is the one the heartbeat rides on.
 fn heartbleed_probe(enumerator: &Enumerator) -> Option<bool> {
-    let suites: Vec<u16> = suites::SUITES_12.iter().map(|s| s.code).collect();
-    let spec = ClientHelloSpec::new(V_TLS12, suites, enumerator.server_name.clone());
-    let mut stream = std::net::TcpStream::connect_timeout(
-        &enumerator.address,
-        crate::tls::enumerate::ATTEMPT_TIMEOUT,
-    )
-    .ok()?;
-    stream
-        .set_write_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
+    'chunks: for (spec, record_version) in enumerator.offers(V_TLS12) {
+        if Instant::now() >= enumerator.deadline {
+            return Some(false);
+        }
+        let mut stream = std::net::TcpStream::connect_timeout(
+            &enumerator.address,
+            crate::tls::enumerate::ATTEMPT_TIMEOUT,
+        )
         .ok()?;
-    write_record(
-        &mut stream,
-        CT_HANDSHAKE,
-        V_TLS12,
-        &handshake_message(&spec.build()),
-    )
-    .ok()?;
-    // Read until ServerHelloDone (type 14) or a close.
-    let read_deadline =
-        (Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT).min(enumerator.deadline);
-    let mut done = false;
-    while let Some(record) = read_record(&mut stream, read_deadline).ok()? {
-        match record.content_type {
-            CT_HANDSHAKE => {
-                for (message_type, _) in handshake_messages(&record.payload) {
-                    if message_type == 14 {
-                        done = true;
+        stream
+            .set_write_timeout(Some(crate::tls::enumerate::ATTEMPT_TIMEOUT))
+            .ok()?;
+        write_record(
+            &mut stream,
+            CT_HANDSHAKE,
+            record_version,
+            &handshake_message(&spec.build()),
+        )
+        .ok()?;
+        // Read until ServerHelloDone (type 14) or a close.
+        let read_deadline =
+            (Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT).min(enumerator.deadline);
+        let mut done = false;
+        while let Some(record) = read_record(&mut stream, read_deadline).ok()? {
+            match record.content_type {
+                CT_HANDSHAKE => {
+                    for (message_type, _) in handshake_messages(&record.payload) {
+                        if message_type == 14 {
+                            done = true;
+                        }
                     }
                 }
+                CT_ALERT => continue 'chunks,
+                _ => {}
             }
-            CT_ALERT => return Some(false),
-            _ => {}
+            if done {
+                break;
+            }
         }
-        if done {
-            break;
+        if !done {
+            continue 'chunks;
         }
-    }
-    if !done {
-        return Some(false);
-    }
-    // Heartbeat request: type 1, declared payload length 0x4000,
-    // actual payload a single byte.
-    let mut request = vec![1u8];
-    request.extend_from_slice(&0x4000u16.to_be_bytes());
-    request.push(0x42);
-    write_record(&mut stream, CT_HEARTBEAT, V_TLS12, &request).ok()?;
-    // The answer phase carries its own deadline, like the handshake
-    // phase: a slow-to-ServerHelloDone server must not eat the
-    // heartbeat answer's budget.
-    let answer_deadline =
-        (Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT).min(enumerator.deadline);
-    while let Some(record) = read_record(&mut stream, answer_deadline).ok()? {
-        match record.content_type {
-            CT_HEARTBEAT => {
-                // Heartbeat message: type byte, u16 payload length.
-                // The request carried one byte of payload; an echo
-                // of more than that is memory the server was never
-                // sent.
-                if record.payload.len() < 3 {
-                    return Some(false);
+        // Heartbeat request: type 1, declared payload length 0x4000,
+        // actual payload a single byte.
+        let mut request = vec![1u8];
+        request.extend_from_slice(&0x4000u16.to_be_bytes());
+        request.push(0x42);
+        write_record(&mut stream, CT_HEARTBEAT, V_TLS12, &request).ok()?;
+        // The answer phase carries its own deadline, like the handshake
+        // phase: a slow-to-ServerHelloDone server must not eat the
+        // heartbeat answer's budget.
+        let answer_deadline =
+            (Instant::now() + crate::tls::enumerate::ATTEMPT_TIMEOUT).min(enumerator.deadline);
+        while let Some(record) = read_record(&mut stream, answer_deadline).ok()? {
+            match record.content_type {
+                CT_HEARTBEAT => {
+                    // Heartbeat message: type byte, u16 payload length.
+                    // The request carried one byte of payload; an echo
+                    // of more than that is memory the server was never
+                    // sent.
+                    if record.payload.len() < 3 {
+                        return Some(false);
+                    }
+                    let echoed = u16::from_be_bytes([record.payload[1], record.payload[2]]);
+                    return Some(echoed > 1);
                 }
-                let echoed = u16::from_be_bytes([record.payload[1], record.payload[2]]);
-                return Some(echoed > 1);
+                CT_ALERT => return Some(false),
+                _ => continue,
             }
-            CT_ALERT => return Some(false),
-            _ => continue,
         }
     }
     Some(false)

@@ -20,6 +20,16 @@ pub const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Whole-endpoint budget (the 20-second target of section 7.2).
 pub const ENDPOINT_BUDGET: Duration = Duration::from_secs(20);
 
+/// Maximum number of cipher suites in one ClientHello: 128 suites
+/// mean 256 bytes of suite data and a hello of roughly 380 bytes
+/// with an ordinary server name, below the classic intolerance
+/// limits of old stacks - the 255-suite hello and the 512-byte
+/// hello. The full pre-1.3 offer carries 351 codes, so it goes out
+/// in chunks of this size, the way testssl.sh splits its wide
+/// offers, and a version counts as accepted when any chunk is
+/// accepted.
+pub const HELLO_CHUNK: usize = 128;
+
 /// What one probe learned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProbeOutcome {
@@ -140,37 +150,48 @@ impl Enumerator {
     /// carry the version offered: a stack that answers any hello
     /// with its own version must not be counted as accepting all of
     /// them.
+    ///
+    /// The offer is chunked (HELLO_CHUNK): every chunk is a full
+    /// hello for the version, and the first hello the server
+    /// answers settles the question - with the offered version or
+    /// without it. A server that accepts the protocol only with a
+    /// suite of a later chunk is still detected.
     pub fn protocol_accepted(&self, version: u16) -> Result<bool, EnumerateError> {
-        let (spec, record_version) = self.offer(version);
-        match self.probe(&spec, record_version)? {
-            ProbeOutcome::Hello(hello) => {
+        for (spec, record_version) in self.offers(version) {
+            if let ProbeOutcome::Hello(hello) = self.probe(&spec, record_version)? {
                 let answered = hello.negotiated_version.unwrap_or(hello.legacy_version);
-                Ok(answered == version)
+                return Ok(answered == version);
             }
-            _ => Ok(false),
+            // An alert or a close says nothing about this chunk:
+            // the next one may carry the one suite the server
+            // accepts.
+            self.check_deadline()?;
         }
+        Ok(false)
     }
 
     /// Enumerate the suites the server accepts at this version, the
-    /// testssl removal loop. Returns the accepted suites in the order
-    /// the server chose them.
+    /// testssl removal loop over the chunked offer. Returns the
+    /// accepted suites in the order the server chose them.
     pub fn enumerate_suites(&self, version: u16) -> Result<Vec<u16>, EnumerateError> {
-        let mut accepted = Vec::new();
+        let all: Vec<u16> = suites::suites_for(version).iter().map(|s| s.code).collect();
+        let mut accepted: Vec<u16> = Vec::new();
         loop {
             self.check_deadline()?;
-            let mut spec = {
-                let (spec, _) = self.offer(version);
-                spec
-            };
-            for suite in &accepted {
-                spec = spec.without_suite(*suite);
-            }
-            if spec.suites.is_empty() {
+            let remaining: Vec<u16> = all
+                .iter()
+                .copied()
+                .filter(|code| !accepted.contains(code))
+                .collect();
+            if remaining.is_empty() {
                 return Ok(accepted);
             }
-            let (_, record_version) = self.offer(version);
-            match self.probe(&spec, record_version)? {
-                ProbeOutcome::Hello(hello) => {
+            // One round of the chunked offer, minus the suites
+            // already found: the first chunk the server answers
+            // names the next accepted suite.
+            let mut found = None;
+            for (spec, record_version) in self.offer_chunks(version, &remaining) {
+                if let ProbeOutcome::Hello(hello) = self.probe(&spec, record_version)? {
                     let negotiated = hello.negotiated_version.unwrap_or(hello.legacy_version);
                     // A TLS 1.3 answer to a legacy offer (no
                     // supported_versions in it) cannot happen; the
@@ -186,28 +207,50 @@ impl Enumerator {
                     if accepted.contains(&hello.cipher_suite) {
                         return Ok(accepted);
                     }
-                    accepted.push(hello.cipher_suite);
+                    found = Some(hello.cipher_suite);
+                    break;
                 }
-                // No shared suite: the enumeration of this version
-                // is complete.
-                _ => return Ok(accepted),
+                // No shared suite in this chunk: the next one may
+                // carry the one the server accepts.
+                self.check_deadline()?;
+            }
+            match found {
+                Some(suite) => accepted.push(suite),
+                // No chunk was answered: the enumeration of this
+                // version is complete.
+                None => return Ok(accepted),
             }
         }
     }
 
-    /// The offer for one version: TLS 1.3 rides in supported_versions
-    /// with a 0x0303 legacy_version, the older versions set
-    /// client_version directly.
-    fn offer(&self, version: u16) -> (ClientHelloSpec, u16) {
+    /// The offer for one version, split into chunked hellos: the
+    /// full suite list of the version (351 codes before TLS 1.3),
+    /// cut into slices that stay below the classic hello-size
+    /// limits. TLS 1.3 rides in supported_versions with a 0x0303
+    /// legacy_version, the older versions set client_version
+    /// directly.
+    pub fn offers(&self, version: u16) -> Vec<(ClientHelloSpec, u16)> {
         let suites: Vec<u16> = suites::suites_for(version).iter().map(|s| s.code).collect();
-        let mut spec = ClientHelloSpec::new(version, suites, self.server_name.clone());
-        let record_version = if version == V_TLS13 {
-            spec.legacy_version = crate::tls::suites::V_TLS12;
-            spec.offered_versions = Some(vec![V_TLS13]);
-            crate::tls::suites::V_TLS12
-        } else {
-            version
-        };
-        (spec, record_version)
+        self.offer_chunks(version, &suites)
+    }
+
+    /// The same chunked offer for a caller-chosen suite list: the
+    /// removal loop offers everything but the suites already found.
+    fn offer_chunks(&self, version: u16, suites: &[u16]) -> Vec<(ClientHelloSpec, u16)> {
+        suites
+            .chunks(HELLO_CHUNK)
+            .map(|chunk| {
+                let mut spec =
+                    ClientHelloSpec::new(version, chunk.to_vec(), self.server_name.clone());
+                let record_version = if version == V_TLS13 {
+                    spec.legacy_version = crate::tls::suites::V_TLS12;
+                    spec.offered_versions = Some(vec![V_TLS13]);
+                    crate::tls::suites::V_TLS12
+                } else {
+                    version
+                };
+                (spec, record_version)
+            })
+            .collect()
     }
 }
