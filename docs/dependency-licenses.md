@@ -338,7 +338,6 @@ regenerated file with the archive.
 | `scancipher` | 0.1.0-alpha.1 | MIT | yes |
 | `scancipher-core` | 0.1.0-alpha.1 | MIT | yes |
 | `scancipher-gui` | 0.1.0-alpha.1 | MIT | yes |
-| `scancipher-mcp` | 0.1.0-alpha.1 | MIT | yes |
 | `scancipher-rs` | 0.1.0-alpha.1 | MIT | yes |
 | `schemars` | 0.8.22 | MIT |  |
 | `schemars` | 0.9.0 | MIT |  |

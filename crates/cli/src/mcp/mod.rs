@@ -1,7 +1,9 @@
 //! scancipher-rs MCP server, over stdio (specification 9).
 //!
-//! Started by the `scancipher-rs mcp` subcommand: a single published
-//! binary, the `cli` crate depends on this one. The protocol layer
+//! Started by the `scancipher-rs mcp` subcommand. A module of the
+//! binary since December 2026: the MCP server is the protocol that
+//! plugs the scanner into an agent harness, not a library of its own,
+//! so it is not published as a separate crate. The protocol layer
 //! is the `rmcp` crate, the official Rust SDK - version negotiation,
 //! capabilities, `tools/list` pagination and cancellation are its,
 //! and nothing here reimplements them.
@@ -14,8 +16,8 @@
 //! no code excerpt travels over MCP, and secret values never leave
 //! the machine.
 
-pub mod policy;
-pub mod response;
+mod policy;
+mod response;
 mod server;
 
 use std::io::Error as IoError;

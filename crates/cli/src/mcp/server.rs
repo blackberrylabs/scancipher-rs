@@ -24,8 +24,8 @@ use scancipher_core::models::ScanReport;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::policy::{PathPolicy, ScanTarget};
-use crate::response::{McpCbomExport, McpScanReport, ScanFormat};
+use super::policy::{PathPolicy, ScanTarget};
+use super::response::{McpCbomExport, McpScanReport, ScanFormat};
 
 /// Name the CBOM export writes under the scanned root.
 const CBOM_FILE_NAME: &str = "scancipher-cbom.json";
@@ -162,25 +162,12 @@ async fn run_scan(target: ScanTarget) -> Result<ScanReport, String> {
         .await
         .map_err(|error| format!("the scan task failed: {error}"))?
         .map_err(|error| error.to_string()),
-        ScanTarget::Host { host, port } => {
-            #[cfg(feature = "network")]
-            {
-                tokio::task::spawn_blocking(move || {
-                    scancipher_core::tls::audit::scan_endpoint(&host, port)
-                })
-                .await
-                .map_err(|error| format!("the TLS audit task failed: {error}"))?
-                .map_err(|error| error.to_string())
-            }
-            // Without the network feature there is no TLS audit: a
-            // host target is refused with an explicit message, not a
-            // silent failure.
-            #[cfg(not(feature = "network"))]
-            {
-                let _ = (host, port);
-                Err("host targets require the TLS audit, which this build does not include (built without the network feature)".to_string())
-            }
-        }
+        ScanTarget::Host { host, port } => tokio::task::spawn_blocking(move || {
+            scancipher_core::tls::audit::scan_endpoint(&host, port)
+        })
+        .await
+        .map_err(|error| format!("the TLS audit task failed: {error}"))?
+        .map_err(|error| error.to_string()),
     }
 }
 
@@ -350,30 +337,4 @@ fn tool_error(message: String) -> CallToolResult {
     result.content = vec![ContentBlock::text(message)];
     result.is_error = Some(true);
     result
-}
-
-#[cfg(all(test, not(feature = "network")))]
-mod tests {
-    /// Without the network feature there is no TLS audit: a host
-    /// target fails with the explicit message. Compiled and run
-    /// only in the network-off build, which the CI exercises on
-    /// every push (`cargo test -p scancipher-mcp
-    /// --no-default-features`, review I2).
-    #[test]
-    fn host_targets_are_refused_without_the_network_feature() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("the runtime builds");
-        let failure = runtime
-            .block_on(super::run_scan(super::ScanTarget::Host {
-                host: "example.com".to_string(),
-                port: 443,
-            }))
-            .expect_err("the host target is refused");
-        assert!(
-            failure.contains("network feature"),
-            "the refusal names the missing feature: {failure}"
-        );
-    }
 }

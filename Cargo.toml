@@ -3,7 +3,6 @@ resolver = "2"
 members = [
     "crates/core",
     "crates/cli",
-    "crates/mcp",
     "crates/gui",
     "crates/scancipher",
 ]
@@ -22,7 +21,6 @@ repository = "https://github.com/blackberrylabs/scancipher-rs"
 # Version requirements matter at publish time: cargo rewrites path
 # dependencies into these requirements in the published manifests.
 scancipher-core = { path = "crates/core", version = "0.1.0-alpha.1" }
-scancipher-mcp = { path = "crates/mcp", version = "0.1.0-alpha.1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

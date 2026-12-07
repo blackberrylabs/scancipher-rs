@@ -47,12 +47,9 @@ builds and drafts everything else.
   binary version, so a drifted tag would produce misnamed archives.
 - The publication metadata is in the manifests: description,
   keywords, categories, documentation, readme, license and NOTICE.
-  The version requirement of `scancipher-core` and
-  `scancipher-mcp` is written in two places besides
-  `[workspace.package]`: `[workspace.dependencies]` in the root
-  `Cargo.toml`, and the direct `scancipher-core` dependency of
-  `crates/mcp/Cargo.toml` (it pins `default-features = false`). A
-  bump touches all three.
+  The version requirement of `scancipher-core` is written in one
+  place besides `[workspace.package]`: `[workspace.dependencies]`
+  in the root `Cargo.toml`. A bump touches both.
 
 ## 2. Tag and build
 
@@ -104,39 +101,40 @@ The verification is complete or it fails: the manifest signature, the coverage (
 ## 5. crates.io (deferred)
 
 The crates.io publication is deferred until the owner's audit of
-the software is done. No version of the three crates exists on the
-registry before `0.1.0`. Three crates are published, in the order
+the software is done. No version of the two crates exists on the
+registry before `0.1.0`. Two crates are published, in the order
 the dependency graph forces: the CLI binary depends on
-`scancipher-core` and on `scancipher-mcp` (with its `network`
-feature), and `scancipher-mcp` depends on `scancipher-core`.
+`scancipher-core`. The MCP server is a module of the binary
+(decided December 2026: it is the protocol that plugs the scanner
+into an agent harness, not a library), so no `scancipher-mcp`
+crate is published.
 
-First, one dry-run of the three together. Cargo packages them,
+First, one dry-run of the two together. Cargo packages them,
 then verifies each tarball against a temporary local registry that
 holds the others, so the whole chain is checked before anything is
 uploaded (measured in December 2026 with cargo 1.94):
 
 ```bash
-cargo publish --dry-run -p scancipher-core -p scancipher-mcp -p scancipher-rs
+cargo publish --dry-run -p scancipher-core -p scancipher-rs
 ```
 
 Then the uploads, one at a time, each after the owner's go:
 
 ```bash
 cargo publish -p scancipher-core
-cargo publish -p scancipher-mcp
 cargo publish -p scancipher-rs
 ```
 
 Check `cargo package --list -p scancipher-core` for the embedded
-rule files and schemas before uploading. After all three:
+rule files and schemas before uploading. After both:
 `cargo install scancipher-rs` must work from the registry, and it
 needs `cmake` and a C compiler, since the TLS stack builds
 `aws-lc-rs`.
 
-Three crates and no more. `scancipher-gui` and the umbrella
+Two crates and no more. `scancipher-gui` and the umbrella
 `scancipher` carry `publish = false` in their manifests, so a stray
 `cargo publish --workspace` cannot upload them, and `cargo metadata`
-shows the other three as publishable: a Tauri application installs
+shows the other two as publishable: a Tauri application installs
 from source, needing the system webview and the committed frontend
 bundle, and the umbrella crate only re-exports the engine.
 

@@ -1,6 +1,8 @@
 //! The scancipher-rs binary: subcommands, target auto-detection,
 //! output formats and the exit-code contract (specification 8.3).
 
+mod mcp;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -218,7 +220,7 @@ fn validate_path(path: &Path) -> Result<PathBuf, String> {
 }
 
 fn run_mcp_server() -> Result<PathBuf, String> {
-    match scancipher_mcp::serve() {
+    match mcp::serve() {
         Ok(()) => std::process::exit(0),
         Err(error) => Err(error.to_string()),
     }
