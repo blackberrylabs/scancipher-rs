@@ -162,3 +162,41 @@ fn requirements_names_are_normalized_per_pep_503() {
         "the ordinary lowercase spelling keeps matching"
     );
 }
+
+/// A dependency file that fails to parse is a skipped file like an
+/// unreadable one: it once returned a silent empty inventory, which
+/// read as "no cryptographic dependencies" instead of "not read".
+/// The package entry nested 500 deep exceeds the JSON recursion
+/// limit, so the lockfile cannot parse at all.
+#[test]
+fn unparsable_dependency_file_is_counted_as_skipped() {
+    let dir = scratch_dir("unparsable");
+    let mut nested = String::from("{\"packages\": {\"node_modules/dep\": ");
+    for _ in 0..500 {
+        nested.push_str("{\"a\":");
+    }
+    nested.push('1');
+    for _ in 0..500 {
+        nested.push('}');
+    }
+    nested.push_str("}}\n");
+    std::fs::write(dir.join("package-lock.json"), &nested).unwrap();
+    // A readable lockfile next to it keeps its normal inventory: one
+    // skipped file does not sink the others.
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        "[[package]]\nname = \"rustls\"\nversion = \"0.23.22\"\n",
+    )
+    .unwrap();
+
+    let (items, skipped) = scan_dependencies(&dir, &ScanConfig::default());
+    assert_eq!(skipped, 1, "the unparsable lockfile is counted, not silent");
+    assert!(
+        !items.iter().any(|i| i.rule_id == "DEP-NPM"),
+        "nothing is inventoried from the unparsable file"
+    );
+    assert!(
+        items.iter().any(|i| i.rule_id == "DEP-CARGO"),
+        "the readable lockfile next to it is still inventoried"
+    );
+}

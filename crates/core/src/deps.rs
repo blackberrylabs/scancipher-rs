@@ -60,9 +60,9 @@ const DEP_FILES: &[&str] = &[
 /// package list per manager; only known cryptographic libraries are
 /// reported. Transitive coverage varies by package manager and the
 /// report says so instead of suggesting otherwise. Returns the items
-/// and the count of dependency files skipped (absent, excluded,
-/// unreadable or over the size cap): a skipped inventory file is a
-/// hole the report must show, not hide.
+/// and the count of dependency files skipped (unreadable, over the
+/// size cap, or unparsable): a skipped inventory file is a hole the
+/// report must show, not hide.
 pub fn scan_dependencies(root: &Path, config: &ScanConfig) -> (Vec<CryptoItem>, u32) {
     let Ok(known) = load_known_libs() else {
         return (Vec::new(), 0);
@@ -93,13 +93,21 @@ pub fn scan_dependencies(root: &Path, config: &ScanConfig) -> (Vec<CryptoItem>, 
             skipped += 1;
             continue;
         };
-        let entries: Vec<Dependency> = match *file {
+        let entries: Option<Vec<Dependency>> = match *file {
             "Cargo.lock" => parse_cargo_lock(&raw),
             "package-lock.json" => parse_package_lock(&raw),
-            "go.sum" => parse_go_sum(&raw),
-            "requirements.txt" => parse_requirements(&raw),
+            "go.sum" => Some(parse_go_sum(&raw)),
+            "requirements.txt" => Some(parse_requirements(&raw)),
             "pom.xml" => parse_pom(&raw),
-            _ => Vec::new(),
+            _ => Some(Vec::new()),
+        };
+        // A dependency file that fails to parse is as much of a hole
+        // as one the engine cannot read: a silent empty inventory
+        // would read as "no cryptographic dependencies" instead of
+        // "not inventoried". The skip is counted, like a failed read.
+        let Some(entries) = entries else {
+            skipped += 1;
+            continue;
         };
         for entry in entries {
             let manager = manager_of(file);
@@ -274,10 +282,13 @@ fn first_quoted(line: &str) -> Option<&str> {
 }
 
 /// `Cargo.lock`: [[package]] entries; the line is the `name = "..."`
-/// entry of the package.
-fn parse_cargo_lock(raw: &str) -> Vec<Dependency> {
+/// entry of the package. None when the file is not valid TOML.
+fn parse_cargo_lock(raw: &str) -> Option<Vec<Dependency>> {
     #[derive(Deserialize)]
     struct Lock {
+        // A lockfile with no dependencies carries only the version
+        // line: an empty package list is a valid parse, not a hole.
+        #[serde(default)]
         package: Vec<Package>,
     }
     #[derive(Deserialize)]
@@ -285,24 +296,23 @@ fn parse_cargo_lock(raw: &str) -> Vec<Dependency> {
         name: String,
         version: String,
     }
-    toml::from_str::<Lock>(raw)
-        .map(|l| {
-            let index = LineIndex::cargo_names(raw);
-            l.package
-                .into_iter()
-                .map(|p| Dependency {
-                    line: index.line_of(&p.name),
-                    name: p.name,
-                    version: p.version,
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    toml::from_str::<Lock>(raw).ok().map(|l| {
+        let index = LineIndex::cargo_names(raw);
+        l.package
+            .into_iter()
+            .map(|p| Dependency {
+                line: index.line_of(&p.name),
+                name: p.name,
+                version: p.version,
+            })
+            .collect()
+    })
 }
 
 /// `package-lock.json`: the packages table (lockfileVersion 2 and 3)
-/// and the legacy recursive dependencies map (version 1).
-fn parse_package_lock(raw: &str) -> Vec<Dependency> {
+/// and the legacy recursive dependencies map (version 1). None when
+/// the file is not valid JSON.
+fn parse_package_lock(raw: &str) -> Option<Vec<Dependency>> {
     #[derive(serde::Deserialize)]
     struct Lock {
         #[serde(default)]
@@ -310,9 +320,7 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
         #[serde(default)]
         dependencies: std::collections::BTreeMap<String, serde_json::Value>,
     }
-    let Ok(lock) = serde_json::from_str::<Lock>(raw) else {
-        return Vec::new();
-    };
+    let lock = serde_json::from_str::<Lock>(raw).ok()?;
     // One pass for every line number: the index replaces a rescan
     // of the file per package.
     let index = LineIndex::json_keys(raw);
@@ -351,7 +359,7 @@ fn parse_package_lock(raw: &str) -> Vec<Dependency> {
         entries.sort_by(|a, b| a.line.cmp(&b.line));
         out.extend(entries);
     }
-    out
+    Some(out)
 }
 
 /// Walk the legacy v1 dependency map recursively, keeping the
@@ -473,7 +481,8 @@ fn pep503(name: &str) -> String {
 /// documented. ${property} versions are resolved against the
 /// <properties> of the file when possible; unresolved ones are
 /// treated as absent. Namespace prefixes are stripped from tag names.
-fn parse_pom(raw: &str) -> Vec<Dependency> {
+/// None when the file is not valid XML.
+fn parse_pom(raw: &str) -> Option<Vec<Dependency>> {
     use quick_xml::events::Event;
     let mut reader = quick_xml::Reader::from_str(raw);
     let index = LineIndex::artifact_ids(raw);
@@ -570,11 +579,14 @@ fn parse_pom(raw: &str) -> Vec<Dependency> {
                 tag.clear();
                 property_name.clear();
             }
-            Ok(Event::Eof) | Err(_) => break,
+            // A reader error means the document is not XML: the
+            // partial entries read so far are not an inventory.
+            Ok(Event::Eof) => break,
+            Err(_) => return None,
             _ => {}
         }
     }
-    result
+    Some(result)
 }
 
 /// Resolve a `${name}` version against the properties; None when the
