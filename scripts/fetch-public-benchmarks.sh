@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Fetch the public cryptographic-misuse benchmarks used by the
 # recall baseline of docs/public-benchmarks.md, into a cache
-# directory OUTSIDE the repository (default
-# ${XDG_CACHE_HOME:-$HOME/.cache}/scancipher-benchmarks).
+# directory inside the repository's ignored build folder (default
+# <repo>/target/public-benchmarks).
 #
 # Every source is fetched by a plain HTTP GET from its public URL,
 # pinned by SHA-256, and extracted only when the hash verifies.
@@ -29,7 +29,8 @@
 
 set -euo pipefail
 
-CACHE="${1:-${SCANCIPHER_BENCH_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/scancipher-benchmarks}}"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CACHE="${1:-${SCANCIPHER_BENCH_CACHE:-$REPO_ROOT/target/public-benchmarks}}"
 ARCHIVES="$CACHE/archives"
 BENCH="$CACHE/bench"
 

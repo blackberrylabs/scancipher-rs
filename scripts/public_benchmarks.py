@@ -115,10 +115,8 @@ def default_cache():
     env = os.environ.get("SCANCIPHER_BENCH_CACHE")
     if env:
         return env
-    xdg = os.environ.get("XDG_CACHE_HOME")
-    if not xdg:
-        xdg = os.path.expanduser("~/.cache")
-    return os.path.join(xdg, "scancipher-benchmarks")
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(repo_root, "target", "public-benchmarks")
 
 
 class Finding:

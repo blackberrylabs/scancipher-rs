@@ -133,8 +133,8 @@ as false positives.
 Two scripts, no vendoring, plain HTTP GET to public sources only.
 
 `scripts/fetch-public-benchmarks.sh [cache-dir]` downloads four pinned
-archives into a cache directory outside the repository (default
-`${XDG_CACHE_HOME:-$HOME/.cache}/scancipher-benchmarks`, overridable
+archives into a cache directory inside the repository's ignored build
+folder (default `target/public-benchmarks`, overridable
 through `SCANCIPHER_BENCH_CACHE`), verifies each SHA-256 before extracting,
 and refuses on mismatch. Pinned sources:
 
