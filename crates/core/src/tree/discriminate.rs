@@ -78,6 +78,23 @@ pub struct Discrimination {
     inits: Vec<Initializer>,
     /// The spans of the range-draw calls the query captured.
     range_draws: Vec<Range<usize>>,
+    /// Declarations whose initializer is a call (phase 3b).
+    decl_calls: Vec<DeclCall>,
+    /// Calls on a receiver (phase 3b).
+    receiver_calls: Vec<ReceiverCall>,
+    /// File constants (phase 3b).
+    consts: Vec<Const>,
+    /// Function scope spans (phase 3b): the innermost one
+    /// containing a declaration or a use is its binding scope.
+    func_scopes: Vec<Range<usize>>,
+    /// Function definitions with name, parameters and span
+    /// (phase 3b, the wrapper analysis).
+    funcs: Vec<FuncDef>,
+    /// Keyword arguments bound to a plain identifier (phase 3b).
+    kwargs: Vec<KwargBinding>,
+    /// Getter facts: functions returning an expression that holds a
+    /// string literal (phase 3b).
+    getters: Vec<Getter>,
 }
 
 /// One variable declaration the query captured: the whole
@@ -91,15 +108,19 @@ struct Declaration {
 /// plain identifier: the positional facts (analysis
 /// `positional_size`) read the argument the rule names. Calls
 /// without an integer argument cannot confirm any size and are not
-/// kept.
+/// kept. The phase 3b wrapper analysis (analysis `param_size`)
+/// reads the same facts as the call sites of a wrapper function.
 pub(crate) struct SizedCall {
     /// The call's name text.
-    name: String,
+    pub(crate) name: String,
     /// The name's byte range, to bind a regex candidate to its call.
-    name_span: Range<usize>,
+    pub(crate) name_span: Range<usize>,
+    /// The span of the whole call, from the name to the closing
+    /// parenthesis: the anchor of a propagated wrapper finding.
+    pub(crate) call_span: Range<usize>,
     /// Every argument that parses as an integer literal: its 1-based
     /// position and its value.
-    args: Vec<(usize, u64)>,
+    pub(crate) args: Vec<(usize, u64)>,
 }
 
 /// One multi-line literal initializer bound to a declarator
@@ -113,6 +134,105 @@ pub(crate) struct Initializer {
     pub value: Range<usize>,
     /// The initializer text flattened to one line.
     pub text: String,
+}
+
+/// One variable declaration whose initializer is a call (phase 3b,
+/// section 5b): the declared name, the initializer call's method and
+/// optional object, its argument spans, and the enclosing function
+/// scope. The receiver analyses bind a receiver use to the last
+/// such declaration of the same name in the same scope.
+pub(crate) struct DeclCall {
+    /// The declared identifier.
+    name: Range<usize>,
+    /// The initializer call's object, when the call is qualified.
+    object: Option<Range<usize>>,
+    /// The initializer call's method name.
+    method: Range<usize>,
+    /// The initializer call's arguments, 1-based: index i is
+    /// `args[i - 1]`.
+    args: Vec<Range<usize>>,
+    /// The innermost captured function span containing the
+    /// declaration, None at file scope.
+    scope: Option<Range<usize>>,
+}
+
+impl DeclCall {
+    /// The initializer call's name, qualified (`object.method`) or
+    /// bare (`method`), the two forms the rule data matches.
+    fn call_name(&self, text: &str) -> Option<String> {
+        let method = self.method.clone();
+        let method = text.get(method)?;
+        match &self.object {
+            Some(object) => Some(format!(
+                "{}.{method}",
+                text.get(object.clone()).unwrap_or_default()
+            )),
+            None => Some(method.to_string()),
+        }
+    }
+}
+
+/// One call on a receiver (phase 3b, section 5b): the receiver, the
+/// method name, the argument spans and the whole call span.
+pub(crate) struct ReceiverCall {
+    /// The receiver identifier.
+    receiver: Range<usize>,
+    /// The method name.
+    name: Range<usize>,
+    /// The call's arguments, 1-based.
+    args: Vec<Range<usize>>,
+    /// The whole call's span, receiver through closing parenthesis.
+    call_span: Range<usize>,
+}
+
+/// One file constant (phase 3b, section 5b): a name and the literal
+/// it holds, so a size or algorithm argument that is a plain
+/// identifier resolves through it.
+struct Const {
+    name: Range<usize>,
+    value: ConstValue,
+}
+
+/// The literal a file constant holds.
+enum ConstValue {
+    Int(u64),
+    Str(String),
+}
+
+/// One function definition (phase 3b, section 5b): the name, the
+/// parameters in order, and the whole span, which is both the
+/// binding scope and the wrapper body the analysis searches.
+pub(crate) struct FuncDef {
+    /// The function name.
+    pub name: Range<usize>,
+    /// The parameter names in declaration order.
+    pub params: Vec<Range<usize>>,
+    /// The whole function's span.
+    pub node: Range<usize>,
+}
+
+/// One keyword argument whose value is a plain identifier (phase
+/// 3b, section 5b): a wrapper parameter reaching a call's keyword
+/// argument, reified with the caller's literal.
+pub(crate) struct KwargBinding {
+    /// The whole call's span, the text the synthesis rewrites.
+    pub call: Range<usize>,
+    /// The identifier (the wrapper's parameter) the literal
+    /// replaces.
+    pub value: Range<usize>,
+}
+
+/// One getter fact (phase 3b, section 5b): a function whose body
+/// returns an expression holding a string literal, synthesized as
+/// `<name> = <expression>` and scanned with the getter rules. Only
+/// the returns that hold a captured string node become facts: the
+/// getter rules' patterns decide what the name and the literal
+/// mean, the filter only bounds the synthesis.
+pub(crate) struct Getter {
+    /// The function name.
+    pub name: Range<usize>,
+    /// The returned expression.
+    pub expr: Range<usize>,
 }
 
 impl Discrimination {
@@ -214,7 +334,7 @@ impl Discrimination {
         span: Range<usize>,
         functions: &[String],
         index: usize,
-        sizes: &[u64],
+        sizes: &crate::rules::SizeArgument,
     ) -> bool {
         self.sized_calls
             .iter()
@@ -226,8 +346,163 @@ impl Discrimination {
             .any(|call| {
                 call.args
                     .iter()
-                    .any(|(position, value)| *position == index && sizes.contains(value))
+                    .any(|(position, value)| *position == index && sizes.matches(*value))
             })
+    }
+
+    /// True when a size-setter call of the rule's allowlist overlaps
+    /// the candidate's span, its size argument falls in the rule's
+    /// range, and the receiver's declaration initializer is one of
+    /// the rule's algorithm factories naming a covered algorithm
+    /// (analysis `receiver_size`). The size argument may name a
+    /// file constant, and so may the factory's algorithm argument.
+    pub(crate) fn confirms_receiver_size(
+        &self,
+        span: Range<usize>,
+        size: &crate::rules::ReceiverSize,
+        text: &str,
+    ) -> bool {
+        self.receiver_calls
+            .iter()
+            .filter(|call| {
+                let name = slice(text, &call.name).unwrap_or_default();
+                size.setters.iter().any(|setter| setter == name)
+                    && call.call_span.start < span.end
+                    && span.start < call.call_span.end
+            })
+            .any(|call| {
+                let Some(receiver) = slice(text, &call.receiver) else {
+                    return false;
+                };
+                let Some(bits) = self.argument_int(call.args.get(size.size_index - 1), text) else {
+                    return false;
+                };
+                if !size.matches(bits) {
+                    return false;
+                }
+                self.bound_declaration(receiver, call.receiver.start, text)
+                    .is_some_and(|decl| {
+                        let Some(call_name) = decl.call_name(text) else {
+                            return false;
+                        };
+                        size.factories.iter().any(|factory| {
+                            if factory.call != call_name
+                                && Some(factory.call.as_str()) != slice(text, &decl.method)
+                            {
+                                return false;
+                            }
+                            self.argument_text(decl.args.get(factory.algorithm_index - 1), text)
+                                .is_some_and(|algorithm| factory.algorithms.contains(&algorithm))
+                        })
+                    })
+            })
+    }
+
+    /// True when a receiver call overlaps the candidate's span and
+    /// the receiver's declaration initializer is one of the rule's
+    /// factory calls (analysis `receiver_factory`).
+    pub(crate) fn confirms_receiver_factory(
+        &self,
+        span: Range<usize>,
+        sources: &[String],
+        text: &str,
+    ) -> bool {
+        self.receiver_calls
+            .iter()
+            .filter(|call| call.call_span.start < span.end && span.start < call.call_span.end)
+            .any(|call| {
+                let Some(receiver) = slice(text, &call.receiver) else {
+                    return false;
+                };
+                self.bound_declaration(receiver, call.receiver.start, text)
+                    .is_some_and(|decl| {
+                        let Some(call_name) = decl.call_name(text) else {
+                            return false;
+                        };
+                        sources.contains(&call_name)
+                            || sources
+                                .iter()
+                                .any(|source| Some(source.as_str()) == slice(text, &decl.method))
+                    })
+            })
+    }
+
+    /// The last declaration of `name` in the same function scope
+    /// that completes before `use_start`: the receiver binding of
+    /// the propagation analyses. Same-name declarations in another
+    /// function never bind, and a later declaration shadows an
+    /// earlier one.
+    fn bound_declaration(&self, name: &str, use_start: usize, text: &str) -> Option<&DeclCall> {
+        let scope = scope_of_range(&self.func_scopes, use_start);
+        self.decl_calls
+            .iter()
+            .filter(|decl| {
+                decl.scope == scope
+                    && decl.name.end <= use_start
+                    && slice(text, &decl.name) == Some(name)
+            })
+            .max_by_key(|decl| decl.name.start)
+    }
+
+    /// The integer value of an argument: an integer literal, or a
+    /// plain identifier naming a file constant.
+    fn argument_int(&self, arg: Option<&Range<usize>>, text: &str) -> Option<u64> {
+        let arg = arg?;
+        let raw = slice(text, arg)?;
+        if let Some(value) = int_literal(raw) {
+            return Some(value);
+        }
+        self.consts.iter().find_map(|constant| {
+            if slice(text, &constant.name) == Some(raw) {
+                match &constant.value {
+                    ConstValue::Int(value) => Some(*value),
+                    ConstValue::Str(_) => None,
+                }
+            } else {
+                None
+            }
+        })
+    }
+
+    /// The string value of an argument: a string literal without
+    /// its quotes, or a plain identifier naming a file constant.
+    fn argument_text(&self, arg: Option<&Range<usize>>, text: &str) -> Option<String> {
+        let arg = arg?;
+        let raw = slice(text, arg)?;
+        if let Some(unquoted) = unquote(Some(raw)) {
+            return Some(unquoted.to_string());
+        }
+        self.consts.iter().find_map(|constant| {
+            if slice(text, &constant.name) == Some(raw) {
+                match &constant.value {
+                    ConstValue::Str(value) => Some(value.clone()),
+                    ConstValue::Int(_) => None,
+                }
+            } else {
+                None
+            }
+        })
+    }
+
+    /// The plain calls with an integer argument (phase 3b, the
+    /// wrapper analysis' call sites).
+    pub(crate) fn plain_calls(&self) -> &[SizedCall] {
+        &self.sized_calls
+    }
+
+    /// The function definitions with their parameters (phase 3b).
+    pub(crate) fn functions(&self) -> &[FuncDef] {
+        &self.funcs
+    }
+
+    /// The keyword-argument bindings (phase 3b).
+    pub(crate) fn kwargs(&self) -> &[KwargBinding] {
+        &self.kwargs
+    }
+
+    /// The getter facts (phase 3b).
+    pub(crate) fn getters(&self) -> &[Getter] {
+        &self.getters
     }
 }
 
@@ -258,6 +533,13 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     let mut sized_calls = Vec::new();
     let mut inits = Vec::new();
     let mut range_draws = Vec::new();
+    let mut decl_calls = Vec::new();
+    let mut receiver_calls = Vec::new();
+    let mut consts = Vec::new();
+    let mut func_scopes = Vec::new();
+    let mut funcs = Vec::new();
+    let mut kwargs = Vec::new();
+    let mut getters = Vec::new();
     let mut matches = cursor.matches(query, tree.root_node(), text.as_bytes());
     while let Some(match_) = matches.next() {
         // The phase 3 facts pair captures within one match (a call
@@ -272,6 +554,27 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
         let mut target: Option<String> = None;
         let mut module: Option<String> = None;
         let mut orig: Option<String> = None;
+        // The phase 3b propagation captures pair the same way: a
+        // declaration with its initializer call, a receiver call
+        // with its arguments, a constant with its literal, a
+        // function with its parameters, a keyword argument with its
+        // call, a getter with its return.
+        let mut prop_decl_name: Option<Range<usize>> = None;
+        let mut prop_decl_object: Option<Range<usize>> = None;
+        let mut prop_decl_method: Option<Range<usize>> = None;
+        let mut prop_decl_args: Option<tree_sitter::Node> = None;
+        let mut prop_call_receiver: Option<Range<usize>> = None;
+        let mut prop_call_name: Option<Range<usize>> = None;
+        let mut prop_call_args: Option<tree_sitter::Node> = None;
+        let mut prop_const_name: Option<Range<usize>> = None;
+        let mut prop_const_value: Option<Range<usize>> = None;
+        let mut func_name: Option<Range<usize>> = None;
+        let mut func_node: Option<Range<usize>> = None;
+        let mut func_params: Vec<Range<usize>> = Vec::new();
+        let mut kwarg_call: Option<Range<usize>> = None;
+        let mut kwarg_value: Option<Range<usize>> = None;
+        let mut getter_name: Option<Range<usize>> = None;
+        let mut getter_return: Option<Range<usize>> = None;
         for capture in match_.captures() {
             let name = query.capture_names()[capture.index as usize];
             let node = capture.node;
@@ -300,6 +603,23 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
                 "imp.module" => module = unquote(slice(text, &range)).map(str::to_owned),
                 "imp.orig" => orig = unquote(slice(text, &range)).map(str::to_owned),
                 "range.draw" => range_draws.push(range),
+                "func.scope" => func_scopes.push(range),
+                "func.param" => func_params.push(range),
+                "prop.decl.name" => prop_decl_name = Some(range),
+                "prop.decl.object" => prop_decl_object = Some(range),
+                "prop.decl.method" => prop_decl_method = Some(range),
+                "prop.decl.args" => prop_decl_args = Some(node),
+                "prop.call.receiver" => prop_call_receiver = Some(range),
+                "prop.call.name" => prop_call_name = Some(range),
+                "prop.call.args" => prop_call_args = Some(node),
+                "prop.const.name" => prop_const_name = Some(range),
+                "prop.const.value" => prop_const_value = Some(range),
+                "func.name" => func_name = Some(range),
+                "func.node" => func_node = Some(range),
+                "prop.kwarg.call" => kwarg_call = Some(range),
+                "prop.kwarg.value" => kwarg_value = Some(range),
+                "getter.name" => getter_name = Some(range),
+                "getter.return" => getter_return = Some(range),
                 _ => {}
             }
         }
@@ -331,6 +651,10 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
                         start: name_node.start_byte(),
                         end: name_node.end_byte(),
                     },
+                    call_span: Range {
+                        start: name_node.start_byte(),
+                        end: (args_node.end_byte() + 1).min(text.len()),
+                    },
                     args,
                 });
             }
@@ -348,6 +672,66 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
                 value: value.clone(),
                 text: text[value].replace(['\n', '\r'], " "),
             });
+        }
+        // One declaration whose initializer is a call (phase 3b):
+        // the name, the call's method and optional object, and the
+        // argument spans.
+        if let (Some(name), Some(method), Some(args_node)) =
+            (prop_decl_name, prop_decl_method, prop_decl_args)
+        {
+            decl_calls.push(DeclCall {
+                name,
+                object: prop_decl_object,
+                method,
+                args: arg_spans(args_node),
+                scope: None,
+            });
+        }
+        // One call on a receiver (phase 3b): the receiver, the
+        // method, the argument spans and the whole call span.
+        if let (Some(receiver), Some(name), Some(args_node)) =
+            (prop_call_receiver, prop_call_name, prop_call_args)
+        {
+            receiver_calls.push(ReceiverCall {
+                receiver: receiver.clone(),
+                name,
+                args: arg_spans(args_node),
+                call_span: Range {
+                    start: receiver.start,
+                    end: (args_node.end_byte() + 1).min(text.len()),
+                },
+            });
+        }
+        // One file constant (phase 3b): a name and the integer or
+        // string literal it holds.
+        if let (Some(name), Some(value)) = (prop_const_name, prop_const_value) {
+            let raw = slice(text, &value).unwrap_or_default().trim();
+            let value = if let Some(int) = int_literal(raw) {
+                ConstValue::Int(int)
+            } else {
+                ConstValue::Str(unquote(Some(raw)).unwrap_or_default().to_string())
+            };
+            consts.push(Const { name, value });
+        }
+        // One function definition (phase 3b): the name, the
+        // parameters in capture order, and the whole span.
+        if let (Some(name), Some(node)) = (func_name, func_node) {
+            funcs.push(FuncDef {
+                name,
+                params: func_params,
+                node,
+            });
+        }
+        // One keyword argument whose value is a plain identifier
+        // (phase 3b): the call span and the identifier span.
+        if let (Some(call), Some(value)) = (kwarg_call, kwarg_value) {
+            kwargs.push(KwargBinding { call, value });
+        }
+        // One getter (phase 3b): the function name and the return
+        // expression. Only the returns that hold a string node
+        // become facts, once every string capture is in.
+        if let (Some(name), Some(expr)) = (getter_name, getter_return) {
+            getters.push(Getter { name, expr });
         }
     }
     // A declared name belongs to the smallest declaration range
@@ -388,10 +772,51 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
     sort(&mut receivers);
     sort(&mut call_names);
     sort(&mut range_draws);
+    sort(&mut func_scopes);
     decls.sort_by_key(|declaration| (declaration.decl.start, declaration.decl.end));
     decls.dedup_by(|a, b| a.decl == b.decl && a.name == b.name);
     imports.sort();
     imports.dedup();
+    // The phase 3b facts settle here, once every capture is in.
+    // The scope of a declaration: the innermost function span
+    // containing it. A chained initializer can satisfy the query
+    // twice (the outer call and the factory call inside it, both
+    // starting at the same method): the fact with the most
+    // arguments is the factory call itself, so the group of facts
+    // sharing one declared name keeps it.
+    decl_calls.sort_by_key(|decl| (decl.name.start, decl.name.end, decl.method.start));
+    let mut grouped: Vec<DeclCall> = Vec::new();
+    for mut decl in decl_calls.into_iter() {
+        decl.scope = scope_of_range(&func_scopes, decl.name.start);
+        match grouped.last_mut() {
+            Some(previous) if previous.name == decl.name && previous.scope == decl.scope => {
+                if decl.args.len() >= previous.args.len() {
+                    *previous = decl;
+                }
+            }
+            _ => grouped.push(decl),
+        }
+    }
+    decl_calls = grouped;
+    receiver_calls.sort_by_key(|call| (call.call_span.start, call.call_span.end));
+    receiver_calls.dedup_by(|a, b| a.call_span == b.call_span);
+    consts.sort_by_key(|constant| constant.name.start);
+    consts.dedup_by(|a, b| a.name == b.name);
+    funcs.sort_by_key(|func| (func.node.start, func.node.end));
+    funcs.dedup_by(|a, b| a.node == b.node);
+    kwargs.sort_by_key(|binding| (binding.call.start, binding.value.start));
+    kwargs.dedup_by(|a, b| a.call == b.call && a.value == b.value);
+    // A getter fact exists only when its return expression holds a
+    // captured string node: the getter rules' patterns decide what
+    // the name and the literal mean, the filter only bounds the
+    // synthesis to the returns that carry one.
+    getters.retain(|getter| {
+        strings
+            .iter()
+            .any(|string| getter.expr.start <= string.start && string.end <= getter.expr.end)
+    });
+    getters.sort_by_key(|getter| (getter.name.start, getter.expr.start));
+    getters.dedup_by(|a, b| a.name == b.name && a.expr == b.expr);
     Discrimination {
         comments,
         strings,
@@ -404,7 +829,40 @@ pub(crate) fn collect(grammar: Grammar, tree: &Tree, text: &str) -> Discriminati
         sized_calls,
         inits,
         range_draws,
+        decl_calls,
+        receiver_calls,
+        consts,
+        func_scopes,
+        funcs,
+        kwargs,
+        getters,
     }
+}
+
+/// The innermost of the given function spans containing the offset,
+/// None at file scope.
+fn scope_of_range(scopes: &[Range<usize>], offset: usize) -> Option<Range<usize>> {
+    scopes
+        .iter()
+        .filter(|scope| scope.start <= offset && offset < scope.end)
+        .min_by_key(|scope| scope.end - scope.start)
+        .cloned()
+}
+
+/// The byte spans of an argument node's named children, 1-based:
+/// index i of the result is the i-th argument.
+fn arg_spans(args: tree_sitter::Node) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    for position in 0..args.named_child_count() {
+        let Some(child) = args.named_child(position as u32) else {
+            continue;
+        };
+        out.push(Range {
+            start: child.start_byte(),
+            end: child.end_byte(),
+        });
+    }
+    out
 }
 
 /// The text of a string-literal range without its quotes: import

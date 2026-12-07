@@ -17,7 +17,7 @@ use serde::Deserialize;
 use crate::models::{PqcState, Severity};
 
 /// Version of the embedded rule set, bumped when rules change behavior.
-pub const RULES_VERSION: &str = "2026-12.7";
+pub const RULES_VERSION: &str = "2026-12.8";
 
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
@@ -53,8 +53,18 @@ pub struct AlternativeSpec {
 /// form of a multi-line literal initializer), `positional_size` (a
 /// regex candidate is kept only when the tree confirms the rule's
 /// size argument table) and `range_draw` (a candidate is kept only
-/// when the tree confirms the call draws from a range). Every rule
-/// without a block keeps its regex-only behavior.
+/// when the tree confirms the call draws from a range). Phase 3b
+/// adds the propagation analyses of section 5b: `receiver_size` (a
+/// candidate size-setter call is kept only when the receiver's
+/// declaration binds a factory-named algorithm and the size falls
+/// in the rule's range), `receiver_factory` (a candidate call on a
+/// receiver is kept only when the receiver's declaration comes
+/// from one of the rule's factory calls), `param_size` (the rule's
+/// pattern runs against a wrapper's generator call reified with
+/// the call-site literal) and `getter` (a synthetic-only rule: its
+/// pattern runs against the `<name> = <returned literal>` form of
+/// an IV/nonce-named getter function, never against real lines).
+/// Every rule without a block keeps its regex-only behavior.
 #[derive(Debug, Clone, Deserialize)]
 pub struct TreeSpec {
     /// Name of the tree analysis the rule opts into, one of
@@ -73,23 +83,110 @@ pub struct TreeSpec {
     pub resolved_pattern: Option<String>,
     /// Positional size fact (analysis `positional_size` only): the
     /// call names, the 1-based argument index holding the key size,
-    /// and the integer literal values that confirm the candidate.
+    /// and the range the confirmed size must fall in.
     #[serde(default)]
     pub size_argument: Option<SizeArgument>,
+    /// Receiver size fact (analysis `receiver_size` only): the
+    /// size-setter calls, the argument that carries the size, the
+    /// range it must fall in and the algorithm factories whose
+    /// declared receivers the rule attributes.
+    #[serde(default)]
+    pub receiver_size: Option<ReceiverSize>,
+    /// Receiver factory fact (analysis `receiver_factory` only):
+    /// the factory calls a receiver's declaration must come from
+    /// for the candidate call to be a finding.
+    #[serde(default)]
+    pub receiver_factory: Option<ReceiverFactory>,
 }
 
 /// A positional size fact: the allowlist of call names whose
-/// argument at `index` (1-based) is a key size, with the integer
-/// values that confirm a rule candidate. Data of the rule file, so
-/// the tree pass never names an API itself.
+/// argument at `index` (1-based) is a key size, with the range the
+/// confirmed size must fall in. Data of the rule file, so the tree
+/// pass never names an API itself.
 #[derive(Debug, Clone, Deserialize)]
 pub struct SizeArgument {
     /// Call names the fact applies to, matched exactly.
     pub functions: Vec<String>,
     /// 1-based index of the size argument.
     pub index: usize,
-    /// Key size values that confirm the rule's candidate.
-    pub sizes: Vec<u64>,
+    /// The size confirms the rule below this bound (a short key),
+    /// or between `min` and `max` (a quantum-era size).
+    #[serde(default)]
+    pub below: Option<u64>,
+    #[serde(default)]
+    pub min: Option<u64>,
+    #[serde(default)]
+    pub max: Option<u64>,
+}
+
+impl SizeArgument {
+    /// True when the confirmed size falls inside the fact's range.
+    pub fn matches(&self, size: u64) -> bool {
+        if let Some(below) = self.below {
+            return size < below;
+        }
+        self.min
+            .is_some_and(|min| size >= min && self.max.is_none_or(|max| size <= max))
+    }
+}
+
+/// A receiver size fact (analysis `receiver_size`): the size-setter
+/// method names, the 1-based argument that carries the size, the
+/// range it must fall in, and the algorithm factories - calls whose
+/// argument names the algorithm - that bind an algorithm to the
+/// declared receiver. All data of the rule file.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReceiverSize {
+    /// Size-setter method names, matched exactly.
+    pub setters: Vec<String>,
+    /// 1-based index of the size argument.
+    pub size_index: usize,
+    /// The size confirms the rule below this bound (a short key),
+    /// or between `min` and `max` (a quantum-era size).
+    #[serde(default)]
+    pub below: Option<u64>,
+    #[serde(default)]
+    pub min: Option<u64>,
+    #[serde(default)]
+    pub max: Option<u64>,
+    /// The algorithm factories.
+    #[serde(default)]
+    pub factories: Vec<ReceiverFactoryCall>,
+}
+
+impl ReceiverSize {
+    /// True when the confirmed size falls inside the fact's range.
+    pub fn matches(&self, size: u64) -> bool {
+        if let Some(below) = self.below {
+            return size < below;
+        }
+        self.min
+            .is_some_and(|min| size >= min && self.max.is_none_or(|max| size <= max))
+    }
+}
+
+/// One algorithm factory of a `receiver_size` fact: the call that
+/// binds an algorithm to a declared receiver, the 1-based argument
+/// naming the algorithm, and the algorithm strings the rule covers.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReceiverFactoryCall {
+    /// The factory call, qualified (`KeyPairGenerator.getInstance`)
+    /// or bare (`load_pem_private_key`), matched against both forms.
+    pub call: String,
+    /// 1-based index of the algorithm argument.
+    pub algorithm_index: usize,
+    /// Algorithm strings (after unquoting) the rule covers.
+    pub algorithms: Vec<String>,
+}
+
+/// A receiver factory fact (analysis `receiver_factory`): the
+/// factory calls a receiver's declaration initializer must be for
+/// the candidate call to be a finding.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReceiverFactory {
+    /// Factory call names, qualified or bare, matched against both
+    /// forms of the declaration's initializer call.
+    pub sources: Vec<String>,
 }
 
 /// Analyses a rule may name in `[rule.tree]`.
@@ -99,23 +196,40 @@ pub const KNOWN_TREE_ANALYSES: &[&str] = &[
     "initializer",
     "positional_size",
     "range_draw",
+    "receiver_size",
+    "receiver_factory",
+    "param_size",
+    "getter",
 ];
 
 /// Analyses that confirm or add findings on their own and therefore
 /// need the query on every prefiltered candidate file, findings or
-/// not (docs/arbitration-syntax-tree.md, section 5c and 5d).
+/// not (docs/arbitration-syntax-tree.md, sections 5b and 5c).
 pub const ACTIVE_TREE_ANALYSES: &[&str] = &[
     "import_alias",
     "initializer",
     "positional_size",
     "range_draw",
+    "param_size",
+    "getter",
 ];
 
 /// Analyses whose regex candidates are findings only once the tree
 /// confirms them: without the pass (feature off, no grammar, parse
 /// failure) the candidate is dropped, so the rule never fires on
 /// the call name alone.
-pub const CONFIRMING_TREE_ANALYSES: &[&str] = &["positional_size", "range_draw"];
+pub const CONFIRMING_TREE_ANALYSES: &[&str] = &[
+    "positional_size",
+    "range_draw",
+    "receiver_size",
+    "receiver_factory",
+];
+
+/// Analyses whose rules never match a real line: their pattern runs
+/// only against text the tree pass synthesizes, so the engine keeps
+/// them out of the line-scan buckets (and out of the prefilter) and
+/// runs them only through [`Engine::scan_line_synthetic`].
+pub const SYNTHETIC_TREE_ANALYSES: &[&str] = &["getter"];
 
 /// Node contexts the tree classifies a finding into
 /// (docs/arbitration-syntax-tree.md, section 5a); the only values
@@ -300,9 +414,11 @@ pub fn load_rules() -> Result<Vec<Rule>, RuleError> {
 /// suppressed context is one the tree actually classifies into, and
 /// the analysis-specific data is present and well formed - an
 /// `import_alias` rule declares a compilable `resolved_pattern`, a
-/// `positional_size` rule declares a call allowlist, a 1-based
-/// argument index and at least one size. A block a later phase
-/// would silently misread must fail at startup, never at scan time.
+/// `positional_size` or `receiver_size` rule declares a call
+/// allowlist, a 1-based argument index and a size range, and a
+/// `receiver_factory` rule declares its factory sources. A block a
+/// later phase would silently misread must fail at startup, never at
+/// scan time.
 fn validate_tree(rule: &Rule) -> Result<(), RuleError> {
     let Some(spec) = &rule.tree else {
         return Ok(());
@@ -341,7 +457,49 @@ fn validate_tree(rule: &Rule) -> Result<(), RuleError> {
                     analysis: spec.analysis.clone(),
                 });
             };
-            if size.functions.is_empty() || size.index == 0 || size.sizes.is_empty() {
+            if size.functions.is_empty()
+                || size.index == 0
+                || size.below.is_none() == size.min.is_none()
+                || (size.below.is_some() && size.max.is_some())
+            {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            }
+        }
+        "receiver_size" => {
+            let Some(size) = &spec.receiver_size else {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            };
+            if size.setters.is_empty()
+                || size.size_index == 0
+                || size.below.is_none() == size.min.is_none()
+                || (size.below.is_some() && size.max.is_some())
+                || size.factories.is_empty()
+                || size.factories.iter().any(|factory| {
+                    factory.call.is_empty()
+                        || factory.algorithm_index == 0
+                        || factory.algorithms.is_empty()
+                })
+            {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            }
+        }
+        "receiver_factory" => {
+            let Some(factory) = &spec.receiver_factory else {
+                return Err(RuleError::MissingTreeData {
+                    id: rule.id.clone(),
+                    analysis: spec.analysis.clone(),
+                });
+            };
+            if factory.sources.is_empty() {
                 return Err(RuleError::MissingTreeData {
                     id: rule.id.clone(),
                     analysis: spec.analysis.clone(),
@@ -499,8 +657,14 @@ pub struct LineMatch<'a> {
 pub struct Engine {
     /// Rules by language bucket; "" is the language-agnostic bucket.
     /// Each rule is compiled once and shared by every bucket it
-    /// targets.
+    /// targets. Rules of a synthetic analysis
+    /// ([`SYNTHETIC_TREE_ANALYSES`]) stay out: their pattern never
+    /// matches a real line, so the line scan and the prefilter must
+    /// never see them.
     buckets: HashMap<String, Vec<Arc<CompiledRule>>>,
+    /// The synthetic-analysis rules by language bucket, run only
+    /// through [`Engine::scan_line_synthetic`].
+    synthetic: HashMap<String, Vec<Arc<CompiledRule>>>,
     /// One merged filter per language key, built lazily on the first
     /// file of that language: the rules of the language bucket plus
     /// the generic bucket, with their literal clauses indexed.
@@ -513,6 +677,7 @@ impl Engine {
     /// rules scoped to other profiles are left out.
     pub fn new(rules: Vec<Rule>, profile: Profile) -> Result<Self, RuleError> {
         let mut buckets: HashMap<String, Vec<Arc<CompiledRule>>> = HashMap::new();
+        let mut synthetic: HashMap<String, Vec<Arc<CompiledRule>>> = HashMap::new();
         for rule in rules {
             if !profile.includes(&rule.profiles) {
                 continue;
@@ -526,6 +691,10 @@ impl Engine {
                 source: e,
             })?;
             let branches = required_clauses(&rule.pattern);
+            let synthetic_only = rule
+                .tree
+                .as_ref()
+                .is_some_and(|spec| SYNTHETIC_TREE_ANALYSES.contains(&spec.analysis.as_str()));
             let compiled = Arc::new(CompiledRule {
                 rule,
                 regex: OnceLock::new(),
@@ -538,7 +707,14 @@ impl Engine {
                 compiled.rule.languages.clone()
             };
             for key in keys {
-                buckets.entry(key).or_default().push(Arc::clone(&compiled));
+                if synthetic_only {
+                    synthetic
+                        .entry(key)
+                        .or_default()
+                        .push(Arc::clone(&compiled));
+                } else {
+                    buckets.entry(key).or_default().push(Arc::clone(&compiled));
+                }
             }
         }
         let mut filters = HashMap::new();
@@ -551,6 +727,7 @@ impl Engine {
         filters.entry(String::new()).or_insert_with(OnceLock::new);
         Ok(Self {
             buckets,
+            synthetic,
             filters,
             profile,
         })
@@ -709,21 +886,28 @@ impl Engine {
     /// analysis that confirms or adds findings on its own
     /// ([`ACTIVE_TREE_ANALYSES`]): the tree pass then needs its
     /// query on every prefiltered candidate file of the bucket,
-    /// findings or not, because an aliased call or a multi-line
-    /// initializer produces a finding on a line the regex never
-    /// matched (docs/arbitration-syntax-tree.md, section 5).
+    /// findings or not, because an aliased call, a multi-line
+    /// initializer, a wrapper call site or an IV-getter produces a
+    /// finding on a line the regex never matched
+    /// (docs/arbitration-syntax-tree.md, section 5). The synthetic
+    /// rules live outside the buckets and are read here directly.
     pub fn has_tree_analyses(&self, language: &str) -> bool {
+        let active = |compiled: &Arc<CompiledRule>| {
+            compiled
+                .rule
+                .tree
+                .as_ref()
+                .is_some_and(|spec| ACTIVE_TREE_ANALYSES.contains(&spec.analysis.as_str()))
+        };
         for key in [language, ""] {
-            let Some(bucket) = self.buckets.get(key) else {
-                continue;
-            };
-            if bucket.iter().any(|compiled| {
-                compiled
-                    .rule
-                    .tree
-                    .as_ref()
-                    .is_some_and(|spec| ACTIVE_TREE_ANALYSES.contains(&spec.analysis.as_str()))
-            }) {
+            if let Some(bucket) = self.buckets.get(key)
+                && bucket.iter().any(active)
+            {
+                return true;
+            }
+            if let Some(bucket) = self.synthetic.get(key)
+                && bucket.iter().any(active)
+            {
                 return true;
             }
         }
@@ -797,6 +981,50 @@ impl Engine {
                     continue;
                 }
                 if let Some(m) = compiled.resolved_regex().find(line) {
+                    let column = line[..m.start()].chars().count() + 1;
+                    let excerpt: String = m.as_str().chars().take(80).collect();
+                    out.push(LineMatch {
+                        rule: compiled,
+                        column,
+                        span: (m.start(), m.end()),
+                        excerpt,
+                        secret: None,
+                        secret_bytes: None,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// Match a line the tree pass synthesized - never a real source
+    /// line - with the synthetic-analysis rules that opted into the
+    /// named analysis, using each rule's main pattern: the getter
+    /// rules never sit in the line-scan buckets, so this is the only
+    /// path their pattern runs on. Like
+    /// [`Engine::scan_line_for_analysis`], the prefilter is bypassed
+    /// because the synthesized text was never part of any real line.
+    pub fn scan_line_synthetic(
+        &self,
+        language: &str,
+        line: &str,
+        analysis: &str,
+    ) -> Vec<LineMatch<'_>> {
+        let mut out: Vec<LineMatch> = Vec::new();
+        for bucket in [self.synthetic.get(language), self.synthetic.get("")] {
+            let Some(bucket) = bucket else {
+                continue;
+            };
+            for compiled in bucket {
+                if compiled
+                    .rule
+                    .tree
+                    .as_ref()
+                    .is_none_or(|spec| spec.analysis != analysis)
+                {
+                    continue;
+                }
+                if let Some(m) = compiled.regex().find(line) {
                     let column = line[..m.start()].chars().count() + 1;
                     let excerpt: String = m.as_str().chars().take(80).collect();
                     out.push(LineMatch {
@@ -1386,8 +1614,23 @@ replacement = "test"
             "RND-KT-RANGE",
             "QUANTUM-MBEDTLS-RSA",
             "SHORTKEY-DH-NODE",
+            "RSA-JWT-NET",
+            "QUANTUM-JWT-ES-NET",
         ];
         let import_alias = ["RND-GO", "RND-PY", "RC4-JS", "RND-JAVA"];
+        // The phase 3b propagation rules: the receiver, wrapper and
+        // getter analyses of section 5b, plus the widened positional
+        // size rules (section 4 of the task: ranges instead of
+        // exact size lists, and the mbed TLS short-key rules).
+        let propagation = [
+            "SHORTKEY-JCA-RECEIVER",
+            "QUANTUM-JCA-KEYSIZE",
+            "QUANTUM-PY-RSA-SIGN",
+            "SHORTKEY-ASYM",
+            "SHORTKEY-MBEDTLS-RSA",
+            "SHORTKEY-MBEDTLS-RSA-RGS",
+            "WEAK-IV-GETTER",
+        ];
         let mut seen = std::collections::BTreeMap::new();
         for rule in load_rules().expect("embedded rules load") {
             let Some(tree) = &rule.tree else {
@@ -1402,7 +1645,7 @@ replacement = "test"
                 rule.id
             );
             // An import_alias rule declares its resolved pattern; a
-            // positional_size rule declares its size table.
+            // positional_size rule declares its size range.
             if tree.analysis == "import_alias" {
                 assert!(
                     tree.resolved_pattern.is_some(),
@@ -1416,7 +1659,9 @@ replacement = "test"
                     .as_ref()
                     .unwrap_or_else(|| panic!("rule {} declares no size argument", rule.id));
                 assert!(
-                    !size.functions.is_empty() && size.index >= 1 && !size.sizes.is_empty(),
+                    !size.functions.is_empty()
+                        && size.index >= 1
+                        && (size.below.is_some() ^ size.min.is_some()),
                     "rule {} declares an empty size argument",
                     rule.id
                 );
@@ -1439,12 +1684,24 @@ replacement = "test"
                 }
             } else if import_alias.contains(&id.as_str()) {
                 "import_alias"
+            } else if propagation.contains(&id.as_str()) {
+                match id.as_str() {
+                    "SHORTKEY-JCA-RECEIVER" | "QUANTUM-JCA-KEYSIZE" => "receiver_size",
+                    "QUANTUM-PY-RSA-SIGN" => "receiver_factory",
+                    "SHORTKEY-ASYM" => "param_size",
+                    "SHORTKEY-MBEDTLS-RSA" | "SHORTKEY-MBEDTLS-RSA-RGS" => "positional_size",
+                    _ => "getter",
+                }
             } else {
                 panic!("rule {id} opted into the tree unexpectedly ({analysis})");
             };
             assert_eq!(*analysis, expected, "rule {id} opts into {expected}");
         }
-        for id in discrimination.iter().chain(import_alias.iter()) {
+        for id in discrimination
+            .iter()
+            .chain(import_alias.iter())
+            .chain(propagation.iter())
+        {
             assert!(seen.contains_key(*id), "rule {id} lost its tree block");
         }
     }

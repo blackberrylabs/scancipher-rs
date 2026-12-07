@@ -52,3 +52,21 @@
 (field_declaration (variable_declarator name: (identifier) @init.name value: (string_literal) @init.value))
 (local_variable_declaration (variable_declarator name: (identifier) @init.name value: (array_initializer) @init.value))
 (local_variable_declaration (variable_declarator name: (identifier) @init.name value: (string_literal) @init.value))
+
+;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; intra-file constant and variable propagation. The declarations
+;; whose initializer is a call (prop.decl.*), the receiver calls
+;; with their arguments (prop.call.*), the integer and string
+;; constants (prop.const.*), the method scopes the binding respects
+;; (func.scope), and the methods whose body returns a value
+;; (getter.*). The node kinds are frozen by the pinned grammar
+;; version; the query tests pin the shapes.
+
+(local_variable_declaration (variable_declarator name: (identifier) @prop.decl.name value: (method_invocation object: (identifier)? @prop.decl.object name: (identifier) @prop.decl.method arguments: (argument_list) @prop.decl.args)))
+(field_declaration (variable_declarator name: (identifier) @prop.decl.name value: (method_invocation object: (identifier)? @prop.decl.object name: (identifier) @prop.decl.method arguments: (argument_list) @prop.decl.args)))
+(method_invocation object: (identifier) @prop.call.receiver name: (identifier) @prop.call.name arguments: (argument_list) @prop.call.args)
+(variable_declarator name: (identifier) @prop.const.name value: (decimal_integer_literal) @prop.const.value)
+(variable_declarator name: (identifier) @prop.const.name value: (string_literal) @prop.const.value)
+(method_declaration) @func.scope
+(method_declaration name: (identifier) @getter.name body: (block (return_statement (_) @getter.return)))
+(assignment_expression left: (identifier) @prop.decl.name right: (method_invocation object: (identifier)? @prop.decl.object name: (identifier) @prop.decl.method arguments: (argument_list) @prop.decl.args))

@@ -58,3 +58,12 @@
 (assignment left: (constant) @init.name right: (array) @init.value)
 (assignment left: (identifier) @init.name right: (string) @init.value)
 (assignment left: (constant) @init.name right: (string) @init.value)
+
+;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; the getter analysis. Methods whose body's last statement is a
+;; bare string (the implicit return) and methods with an explicit
+;; return (getter.*). The node kinds are frozen by the pinned
+;; grammar version; the query tests pin the shapes.
+
+(method name: (identifier) @getter.name body: (body_statement (string) @getter.return))
+(method name: (identifier) @getter.name body: (body_statement (return (argument_list (string) @getter.return))))

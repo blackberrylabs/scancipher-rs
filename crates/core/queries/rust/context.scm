@@ -58,3 +58,10 @@
 (const_item name: (identifier) @init.name value: (string_literal) @init.value)
 (static_item name: (identifier) @init.name value: (array_expression) @init.value)
 (static_item name: (identifier) @init.name value: (string_literal) @init.value)
+
+;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; the getter analysis. Functions whose body returns a value
+;; (getter.*). The node kinds are frozen by the pinned grammar
+;; version; the query tests pin the shapes.
+
+(function_item name: (identifier) @getter.name body: (block (expression_statement (return_expression (_) @getter.return))))

@@ -21,7 +21,14 @@
 //! initializers are flattened to their declaration line and scanned
 //! with the `initializer` rules' patterns; positional size and
 //! range-draw candidates are findings only once the tree confirms
-//! the fact.
+//! the fact. Phase 3b (the second half) adds the propagation
+//! analyses of section 5b: a receiver size-setter call confirmed
+//! through the algorithm factory of the receiver's declaration, a
+//! receiver call confirmed through its declaration's factory, a
+//! wrapper function's generator call reified with the caller's
+//! literal, and an IV/nonce-named getter function synthesized as
+//! `name = <returned literal>` for the getter rules - a
+//! synthetic-only rule set the line scan never sees.
 
 mod discriminate;
 mod registry;
@@ -218,6 +225,7 @@ pub(crate) fn compose<'a>(
     text: &str,
     scan_analysis: impl Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
     scan_resolved: impl Fn(&str) -> Vec<crate::rules::LineMatch<'a>>,
+    scan_synthetic: impl Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
 ) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
     let Some(analysis) = analysis else {
         return matched
@@ -228,7 +236,8 @@ pub(crate) fn compose<'a>(
     let starts = line_starts(text);
     // Pass 1: the confirming analyses. The candidate's span must
     // sit inside the fact the tree confirms, and the fact must name
-    // the rule's own data (its size table, its range shape).
+    // the rule's own data (its size table, its range shape, its
+    // factory list).
     let mut kept: Vec<(usize, crate::rules::LineMatch<'a>)> = Vec::with_capacity(matched.len());
     let mut existing: Vec<(usize, &str)> = Vec::with_capacity(matched.len());
     for (index, line_match) in matched {
@@ -243,9 +252,20 @@ pub(crate) fn compose<'a>(
             let confirmed = match spec.analysis.as_str() {
                 "positional_size" => {
                     let size = spec.size_argument.as_ref().expect("validated at rule load");
-                    analysis.confirms_positional(span, &size.functions, size.index, &size.sizes)
+                    analysis.confirms_positional(span, &size.functions, size.index, size)
                 }
                 "range_draw" => analysis.is_range_draw(span),
+                "receiver_size" => {
+                    let size = spec.receiver_size.as_ref().expect("validated at rule load");
+                    analysis.confirms_receiver_size(span, size, text)
+                }
+                "receiver_factory" => {
+                    let factory = spec
+                        .receiver_factory
+                        .as_ref()
+                        .expect("validated at rule load");
+                    analysis.confirms_receiver_factory(span, &factory.sources, text)
+                }
                 // Unreachable: confirms() names the confirming set.
                 _ => false,
             };
@@ -259,6 +279,24 @@ pub(crate) fn compose<'a>(
     // Pass 2: the additions the regex could not see.
     let mut additions = alias_additions(analysis, lines, &starts, &existing, &scan_resolved);
     additions.extend(initializer_additions(
+        analysis,
+        lines,
+        text,
+        &starts,
+        &existing,
+        &additions,
+        &scan_analysis,
+    ));
+    additions.extend(getter_additions(
+        analysis,
+        lines,
+        text,
+        &starts,
+        &existing,
+        &additions,
+        &scan_synthetic,
+    ));
+    additions.extend(wrapper_additions(
         analysis,
         lines,
         text,
@@ -433,6 +471,197 @@ fn initializer_additions<'a>(
                     secret_bytes: None,
                 },
             ));
+        }
+    }
+    out
+}
+
+/// The getter additions (docs/arbitration-syntax-tree.md, 5b): a
+/// function whose body returns an expression holding a string
+/// literal is synthesized as `<name> = <expression>` and scanned
+/// with the getter rules' own patterns - the name shape and the
+/// literal shape stay in the rule data, the engine names nothing.
+/// The finding anchors on the line of the returned expression,
+/// where the fixed literal lives.
+fn getter_additions<'a>(
+    analysis: &Discrimination,
+    lines: &[&str],
+    text: &str,
+    starts: &[usize],
+    existing: &[(usize, &str)],
+    added: &[(usize, crate::rules::LineMatch<'a>)],
+    scan_synthetic: &dyn Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
+) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
+    let mut out = Vec::new();
+    for getter in analysis.getters() {
+        let (Some(name), Some(expr)) =
+            (text.get(getter.name.clone()), text.get(getter.expr.clone()))
+        else {
+            continue;
+        };
+        let synthetic = format!("{name} = {}", expr.replace(['\n', '\r'], " "));
+        let line = line_index(starts, getter.expr.start);
+        let line_start = starts.get(line).copied().unwrap_or(0);
+        for line_match in scan_synthetic(&synthetic, "getter") {
+            let rule = &line_match.rule.rule;
+            if existing.contains(&(line, rule.id.as_str()))
+                || added
+                    .iter()
+                    .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
+                        *kept_line == line && kept.rule.rule.id == rule.id
+                    })
+                || out
+                    .iter()
+                    .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
+                        *kept_line == line && kept.rule.rule.id == rule.id
+                    })
+            {
+                continue;
+            }
+            let start = getter.expr.start.saturating_sub(line_start);
+            let end = getter.expr.end.saturating_sub(line_start).max(start);
+            let column = lines
+                .get(line)
+                .copied()
+                .unwrap_or("")
+                .get(..start)
+                .unwrap_or("")
+                .chars()
+                .count()
+                + 1;
+            let excerpt: String = synthetic.chars().take(80).collect();
+            out.push((
+                line,
+                crate::rules::LineMatch {
+                    rule: line_match.rule,
+                    column,
+                    span: (start, end),
+                    excerpt,
+                    secret: None,
+                    secret_bytes: None,
+                },
+            ));
+        }
+    }
+    out
+}
+
+/// The wrapper additions (docs/arbitration-syntax-tree.md, 5b): a
+/// wrapper function whose parameter reaches a call's keyword
+/// argument is called with an integer literal at that parameter's
+/// position; the call inside the wrapper is reified with the
+/// caller's literal - the parameter identifier replaced by the
+/// number - and the opted-in rules' own patterns run over the
+/// reified form. The finding anchors on the caller's line, where
+/// the size becomes known. One level only: the wrapper's own
+/// callers are not followed further.
+fn wrapper_additions<'a>(
+    analysis: &Discrimination,
+    lines: &[&str],
+    text: &str,
+    starts: &[usize],
+    existing: &[(usize, &str)],
+    added: &[(usize, crate::rules::LineMatch<'a>)],
+    scan_analysis: &dyn Fn(&str, &str) -> Vec<crate::rules::LineMatch<'a>>,
+) -> Vec<(usize, crate::rules::LineMatch<'a>)> {
+    let mut out = Vec::new();
+    for func in analysis.functions() {
+        let Some(name) = text.get(func.name.clone()) else {
+            continue;
+        };
+        // The keyword-argument bindings inside this function: a
+        // parameter reaching a call's keyword argument.
+        for binding in analysis.kwargs() {
+            if !func.node.contains(&binding.value.start) {
+                continue;
+            }
+            let Some(parameter) = text.get(binding.value.clone()) else {
+                continue;
+            };
+            let Some(position) = func
+                .params
+                .iter()
+                .position(|param| text.get(param.clone()) == Some(parameter))
+            else {
+                continue;
+            };
+            // The call sites of the wrapper: plain calls with an
+            // integer literal at the parameter's position.
+            for call in analysis.plain_calls() {
+                if call.name != name
+                    || !call
+                        .args
+                        .iter()
+                        .any(|(arg_position, _)| *arg_position == position + 1)
+                {
+                    continue;
+                }
+                let Some((_, literal)) = call
+                    .args
+                    .iter()
+                    .find(|(arg_position, _)| *arg_position == position + 1)
+                else {
+                    continue;
+                };
+                // Reify the bound call with the caller's literal.
+                let Some(call_text) = text.get(binding.call.clone()) else {
+                    continue;
+                };
+                let offset = binding.value.start.saturating_sub(binding.call.start);
+                let Some(head) = call_text.get(..offset) else {
+                    continue;
+                };
+                let tail_start = offset + binding.value.len();
+                let tail = call_text.get(tail_start..).unwrap_or("");
+                let synthetic = format!("{head}{literal}{tail}");
+                let line = line_index(starts, call.name_span.start);
+                for line_match in scan_analysis(&synthetic, "param_size") {
+                    let rule = &line_match.rule.rule;
+                    if existing.contains(&(line, rule.id.as_str()))
+                        || added
+                            .iter()
+                            .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
+                                *kept_line == line && kept.rule.rule.id == rule.id
+                            })
+                        || out
+                            .iter()
+                            .any(|(kept_line, kept): &(usize, LineMatch<'_>)| {
+                                *kept_line == line && kept.rule.rule.id == rule.id
+                            })
+                    {
+                        continue;
+                    }
+                    let line_start = starts.get(line).copied().unwrap_or(0);
+                    let start = call.call_span.start.saturating_sub(line_start);
+                    let end = call.call_span.end.saturating_sub(line_start).max(start);
+                    let column = lines
+                        .get(line)
+                        .copied()
+                        .unwrap_or("")
+                        .get(..start)
+                        .unwrap_or("")
+                        .chars()
+                        .count()
+                        + 1;
+                    let excerpt: String = text
+                        .get(call.call_span.clone())
+                        .unwrap_or("")
+                        .chars()
+                        .take(80)
+                        .collect();
+                    out.push((
+                        line,
+                        crate::rules::LineMatch {
+                            rule: line_match.rule,
+                            column,
+                            span: (start, end),
+                            excerpt,
+                            secret: None,
+                            secret_bytes: None,
+                        },
+                    ));
+                }
+            }
         }
     }
     out

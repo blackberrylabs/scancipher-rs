@@ -148,3 +148,27 @@ recommendation = "Go's standard library exposes no ECB mode, so a two-argument b
 replacement = "AES-GCM"
 cwe = "CWE-327"
 referential = "NIST"
+
+[[rule]]
+id = "WEAK-IV-GETTER"
+category = "weak-iv"
+severity = "high"
+algorithm = "IV"
+pqc = "n/a"
+pattern = "\\A(?:(?i:iv|nonce)[A-Z][A-Za-z0-9]*|(?:[A-Za-z0-9]+_)*(?i:iv|nonce)(?:_[A-Za-z0-9]+)*|[A-Za-z0-9]*[a-z0-9](?:Iv|IV|Nonce|NONCE)[A-Za-z0-9]*)\\s*(?::=|=>|[:=])\\s*(?:\\w+(?:\\.\\w+)*\\s*\\(\\s*[\"'][0-9A-Za-z+/=._!-]{4,}[\"']\\s*[,)]|b?[\"'][0-9A-Za-z+/=._-]{4,}[\"']\\s*\\z)"
+title = "Static IV or nonce returned by a fixed-literal getter"
+recommendation = "A function whose name says IV or nonce and whose body returns a fixed literal is a constant IV source: with GCM, nonce reuse is catastrophic. Generate a fresh IV or nonce per message."
+replacement = "random IV per message"
+cwe = "CWE-329"
+referential = "NIST"
+
+[rule.tree]
+# Getter propagation (docs/arbitration-syntax-tree.md, section 5b):
+# a synthetic-only rule. The tree pass synthesizes the
+# `<function name> = <returned expression>` form of every function
+# whose return expression holds a string literal, and runs this
+# pattern over the synthesis only - the name shape (snake, camel or
+# bare iv/nonce) and the literal shape stay in the pattern, the
+# engine names nothing. The rule never matches a real line, so it
+# sits outside the line scan entirely.
+analysis = "getter"

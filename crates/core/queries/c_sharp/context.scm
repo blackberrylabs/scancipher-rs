@@ -53,3 +53,12 @@
 (invocation_expression function: (identifier) @call.name arguments: (argument_list) @call.args.node)
 (field_declaration (variable_declaration (variable_declarator name: (identifier) @init.name (_) @init.value)))
 (local_declaration_statement (variable_declaration (variable_declarator name: (identifier) @init.name (_) @init.value)))
+
+;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; the getter analysis. Expression-bodied and block-bodied methods
+;; whose body returns a value (getter.*). The node kinds are
+;; frozen by the pinned grammar version; the query tests pin the
+;; shapes.
+
+(method_declaration name: (identifier) @getter.name (arrow_expression_clause (_) @getter.return))
+(method_declaration name: (identifier) @getter.name body: (block (return_statement (_) @getter.return)))

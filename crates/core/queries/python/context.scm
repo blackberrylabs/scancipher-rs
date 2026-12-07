@@ -59,3 +59,23 @@
 (expression_statement (assignment left: (identifier) @init.name right: (list) @init.value))
 (expression_statement (assignment left: (identifier) @init.name right: (tuple) @init.value))
 (expression_statement (assignment left: (identifier) @init.name right: (string) @init.value))
+
+;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; intra-file constant and variable propagation. The assignments
+;; whose initializer is a call (prop.decl.*), the receiver calls
+;; with their arguments (prop.call.*), the integer and string
+;; constants (prop.const.*), the function scopes, names and
+;; parameters the binding and the wrapper analysis read
+;; (func.*), the calls with a keyword argument bound to a plain
+;; identifier (prop.kwarg.*), and the functions whose body returns
+;; a value (getter.*). The node kinds are frozen by the pinned
+;; grammar version; the query tests pin the shapes.
+
+(expression_statement (assignment left: (identifier) @prop.decl.name right: (call function: [(attribute object: (identifier) @prop.decl.object attribute: (identifier) @prop.decl.method) (identifier) @prop.decl.method] arguments: (argument_list) @prop.decl.args)))
+(call function: (attribute object: (identifier) @prop.call.receiver attribute: (identifier) @prop.call.name) arguments: (argument_list) @prop.call.args)
+(expression_statement (assignment left: (identifier) @prop.const.name right: (integer) @prop.const.value))
+(expression_statement (assignment left: (identifier) @prop.const.name right: (string) @prop.const.value))
+(function_definition) @func.scope
+(function_definition name: (identifier) @func.name parameters: (parameters [(identifier) @func.param (default_parameter (identifier) @func.param)])) @func.node
+(call arguments: (argument_list (keyword_argument value: (identifier) @prop.kwarg.value))) @prop.kwarg.call
+(function_definition name: (identifier) @getter.name body: (block (return_statement (_) @getter.return)))

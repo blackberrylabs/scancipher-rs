@@ -594,13 +594,119 @@ migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signature
 [rule.tree]
 # Positional size fact (docs/arbitration-syntax-tree.md, section 5):
 # the regex names the call, and the finding exists only when the
-# tree confirms argument 4 is one of the quantum-era sizes. Without
-# the tree (feature off, parse failure) the candidate is dropped,
-# so the call name alone never fires.
+# tree confirms argument 4 holds a quantum-era size. Without the
+# tree (feature off, parse failure) the candidate is dropped, so
+# the call name alone never fires. A range instead of an exact size
+# list: every size from 2048 up is a classical key that falls to a
+# quantum adversary, whatever its exact value.
 analysis = "positional_size"
 suppress_in = ["string", "comment"]
 
 [rule.tree.size_argument]
 functions = ["mbedtls_rsa_gen_key"]
 index = 4
-sizes = [2048, 3072, 4096, 7680, 15360]
+min = 2048
+max = 15360
+
+[[rule]]
+id = "QUANTUM-JCA-KEYSIZE"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["java", "kt"]
+pattern = '\.\s*initialize\s*\(\s*[A-Za-z0-9_]'
+title = "Classical asymmetric key at a quantum-vulnerable size, set on a generator the receiver names"
+recommendation = "A KeyPairGenerator bound to a variable and initialized at 2048 bits or more resists classical adversaries and still falls to a quantum one. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[rule.tree]
+# Receiver size propagation
+# (docs/arbitration-syntax-tree.md, section 5b): the candidate is a
+# size-setter call on a receiver; the tree confirms it only when the
+# receiver's declaration initializer is one of the rule's algorithm
+# factories and the size argument falls in the rule's range. The
+# finding anchors where the size becomes known - the initialize
+# line, not the getInstance line. Without the tree the candidate is
+# dropped.
+analysis = "receiver_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.receiver_size]
+setters = ["initialize"]
+size_index = 1
+min = 2048
+
+[[rule.tree.receiver_size.factories]]
+call = "KeyPairGenerator.getInstance"
+algorithm_index = 1
+algorithms = ["RSA", "DSA", "DH", "DiffieHellman"]
+
+[[rule]]
+id = "QUANTUM-PY-RSA-SIGN"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["py"]
+pattern = '\.\s*sign\s*\([^)\n]{0,120}?PKCS1v15\b'
+title = "RSA signature with PKCS#1 v1.5 padding through the Python cryptography API"
+recommendation = "A PKCS#1 v1.5 signature is an RSA signature and falls to a quantum adversary. Plan the move to ML-DSA, and prefer PSS padding while the classical key stays."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (key exchange)"
+
+[rule.tree]
+# Receiver factory propagation
+# (docs/arbitration-syntax-tree.md, section 5b): the candidate is a
+# call on a receiver whose RSA-ness the line alone cannot prove; the
+# tree confirms it only when the receiver's declaration initializer
+# is one of the rule's factory calls - a private key loaded from
+# PEM material. Without the tree the candidate is dropped, so the
+# padding marker alone never fires.
+analysis = "receiver_factory"
+suppress_in = ["string", "comment"]
+
+[rule.tree.receiver_factory]
+sources = ["load_pem_private_key"]
+
+[[rule]]
+id = "RSA-JWT-NET"
+category = "quantum-risk"
+severity = "info"
+algorithm = "RSA"
+pqc = "vulnerable"
+languages = ["cs"]
+pattern = 'SecurityAlgorithms\s*\.\s*RsaS(?:ha(?:256|384|512)|saPssSha(?:256|384|512))\b'
+title = "RSA-based JWT algorithm through the .NET SecurityAlgorithms constants"
+recommendation = "An RS* or PS* JWT algorithm (RsaSha256, RsaSsaPssSha384...) is an RSA signature and falls to a quantum adversary. Plan the move to ML-DSA-based tokens."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65 (signatures)"
+
+[rule.tree]
+# The .NET JWT constants live in code (a token descriptor built
+# over several lines), and their names also appear in prose and
+# comments; the discrimination analysis keeps those silent.
+analysis = "discrimination"
+suppress_in = ["string", "comment"]
+
+[[rule]]
+id = "QUANTUM-JWT-ES-NET"
+category = "quantum-risk"
+severity = "info"
+algorithm = "ECC"
+pqc = "vulnerable"
+languages = ["cs"]
+pattern = 'SecurityAlgorithms\s*\.\s*EcdsaSha(?:256|384|512)\b'
+title = "ECDSA-based JWT algorithm through the .NET SecurityAlgorithms constants"
+recommendation = "An ES* JWT algorithm (EcdsaSha256...) is an ECDSA signature and falls to a quantum adversary. Plan the move to ML-DSA-based tokens."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65 (signatures)"
+
+[rule.tree]
+analysis = "discrimination"
+suppress_in = ["string", "comment"]

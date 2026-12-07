@@ -28,6 +28,18 @@ algorithm = "ML-DSA-87"
 condition = "CNSA 2.0 compliance"
 cost = "larger signatures"
 
+[rule.tree]
+# Wrapper parameter propagation
+# (docs/arbitration-syntax-tree.md, section 5b): the tree pass
+# reifies the generator call of a wrapper function with the integer
+# literal its caller passes for the parameter that reaches the
+# call's keyword size argument, and runs this rule's pattern over
+# the reified form - the size table stays in the pattern, the
+# finding anchors on the caller's line. The analysis adds
+# findings; it never suppresses a line match, so the rule's
+# regex-only behavior is unchanged.
+analysis = "param_size"
+
 [[rule]]
 id = "SHORTKEY-ASYM-REV"
 category = "short-key"
@@ -155,13 +167,107 @@ migration = "ML-KEM hybrid X25519MLKEM768"
 [rule.tree]
 # Positional size fact (docs/arbitration-syntax-tree.md, section 5):
 # the regex names the call, and the finding exists only when the
-# tree confirms argument 1 is one of the undersized primes. Without
-# the tree (feature off, parse failure) the candidate is dropped,
-# so the call name alone never fires.
+# tree confirms argument 1 is an undersized prime. Without the tree
+# (feature off, parse failure) the candidate is dropped, so the
+# call name alone never fires. A range instead of an exact size
+# list: any prime below 2048 bits is breakable today, whatever
+# its exact value.
 analysis = "positional_size"
 suppress_in = ["string", "comment"]
 
 [rule.tree.size_argument]
 functions = ["createDiffieHellman"]
 index = 1
-sizes = [512, 768, 1024, 1536]
+below = 2048
+
+[[rule]]
+id = "SHORTKEY-JCA-RECEIVER"
+category = "short-key"
+severity = "high"
+algorithm = "RSA"
+pqc = "vulnerable"
+breakable_today = true
+languages = ["java", "kt"]
+pattern = '\.\s*initialize\s*\(\s*[A-Za-z0-9_]'
+title = "Undersized asymmetric key set on a generator the receiver names"
+recommendation = "A KeyPairGenerator bound to a variable and initialized at a size below 2048 bits generates a key that is breakable today. Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
+replacement = "RSA >= 3072"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[rule.tree]
+# Receiver size propagation
+# (docs/arbitration-syntax-tree.md, section 5b): the candidate is
+# a size-setter call on a receiver; the tree confirms it only when
+# the receiver's declaration initializer is one of the rule's
+# algorithm factories - a call whose argument names the algorithm -
+# and the size argument falls in the rule's range. Without the tree
+# the candidate is dropped, so a receiver initialize never fires on
+# the call alone.
+analysis = "receiver_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.receiver_size]
+setters = ["initialize"]
+size_index = 1
+below = 2048
+
+[[rule.tree.receiver_size.factories]]
+call = "KeyPairGenerator.getInstance"
+algorithm_index = 1
+algorithms = ["RSA", "DSA", "DH", "DiffieHellman"]
+
+[[rule]]
+id = "SHORTKEY-MBEDTLS-RSA"
+category = "short-key"
+severity = "high"
+algorithm = "RSA"
+pqc = "vulnerable"
+breakable_today = true
+pattern = '\bmbedtls_rsa_gen_key\s*\('
+title = "Undersized RSA key generated through mbed TLS"
+recommendation = "mbedtls_rsa_gen_key generates an RSA key at the requested size; below 2048 bits it is breakable today. Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-KEM or ML-DSA."
+replacement = "RSA >= 3072"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[rule.tree]
+# Positional size fact, as a range (docs/arbitration-syntax-tree.md,
+# section 5): any size below 2048 at argument 4 confirms the
+# short-key candidate, whatever its exact value.
+analysis = "positional_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.size_argument]
+functions = ["mbedtls_rsa_gen_key"]
+index = 4
+below = 2048
+
+[[rule]]
+id = "SHORTKEY-MBEDTLS-RSA-RGS"
+category = "short-key"
+severity = "high"
+algorithm = "RSA"
+pqc = "vulnerable"
+breakable_today = true
+profiles = ["rgs"]
+pattern = '\bmbedtls_rsa_gen_key\s*\('
+title = "RSA key below the RGS profile threshold, generated through mbed TLS"
+recommendation = "The RGS profile (annex B1) requires 3072-bit RSA keys; an mbedtls_rsa_gen_key size below that does not comply. Raise the key size to 3072 bits and plan the move to ML-KEM or ML-DSA."
+replacement = "RSA >= 3072"
+cwe = "CWE-326"
+referential = "RGS"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[rule.tree]
+# The RGS-profile variant of SHORTKEY-MBEDTLS-RSA: the same
+# positional fact read against the profile's higher threshold.
+analysis = "positional_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.size_argument]
+functions = ["mbedtls_rsa_gen_key"]
+index = 4
+below = 3072

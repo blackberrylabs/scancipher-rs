@@ -65,3 +65,11 @@
 (const_declaration (const_element (name) @init.name (array_creation_expression) @init.value))
 (assignment_expression left: (variable_name (name) @init.name) right: (string) @init.value)
 (assignment_expression left: (variable_name (name) @init.name) right: (array_creation_expression) @init.value)
+
+;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; the getter analysis. Methods and plain functions whose body
+;; returns a value (getter.*). The node kinds are frozen by the
+;; pinned grammar version; the query tests pin the shapes.
+
+(method_declaration name: (name) @getter.name body: (compound_statement (return_statement (_) @getter.return)))
+(function_definition name: (name) @getter.name body: (compound_statement (return_statement (_) @getter.return)))

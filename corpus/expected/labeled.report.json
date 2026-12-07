@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "id": "urn:uuid:25ec0eec-0c2c-547e-b03c-217d4adfec2a",
-  "timestamp": "2026-12-07T13:26:33.111142819Z",
+  "id": "urn:uuid:cb51b7d1-2cf6-556a-b9b3-9867f2947032",
+  "timestamp": "2026-12-07T14:33:20.601302764Z",
   "target": {
     "type": "code",
     "root": "corpus/labeled"
   },
   "scanner": {
     "version": "0.1.0-alpha.1",
-    "rules_version": "2026-12.7"
+    "rules_version": "2026-12.8"
   },
   "files_scanned": 22,
   "files_skipped": 1,

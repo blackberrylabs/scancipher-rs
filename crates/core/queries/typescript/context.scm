@@ -61,3 +61,10 @@
 (variable_declarator name: (identifier) @init.name value: (array) @init.value)
 (variable_declarator name: (identifier) @init.name value: (string) @init.value)
 (variable_declarator name: (identifier) @init.name value: (template_string) @init.value)
+
+;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; the getter analysis. Functions whose body returns a value
+;; (getter.*). The node kinds are frozen by the pinned grammar
+;; version; the query tests pin the shapes.
+
+(function_declaration name: (identifier) @getter.name body: (statement_block (return_statement (_) @getter.return)))

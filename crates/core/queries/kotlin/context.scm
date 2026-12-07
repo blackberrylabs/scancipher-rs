@@ -62,3 +62,19 @@
 (call_expression (navigation_expression (parenthesized_expression (range_expression)) (identifier) @range.fn) (value_arguments)) @range.draw
 (property_declaration (variable_declaration (identifier) @init.name) (string_literal) @init.value)
 (property_declaration (variable_declaration (identifier) @init.name) (multiline_string_literal) @init.value)
+
+;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; intra-file constant and variable propagation. The property
+;; declarations whose initializer is a call (prop.decl.*), the
+;; receiver calls with their arguments (prop.call.*), the integer
+;; and string constants (prop.const.*), the function scopes the
+;; binding respects (func.scope), and the functions whose body
+;; returns a value (getter.*). The node kinds are frozen by the
+;; pinned grammar version; the query tests pin the shapes.
+
+(property_declaration (variable_declaration (identifier) @prop.decl.name) (call_expression (navigation_expression (identifier) @prop.decl.object . (identifier) @prop.decl.method) (value_arguments) @prop.decl.args))
+(call_expression (navigation_expression (identifier) @prop.call.receiver . (identifier) @prop.call.name) (value_arguments) @prop.call.args)
+(property_declaration (variable_declaration (identifier) @prop.const.name) (number_literal) @prop.const.value)
+(property_declaration (variable_declaration (identifier) @prop.const.name) (string_literal) @prop.const.value)
+(function_declaration) @func.scope
+(function_declaration name: (identifier) @getter.name (function_body (block (return_expression (_) @getter.return))))

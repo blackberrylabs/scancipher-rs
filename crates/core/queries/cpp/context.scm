@@ -58,3 +58,10 @@
 (init_declarator declarator: (array_declarator declarator: (identifier) @init.name) value: (initializer_list) @init.value)
 (init_declarator declarator: (identifier) @init.name value: (string_literal) @init.value)
 (init_declarator declarator: (pointer_declarator declarator: (identifier) @init.name) value: (string_literal) @init.value)
+
+;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; the getter analysis. Functions whose body returns a value
+;; (getter.*). The node kinds are frozen by the pinned grammar
+;; version; the query tests pin the shapes.
+
+(function_definition declarator: [(function_declarator declarator: (identifier) @getter.name) (pointer_declarator declarator: (function_declarator declarator: (identifier) @getter.name))] body: (compound_statement (return_statement (_) @getter.return)))

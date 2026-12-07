@@ -52,3 +52,11 @@
 (call_expression function: (identifier) @call.name arguments: (argument_list) @call.args.node)
 (var_spec name: (identifier) @init.name value: (expression_list (composite_literal (literal_value) @init.value)))
 (const_spec name: (identifier) @init.name value: (expression_list (interpreted_string_literal) @init.value))
+
+;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; the getter analysis. Functions and methods whose body returns
+;; a value (getter.*). The node kinds are frozen by the pinned
+;; grammar version; the query tests pin the shapes.
+
+(function_declaration name: (identifier) @getter.name body: (block (statement_list (return_statement (expression_list (_) @getter.return)))))
+(method_declaration name: (field_identifier) @getter.name body: (block (statement_list (return_statement (expression_list (_) @getter.return)))))

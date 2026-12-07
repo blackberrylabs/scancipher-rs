@@ -491,6 +491,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             &text,
             |line, analysis| engine.scan_line_for_analysis(language, line, analysis),
             |line| engine.scan_line_resolved(language, line),
+            |line, analysis| engine.scan_line_synthetic(language, line, analysis),
         )
     };
     for (index, line_match) in matched {
