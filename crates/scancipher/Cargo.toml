@@ -10,8 +10,7 @@ readme = "../../README.md"
 # Not published: a re-export of the engine with no content of its own,
 # it exists so that `scancipher::` resolves inside the workspace. The
 # release publishes `scancipher-core`, `scancipher-mcp` and
-# `scancipher-rs` (docs/release.md); the name stays held on crates.io
-# so nobody else can take it underneath the project.
+# `scancipher-rs` only (docs/release.md).
 publish = false
 
 [dependencies]

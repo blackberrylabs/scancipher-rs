@@ -26,16 +26,6 @@ builds and drafts everything else.
   the archive carries the license of every crate in the graph.
   `cargo deny check licenses` has already enforced the policy on
   that same lock file.
-- Yank the five phase 1 placeholders so no consumer resolves a
-  shell instead of the tool:
-  `cargo yank --vers 0.1.0-alpha.1 <crate>` for `scancipher`,
-  `scancipher-rs`, `scancipher-core`, `scancipher-mcp` and
-  `scancipher-gui`. Yanking is reversible (`--undo`), keeps the
-  name, and leaves existing lock files working; publishing `0.1.0`
-  afterwards resolves to the real crates. crates.io refuses
-  deletion by design, and its usage policy treats crates kept
-  without real content as name squatting, so the placeholders do
-  not stay installable.
 - Bump the workspace version (`[workspace.package]` in
   `Cargo.toml`) to the release version, update `Cargo.lock`
   (`cargo update --workspace` rewrites the local versions), and
@@ -45,15 +35,14 @@ builds and drafts everything else.
   `vX.Y.Z` must sit on a commit whose binary reports `X.Y.Z`: the
   archive names derive from the binary version, so a drifted tag
   would produce misnamed archives.
-- The crates.io names are held, and the five `0.1.0-alpha.1`
-  phase 1 shells are yanked (verified on the registry API, December
-  2026): `cargo install scancipher-rs` fails cleanly instead of
-  installing a shell, and nothing resolves to them. A release
-  publishes `0.1.0`, a new version none of them can shadow, and
-  every dependent then resolves the fresh crate from the registry.
-  The metadata of that publish is already in the manifests:
-  description, keywords, categories, documentation, readme, license
-  and NOTICE.
+- The publication metadata is in the manifests: description,
+  keywords, categories, documentation, readme, license and NOTICE.
+  The version requirement of `scancipher-core` and
+  `scancipher-mcp` is written in two places besides
+  `[workspace.package]`: `[workspace.dependencies]` in the root
+  `Cargo.toml`, and the direct `scancipher-core` dependency of
+  `crates/mcp/Cargo.toml` (it pins `default-features = false`). A
+  bump touches all three.
 
 ## 2. Tag and build
 
@@ -105,30 +94,31 @@ The verification is complete or it fails: the manifest signature, the coverage (
 ## 5. crates.io (deferred)
 
 The crates.io publication is deferred until the owner's audit of
-the software is done. When it happens, the order is forced by the
-dependency graph, not just core-then-cli as the roadmap sketched
-it: the CLI binary depends on `scancipher-core` AND
-`scancipher-mcp`, and the registry alpha of the latter lacks the
-`network` feature the CLI requests, so `scancipher-mcp` must be
-published too:
+the software is done. No version of the three crates exists on the
+registry before `0.1.0`. Three crates are published, in the order
+the dependency graph forces: the CLI binary depends on
+`scancipher-core` and on `scancipher-mcp` (with its `network`
+feature), and `scancipher-mcp` depends on `scancipher-core`.
+
+First, one dry-run of the three together. Cargo packages them,
+then verifies each tarball against a temporary local registry that
+holds the others, so the whole chain is checked before anything is
+uploaded (measured in December 2026 with cargo 1.94):
 
 ```bash
-cargo publish --dry-run -p scancipher-core   # then without --dry-run
-cargo publish --dry-run -p scancipher-mcp   # then without --dry-run
-cargo publish --dry-run -p scancipher-rs     # then without --dry-run
+cargo publish --dry-run -p scancipher-core -p scancipher-mcp -p scancipher-rs
 ```
 
-Each publish verifies its tarball against the registry, so the
-sequence is self-checking: `scancipher-mcp` compiles only against
-the freshly published core, and the CLI only against both. With the
-`0.1.0-alpha.1` shells yanked, a dry-run of `mcp` or `cli` at the
-CURRENT version fails by design, and so does `cargo package` for
-them: both resolve `scancipher-core = 0.1.0-alpha.1` from the
-registry, and that version is yanked. Measured in December 2026.
-After the version bump and the core publish the dry-runs become
-meaningful, which is why the order is mandatory rather than
-advisory. Check `cargo package --list` for the embedded rule files
-and schemas before uploading. After all three:
+Then the uploads, one at a time, each after the owner's go:
+
+```bash
+cargo publish -p scancipher-core
+cargo publish -p scancipher-mcp
+cargo publish -p scancipher-rs
+```
+
+Check `cargo package --list -p scancipher-core` for the embedded
+rule files and schemas before uploading. After all three:
 `cargo install scancipher-rs` must work from the registry, and it
 needs `cmake` and a C compiler, since the TLS stack builds
 `aws-lc-rs`.
@@ -136,12 +126,9 @@ needs `cmake` and a C compiler, since the TLS stack builds
 Three crates and no more. `scancipher-gui` and the umbrella
 `scancipher` carry `publish = false` in their manifests, so a stray
 `cargo publish --workspace` cannot upload them, and `cargo metadata`
-shows the other three as publishable. Their names stay held on the
-registry - the yanked phase 1 shells already occupy them - and that
-is a reservation against squatting, not a publication plan: a Tauri
-application installs from source, needing the system webview and the
-committed frontend bundle, and the umbrella crate only re-exports the
-engine.
+shows the other three as publishable: a Tauri application installs
+from source, needing the system webview and the committed frontend
+bundle, and the umbrella crate only re-exports the engine.
 
 ## Reproducible builds
 

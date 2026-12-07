@@ -9,10 +9,9 @@ repository.workspace = true
 readme = "../../README.md"
 # Not published, and not meant to be: `cargo install` of a Tauri
 # application needs the system webview libraries and the committed
-# frontend bundle, so the desktop application ships as a source build
-# and as the archives. The release publishes the engine, the MCP
-# server and the CLI only (docs/release.md). The name stays held on
-# crates.io so nobody else can take it underneath the project.
+# frontend bundle, so the desktop application ships as a source
+# build. The release publishes the engine, the MCP server and the
+# CLI only (docs/release.md).
 publish = false
 
 [lib]

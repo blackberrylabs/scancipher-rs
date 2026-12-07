@@ -35,10 +35,9 @@ rather than glossed over in the roadmap.
   size/speed/memory table. Three screenshots, all 1400x900, all
   from the real application.
 - Two owner decisions carried by the phase: the license moved
-  from MIT to Apache-2.0, and the crates.io placeholders were
-  yanked with publication metadata prepared. Both are written in
-  the specification (section 11 and section 43) and in
-  `docs/release.md`.
+  from MIT to Apache-2.0, and the crates.io publication metadata
+  was prepared. Both are written in the specification (sections 4
+  and 11) and in `docs/release.md`.
 
 ## What was measured
 
