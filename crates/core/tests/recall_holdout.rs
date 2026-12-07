@@ -50,7 +50,10 @@ const LANGUAGES: [&str; 10] = ["py", "js", "java", "kt", "go", "rs", "cs", "c", 
 /// are not part of a language bucket (labels.toml itself).
 fn language_of(file: &str) -> Option<&'static str> {
     let first = file.split('/').next()?;
-    LANGUAGES.iter().find(|language| **language == first).copied()
+    LANGUAGES
+        .iter()
+        .find(|language| **language == first)
+        .copied()
 }
 
 #[test]
@@ -89,12 +92,9 @@ fn recall_on_the_holdout_corpus() {
     let mut missed: Vec<&Expect> = Vec::new();
     let mut matched_total = 0usize;
     for expect in &labels.expect {
-        let language = language_of(&expect.file).expect("expect files live in a language directory");
-        let matched = found.contains(&(
-            expect.file.clone(),
-            expect.line,
-            expect.category.clone(),
-        ));
+        let language =
+            language_of(&expect.file).expect("expect files live in a language directory");
+        let matched = found.contains(&(expect.file.clone(), expect.line, expect.category.clone()));
         let category = matched_by_category
             .entry(expect.category.as_str())
             .or_insert((0, 0));
@@ -210,6 +210,11 @@ fn recall_on_the_holdout_corpus() {
     println!("flagged clean lines ({}):", flagged.len());
     for (clean, categories) in &flagged {
         let names: Vec<&str> = categories.iter().map(String::as_str).collect();
-        println!("  {}:{} flagged as [{}]", clean.file, clean.line, names.join(", "));
+        println!(
+            "  {}:{} flagged as [{}]",
+            clean.file,
+            clean.line,
+            names.join(", ")
+        );
     }
 }
