@@ -593,9 +593,9 @@ fn record_spam_is_bounded_by_the_budget() {
 /// A peer that dribbles one byte at a time keeps every individual
 /// socket read satisfied: only the per-syscall deadline can end the
 /// wait, and streaming complete records never exercises it. The
-/// probe must come back in about one attempt timeout per offered
-/// chunk, not hang: the offer is chunked now, and every chunk that
-/// times out costs one attempt timeout.
+/// probe must come back in about one attempt timeout, not hang: a
+/// peer silent until the deadline ends the chunked loop, so the
+/// chunking does not multiply the wait.
 #[test]
 fn dribbling_peer_is_bounded_per_read() {
     let dribbler = MockServer::start(MockConfig {
@@ -610,7 +610,6 @@ fn dribbling_peer_is_bounded_per_read() {
     });
     let address = std::net::SocketAddr::from(([127, 0, 0, 1], dribbler.port));
     let enumerator = scancipher_core::tls::enumerate::Enumerator::new(address, None);
-    let chunks = u32::try_from(enumerator.offers(V_TLS12).len()).expect("a small chunk count");
     let start = Instant::now();
     let accepted = enumerator
         .protocol_accepted(V_TLS12)
@@ -618,7 +617,7 @@ fn dribbling_peer_is_bounded_per_read() {
     let elapsed = start.elapsed();
     assert!(!accepted, "a dribbling peer answers nothing");
     assert!(
-        elapsed < (chunks + 1) * scancipher_core::tls::enumerate::ATTEMPT_TIMEOUT,
+        elapsed < 2 * scancipher_core::tls::enumerate::ATTEMPT_TIMEOUT,
         "the per-syscall bound must end each dribbled read, took {elapsed:?}"
     );
 }

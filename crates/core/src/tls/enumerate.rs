@@ -37,8 +37,12 @@ pub enum ProbeOutcome {
     Hello(crate::tls::parse::ServerHello),
     /// The server answered an alert.
     Alert(crate::tls::parse::Alert),
-    /// The connection closed or the server stayed silent.
+    /// The connection closed, or the answer was not a usable hello.
     Closed,
+    /// The server stayed silent until the attempt deadline. A silent
+    /// peer will not answer the next chunk either, so the chunked
+    /// loops stop there instead of paying one timeout per chunk.
+    Silent,
 }
 
 /// The enumeration state: an address, an SNI name and a deadline.
@@ -115,6 +119,9 @@ impl Enumerator {
             // oversized record: the probe is over, the audit is not.
             let record = match read_record(&mut stream, read_deadline) {
                 Ok(Some(record)) => record,
+                Ok(None) | Err(_) if Instant::now() >= read_deadline => {
+                    return Ok(ProbeOutcome::Silent);
+                }
                 Ok(None) | Err(_) => return Ok(ProbeOutcome::Closed),
             };
             match record.content_type {
@@ -158,9 +165,13 @@ impl Enumerator {
     /// suite of a later chunk is still detected.
     pub fn protocol_accepted(&self, version: u16) -> Result<bool, EnumerateError> {
         for (spec, record_version) in self.offers(version) {
-            if let ProbeOutcome::Hello(hello) = self.probe(&spec, record_version)? {
-                let answered = hello.negotiated_version.unwrap_or(hello.legacy_version);
-                return Ok(answered == version);
+            match self.probe(&spec, record_version)? {
+                ProbeOutcome::Hello(hello) => {
+                    let answered = hello.negotiated_version.unwrap_or(hello.legacy_version);
+                    return Ok(answered == version);
+                }
+                ProbeOutcome::Silent => return Ok(false),
+                ProbeOutcome::Alert(_) | ProbeOutcome::Closed => {}
             }
             // An alert or a close says nothing about this chunk:
             // the next one may carry the one suite the server
@@ -191,7 +202,11 @@ impl Enumerator {
             // names the next accepted suite.
             let mut found = None;
             for (spec, record_version) in self.offer_chunks(version, &remaining) {
-                if let ProbeOutcome::Hello(hello) = self.probe(&spec, record_version)? {
+                let outcome = self.probe(&spec, record_version)?;
+                if matches!(outcome, ProbeOutcome::Silent) {
+                    break;
+                }
+                if let ProbeOutcome::Hello(hello) = outcome {
                     let negotiated = hello.negotiated_version.unwrap_or(hello.legacy_version);
                     // A TLS 1.3 answer to a legacy offer (no
                     // supported_versions in it) cannot happen; the
