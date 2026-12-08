@@ -325,22 +325,31 @@ pub(crate) fn analyze(
             )
         } else {
             (
-                seed_kind(call, table)
-                    .filter(|_| seed_argument(&call.args) && seeds_a_generator(call, fills)),
+                seed_kind(call, table).filter(|_| {
+                    (seed_argument(&call.args) || named_seed(call, text, fills).is_some())
+                        && seeds_a_generator(call, fills)
+                }),
                 Severity::Medium,
                 "A PRNG seeded with a fixed or clock-derived value is predictable; use the platform's cryptographic generator.",
             )
         };
         if let Some(kind) = kind {
-            let line = line_index(&starts, call.span.start);
+            // A named seed is reported where it is declared, once,
+            // whatever seeds from it.
+            let span = named_seed(call, text, fills).unwrap_or_else(|| call.span.clone());
+            let line = line_index(&starts, span.start);
+            let used = Some(line_index(&starts, call.span.start)).filter(|used| *used != line);
             let rule = rule_id("PRNG", "insecure-randomness");
-            let key = format!("{rule}:{kind}");
+            let key = match used {
+                Some(_) => rule.clone(),
+                None => format!("{rule}:{kind}"),
+            };
             if seen.insert((line, key)) {
                 fact_slots.push((line, "insecure-randomness".to_string()));
                 fact_findings.push(TokenFinding {
                     line,
-                    column: column_of(text, &starts, call.span.start),
-                    span: call.span.clone(),
+                    column: column_of(text, &starts, span.start),
+                    span,
                     rule_id: rule,
                     title: title("insecure-randomness", ""),
                     severity,
@@ -354,8 +363,19 @@ pub(crate) fn analyze(
                     breakable_today: false,
                     reference: None,
                     secret: None,
-                    birth_line: None,
+                    birth_line: used,
                 });
+            } else if let Some(used) = used
+                && let Some(finding) = fact_findings.iter_mut().find(|finding| {
+                    finding.line == line && finding.category == "insecure-randomness"
+                })
+            {
+                finding.birth_line.get_or_insert(used);
+                // One item for every use: the worst of them speaks.
+                if severity > finding.severity {
+                    finding.severity = severity;
+                    finding.recommendation = advice.to_string();
+                }
             }
         }
     }
@@ -417,22 +437,34 @@ pub(crate) fn analyze(
     // iv/nonce keyword argument bound to a literal, an IV-named call
     // receiving a fixed value, and a literal or constant argument in
     // a mode-named cipher call).
-    let mut iv_lines: Vec<(usize, Range<usize>)> = Vec::new();
+    // The finding sits where the value is introduced: the
+    // declaration when the IV is a name bound in this file, the call
+    // or the assignment when the value is written there
+    // (docs/arbitration-anchoring.md).
+    let mut iv_lines: Vec<(usize, Range<usize>, Option<usize>)> = Vec::new();
+    let mut anchor = |expr: Option<&str>, site: &Range<usize>| {
+        let span = expr
+            .and_then(|expr| introduced_at(expr, site.start, facts, fills))
+            .unwrap_or_else(|| site.clone());
+        let line = line_index(&starts, span.start);
+        let used = Some(line_index(&starts, site.start)).filter(|used| *used != line);
+        iv_lines.push((line, span, used));
+    };
     for assign in &facts.assigns {
-        if iv_binding(assign, facts, fills).is_some() {
-            iv_lines.push((line_index(&starts, assign.span.start), assign.span.clone()));
+        if let Some(value) = iv_binding(assign, facts, fills) {
+            anchor(Some(&value), &assign.span);
         }
     }
     let weak_consts = weak_constants(facts);
     for call in &facts.calls {
         let raw = text.get(call.span.clone()).unwrap_or("");
-        if iv_call_binding(call, raw, facts, &weak_consts, fills) {
-            iv_lines.push((line_index(&starts, call.span.start), call.span.clone()));
+        if let Some(value) = iv_call_binding(call, raw, facts, &weak_consts, fills) {
+            anchor(value.as_deref(), &call.span);
         }
     }
-    iv_lines.sort_by_key(|(line, _)| *line);
+    iv_lines.sort_by_key(|(line, _, _)| *line);
     iv_lines.dedup_by(|a, b| a.0 == b.0);
-    for (line, span) in iv_lines {
+    for (line, span, used) in iv_lines {
         let rule = rule_id("IV", "weak-iv");
         if seen.insert((line, rule.clone())) {
             fact_slots.push((line, "weak-iv".to_string()));
@@ -453,7 +485,7 @@ pub(crate) fn analyze(
                 breakable_today: false,
                 reference: None,
             secret: None,
-            birth_line: None,
+            birth_line: used,
             });
         }
     }
@@ -610,6 +642,81 @@ fn seeds_a_generator(call: &CallFact, fills: &Fills) -> bool {
                 })
         }
     }
+}
+
+/// Where the seed a seeding call names was declared: its first
+/// argument, bound in this file to a fixed or clock-derived value. A
+/// named clock reading moves only off a call that does nothing but
+/// seed: a generator built from it is reported where it is built.
+fn named_seed(call: &CallFact, text: &str, fills: &Fills) -> Option<Range<usize>> {
+    // A chain (`new SecureRandom().setSeed(SEED)`) seeds in its last
+    // call, not in the one its fact names first.
+    let chained = text
+        .get(call.span.clone())
+        .filter(|raw| raw.contains(").setSeed("))
+        .and_then(|raw| invocation(raw, call.span.start))
+        .filter(|last| last.callee.ends_with("setSeed"));
+    let args = split_args(chained.as_ref().map_or(&call.args, |last| last.args));
+    // `setSeed` says what its argument is, whatever the name; another
+    // `seed(x)` may be any function of the file.
+    let method = fold(call.callee.rsplit(['.', ':', '>']).next().unwrap_or(""));
+    let set_seed = chained.is_some() || method == "setseed";
+    let (span, clock) =
+        fills.seed_introduction(args.first()?.0.trim(), call.span.start, set_seed)?;
+    (!clock || chained.is_some() || only_seeds(call)).then_some(span)
+}
+
+/// True for `srand(x)`, `random.seed(x)`, `rng.setSeed(x)`.
+fn only_seeds(call: &CallFact) -> bool {
+    let method = fold(call.callee.rsplit(['.', ':', '>']).next().unwrap_or(""));
+    matches!(method.as_str(), "srand" | "srandom" | "seed" | "setseed")
+}
+
+/// A line whose randomness was introduced on another one: a call that
+/// only seeds from a named value, or a call on a generator object.
+pub(crate) struct UseSite {
+    /// The 0-based line of the call.
+    pub line: usize,
+    /// What the line says of that value or object.
+    pub mask: String,
+    /// The generator's declaration line, which must hold a finding
+    /// before the use gives its own up. None for a seeding call, whose
+    /// finding is the seed's.
+    pub declared: Option<usize>,
+}
+
+pub(crate) fn use_sites(facts: &FileFacts, text: &str, fills: &Fills) -> Vec<UseSite> {
+    let starts = line_starts(text);
+    let mut out = Vec::new();
+    for call in &facts.calls {
+        let at = call.span.start;
+        let line = line_index(&starts, at);
+        if only_seeds(call) {
+            if named_seed(call, text, fills)
+                .is_some_and(|span| line_index(&starts, span.start) != line)
+                && let Some(raw) = text.get(call.span.clone())
+            {
+                out.push(UseSite {
+                    line,
+                    mask: raw.lines().next().unwrap_or("").to_string(),
+                    declared: None,
+                });
+            }
+            continue;
+        }
+        let receiver = receiver_of(&call.callee);
+        if let Some(span) = fills.weak_generator(receiver, at) {
+            let declared = line_index(&starts, span.start);
+            if declared != line {
+                out.push(UseSite {
+                    line,
+                    mask: receiver.to_string(),
+                    declared: Some(declared),
+                });
+            }
+        }
+    }
+    out
 }
 
 /// True when the call's argument list holds a seeding argument: an
@@ -895,12 +1002,12 @@ fn named_int(arg: &str) -> Option<(String, u64, usize)> {
 /// True when an assignment binds an iv/nonce-named target to a fixed
 /// value: a literal, an array initializer, an alloc-like fill, a
 /// slice of a key, or an identifier that resolves to a constant
-/// literal in the file.
+/// literal in the file. Returns the bound value.
 fn iv_binding(
     assign: &super::walk::AssignFact,
     facts: &FileFacts,
     fills: &Fills,
-) -> Option<(usize, String)> {
+) -> Option<String> {
     let (left, right) = split_assignment(&assign.text)?;
     let left_tokens = tokenize(&left);
     if !left_tokens.iter().any(|t| t == "iv" || t == "nonce") {
@@ -948,9 +1055,21 @@ fn iv_binding(
         return None;
     }
     if is_weak_iv_value(right, facts) {
-        return Some((assign.span.start, left.trim().to_string()));
+        return Some(right.to_string());
     }
     None
+}
+
+/// Where the fixed IV an expression names was introduced: the
+/// declaration of the name, when its right side is itself fixed.
+fn introduced_at(expr: &str, at: usize, facts: &FileFacts, fills: &Fills) -> Option<Range<usize>> {
+    let (span, value) = fills.introduction(unwrapped(expr), at)?;
+    let value = unwrapped(value);
+    let fixed = !has_runtime_part(value)
+        && (is_weak_iv_value(value, facts)
+            || value.starts_with("make([]byte")
+            || value.starts_with("new byte["));
+    fixed.then_some(span)
 }
 
 /// The map of constant names bound to fixed values: what an
@@ -1134,14 +1253,17 @@ fn fixed_iv(
 /// judged on its IV argument alone. Otherwise: an iv/nonce keyword
 /// argument bound to a literal (`iv=b"0011"`), an IV-named call
 /// receiving a fixed value, or a literal or constant argument in a
-/// call that names a cipher and a mode.
+/// call that names a cipher and a mode. A finding returns the
+/// argument sitting in the IV position, or None where the call alone
+/// does not say which argument is the IV: the finding then stays at
+/// the call, whatever the argument is bound to.
 fn iv_call_binding(
     call: &CallFact,
     raw: &str,
     facts: &FileFacts,
     weak_consts: &HashMap<String, bool>,
     fills: &Fills,
-) -> bool {
+) -> Option<Option<String>> {
     let at = call.span.start;
     let fixed = |arg: &str| fixed_iv(arg, at, facts, weak_consts, fills);
     // A named argument speaks for itself only through a literal: a
@@ -1226,7 +1348,7 @@ fn iv_call_binding(
             && !fills.filled_before(args[1], at)
             && fills.untouched_before(args[1], at)
         {
-            return true;
+            return Some(Some(args[1].to_string()));
         }
     }
     if let Some(invoked) = &invoked
@@ -1245,29 +1367,32 @@ fn iv_call_binding(
                 .iter()
                 .any(|name| invoked.callee.ends_with(name));
             let says_nothing = !tokenize(value).iter().any(|t| t == "iv" || t == "nonce");
-            return literal(value) || (openssl && says_nothing && fixed(value));
+            return (literal(value) || (openssl && says_nothing && fixed(value)))
+                .then(|| Some(value.to_string()));
         }
         return match slot {
             IvSlot::Position(position) => args
                 .get(position)
-                .is_some_and(|arg| named_argument(arg).is_none() && at_position(arg)),
-            IvSlot::Option => args.iter().skip(2).any(|options| {
+                .filter(|arg| named_argument(arg).is_none() && at_position(arg))
+                .map(|arg| Some(arg.to_string())),
+            IvSlot::Option => args.iter().skip(2).find_map(|options| {
                 let inner = options.trim_start_matches('{').trim_end_matches('}');
                 top_level_args(inner)
                     .iter()
                     .filter_map(|entry| named_argument(entry))
-                    .any(|(name, value)| names_an_iv(name) && literal(value))
+                    .find(|(name, value)| names_an_iv(name) && literal(value))
+                    .map(|(_, value)| Some(value.to_string()))
             }),
         };
     }
     // The head of a chain on a known API: the invocation itself is a
     // call of its own, and the text here is the rest of the chain.
     if iv_slot(&call.callee).is_some() {
-        return false;
+        return None;
     }
     let args = split_args(&call.args);
     if args.is_empty() {
-        return false;
+        return None;
     }
     // An iv/nonce keyword argument bound to a literal.
     for (arg, _) in &args {
@@ -1275,7 +1400,7 @@ fn iv_call_binding(
             && matches!(fold(name).as_str(), "iv" | "nonce")
             && literal(value)
         {
-            return true;
+            return Some(Some(value.to_string()));
         }
     }
     // A name saying key is the key argument.
@@ -1291,12 +1416,12 @@ fn iv_call_binding(
     };
     let other_fixed = |arg: &str| !key_named(arg) && arg_fixed(arg);
     // An IV-named call receiving a fixed value.
-    if callee_iv && args.iter().any(|(arg, _)| other_fixed(arg)) {
-        return true;
+    if callee_iv && let Some((arg, _)) = args.iter().find(|(arg, _)| other_fixed(arg)) {
+        return Some(Some(arg.clone()));
     }
     // A mode-named cipher call with a fixed argument beyond the
     // first (the first argument names the algorithm or the key).
-    mode_cipher && args.iter().skip(1).any(|(arg, _)| other_fixed(arg))
+    (mode_cipher && args.iter().skip(1).any(|(arg, _)| other_fixed(arg))).then_some(None)
 }
 
 /// Split an assignment's text on the first top-level `=`: the left

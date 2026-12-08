@@ -1,5 +1,9 @@
 # Blind evaluation corpus 4: expectations and clean lines.
 # Lines are 1-based and relative to corpus/blind4.
+# Anchoring convention (docs/arbitration-anchoring.md): label the line
+# where the weakness is INTRODUCED (the seed literal, the constant IV or
+# key construction, the zero allocation, the weak constructor); label
+# the use line only if the weakness is visible on it alone.
 
 [[expect]]
 file = "c/crypto/box.c"
@@ -25,9 +29,10 @@ line = 92
 category = "quantum-risk"
 algorithm = "X25519 shared secret"
 
+# relabeled 2026-12-08: anchoring convention (introduction line)
 [[expect]]
 file = "c/crypto/box.c"
-line = 110
+line = 103
 category = "insecure-randomness"
 algorithm = "deterministic RNG with a literal seed"
 
@@ -517,9 +522,10 @@ line = 144
 category = "quantum-risk"
 algorithm = "X25519 shared secret"
 
+# relabeled 2026-12-08: anchoring convention (introduction line)
 [[expect]]
 file = "go/vault/sign.go"
-line = 153
+line = 152
 category = "insecure-randomness"
 algorithm = "math/rand reseeded from the clock"
 
@@ -1147,9 +1153,10 @@ line = 98
 category = "quantum-risk"
 algorithm = "X25519 bootloader exchange"
 
+# relabeled 2026-12-08: anchoring convention (introduction line)
 [[expect]]
 file = "kt/FirmwareKeyStore.kt"
-line = 106
+line = 36
 category = "insecure-randomness"
 algorithm = "CSPRNG reseeded with a constant"
 
@@ -1555,9 +1562,10 @@ line = 57
 category = "broken-algorithm"
 algorithm = "MD5 used for the export checksum"
 
+# relabeled 2026-12-08: anchoring convention (introduction line)
 [[expect]]
 file = "py/etl_signer.py"
-line = 70
+line = 44
 category = "insecure-randomness"
 algorithm = "PRNG seeded with a fixed constant"
 

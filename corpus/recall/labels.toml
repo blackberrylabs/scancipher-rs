@@ -2,6 +2,10 @@
 # `file` is relative to corpus/recall; `line` is 1-based.
 # A finding matches an expect when file, line and category agree.
 # A clean entry names a line that must not be flagged at all.
+# Anchoring convention (docs/arbitration-anchoring.md): label the line
+# where the weakness is INTRODUCED (the seed literal, the constant IV or
+# key construction, the zero allocation, the weak constructor); label
+# the use line only if the weakness is visible on it alone.
 
 
 # py/hashing.py
@@ -519,9 +523,10 @@ algorithm = "sha256with-ecdsa"
 
 
 # java/SessionTokens.java
+# relabeled 2026-12-08: anchoring convention (introduction line)
 [[expect]]
 file = "java/SessionTokens.java"
-line = 14
+line = 9
 category = "insecure-randomness"
 algorithm = "java.util.Random"
 
@@ -1133,9 +1138,10 @@ algorithm = "dsa-1024"
 
 
 # cs/Tokens.cs
+# relabeled 2026-12-08: anchoring convention (introduction line)
 [[expect]]
 file = "cs/Tokens.cs"
-line = 16
+line = 9
 category = "insecure-randomness"
 algorithm = "system-random"
 
@@ -1383,11 +1389,8 @@ line = 17
 category = "insecure-randomness"
 algorithm = "mt19937"
 
-[[expect]]
-file = "c/kdf.cpp"
-line = 21
-category = "insecure-randomness"
-algorithm = "mt19937"
+# relabeled 2026-12-08: anchoring convention (introduction line)
+# line 21 (a use) merged into the entry of line 17
 
 
 # php/Checksum.php
@@ -2444,11 +2447,8 @@ line = 20
 category = "insecure-randomness"
 algorithm = "system-clock"
 
-[[expect]]
-file = "java/LegacyCrypto.java"
-line = 25
-category = "insecure-randomness"
-algorithm = "java-util-random"
+# relabeled 2026-12-08: anchoring convention (introduction line)
+# line 25 (a use) merged into the entry of line 13
 
 # java/PqcBouncy.java (round 2: Bouncy Castle PQC classes)
 [[expect]]

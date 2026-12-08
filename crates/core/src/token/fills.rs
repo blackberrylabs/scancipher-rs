@@ -437,6 +437,93 @@ impl Fills {
                     || self.secure_typed.contains(name)))
     }
 
+    /// The declaration that introduced the value the expression `expr`
+    /// names at `offset`, through plain aliases: its span and its
+    /// right side. None for anything but one name, read whole, sliced
+    /// or converted; for a name saying key, which becomes an IV only
+    /// where it is used as one; for a parameter; and for a buffer a
+    /// write touches, which stays a matter of each use.
+    pub(crate) fn introduction(&self, expr: &str, offset: usize) -> Option<(Range<usize>, &str)> {
+        let mut name = named_value(expr).filter(|name| !says_key(name))?;
+        let mut at = offset;
+        let mut found = None;
+        // An alias of an alias ends where the value is written.
+        for _ in 0..4 {
+            let Some(d) = self.declaration_at(name, at) else {
+                break;
+            };
+            if d.span.contains(&at) {
+                break;
+            }
+            if self.written_to(name, &d.span) {
+                return None;
+            }
+            at = d.span.start;
+            found = Some((d.span.clone(), d.value.as_str()));
+            match named_value(&d.value) {
+                // An alias of a key is where the key becomes an IV.
+                Some(next) if next != name && !says_key(next) => name = next,
+                _ => break,
+            }
+        }
+        found
+    }
+
+    /// The declaration that introduced the seed the expression `expr`
+    /// names at `offset`, through plain aliases, when it holds a value
+    /// fixed in the code or read from the clock; true for the clock.
+    /// A text value counts under a name saying seed, or anywhere with
+    /// `any_text`.
+    pub(crate) fn seed_introduction(
+        &self,
+        expr: &str,
+        offset: usize,
+        any_text: bool,
+    ) -> Option<(Range<usize>, bool)> {
+        let mut name = named_value(expr)?;
+        let mut at = offset;
+        for _ in 0..4 {
+            let d = self.declaration_at(name, at)?;
+            if d.span.contains(&at) {
+                return None;
+            }
+            let value = d.value.trim().trim_end_matches(';').trim();
+            let clock = is_clock(value);
+            let text = is_literal_bytes(value) || is_quoted(value);
+            let seed = || any_text || tokenize(name).iter().any(|t| t == "seed");
+            if clock || is_integer(value) || (text && seed()) {
+                return Some((d.span.clone(), clock));
+            }
+            name = named_value(value).filter(|next| *next != name)?;
+            at = d.span.start;
+        }
+        None
+    }
+
+    /// The declaration binding the name `receiver` at `offset` to a
+    /// non-cryptographic generator it constructs.
+    pub(crate) fn weak_generator(&self, receiver: &str, offset: usize) -> Option<Range<usize>> {
+        let name = named_value(receiver)?;
+        let d = self.declaration_at(name, offset)?;
+        (d.value.contains('(') && classify(&d.value) == Generator::Weak).then(|| d.span.clone())
+    }
+
+    /// True when some write sees the declaration at `span`.
+    fn written_to(&self, name: &str, span: &Range<usize>) -> bool {
+        [&self.sites, &self.blanks]
+            .iter()
+            .filter_map(|all| all.get(name))
+            .any(|writes| {
+                writes.len() > MAX_PER_NAME
+                    || writes.iter().any(|write| {
+                        write
+                            .declared
+                            .as_ref()
+                            .is_some_and(|d| d.start < span.end && span.start < d.end)
+                    })
+            })
+    }
+
     /// What `name` is bound to for a use at `offset`.
     pub(crate) fn binding(&self, name: &str, offset: usize) -> Binding<'_> {
         if let Some(d) = self.declaration_at(name, offset) {
@@ -773,6 +860,17 @@ fn is_integer(raw: &str) -> bool {
     }
 }
 
+/// One string literal and nothing else, in any quoting.
+fn is_quoted(raw: &str) -> bool {
+    let body = raw.trim_start_matches(['b', 'r']);
+    ['"', '\''].iter().any(|&q| {
+        body.len() > 2
+            && body.starts_with(q)
+            && body.ends_with(q)
+            && !body[1..body.len() - 1].contains([q, '$'])
+    })
+}
+
 /// Bytes written out in the code: a string literal, alone or turned
 /// into bytes, or an array of literal elements.
 fn is_literal_bytes(raw: &str) -> bool {
@@ -1087,6 +1185,68 @@ fn buffer_name(arg: &str) -> Option<&str> {
     let tail = tail.trim_start();
     (starts_a_name && (tail.is_empty() || tail.starts_with('[') || tail.starts_with(".as_mut")))
         .then_some(name)
+}
+
+/// True when the name says it holds a key or a password.
+fn says_key(name: &str) -> bool {
+    tokenize(name).iter().any(|t| {
+        matches!(
+            t.as_str(),
+            "key" | "secret" | "pwd" | "password" | "passphrase"
+        )
+    })
+}
+
+/// The one name an expression reads: `IV`, `&IV`, `self::IV`,
+/// `IV[:8]`, `IV.getBytes()`, `IV.copyOf(8)`.
+fn named_value(expr: &str) -> Option<&str> {
+    let mut rest = expr.trim().trim_end_matches(';');
+    while let Some(stripped) = [
+        "&", "*", "mut ", "this.", "this->", "$this->", "self.", "self::", "static::", "$", "@",
+    ]
+    .iter()
+    .find_map(|prefix| rest.strip_prefix(prefix))
+    {
+        rest = stripped.trim_start();
+    }
+    let end = rest
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(rest.len());
+    let (name, tail) = rest.split_at(end);
+    if !name
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_alphabetic() || c == '_')
+    {
+        return None;
+    }
+    let converted = tail.strip_prefix('.').is_some_and(|member| {
+        let method = member
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .next()
+            .unwrap_or("");
+        [
+            "as_bytes",
+            "as_ref",
+            "b",
+            "bytes",
+            "clone",
+            "copyOf",
+            "copyOfRange",
+            "data",
+            "encode",
+            "getBytes",
+            "into",
+            "slice",
+            "subarray",
+            "substring",
+            "toByteArray",
+            "toString",
+            "to_vec",
+        ]
+        .contains(&method)
+    });
+    (tail.is_empty() || tail.starts_with('[') || converted).then_some(name)
 }
 
 /// The method name of a callee, folded: lowercase, no underscores.

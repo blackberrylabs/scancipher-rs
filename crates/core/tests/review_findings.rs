@@ -563,12 +563,13 @@ fn java_method(body: &str) -> String {
     )
 }
 
-/// The insecure-randomness findings on the `setSeed` lines: the
-/// `SHA1PRNG` name itself is an item of its own line.
+/// The insecure-randomness findings on the `setSeed` lines and on the
+/// constants that seed them (a named seed is reported where it is
+/// declared): the `SHA1PRNG` name itself is an item of its own line.
 fn seeding_findings(tag: &str, name: &str, text: &str) -> usize {
     let seeding: Vec<u32> = (1..)
         .zip(text.lines())
-        .filter(|(_, line)| line.contains("setSeed"))
+        .filter(|(_, line)| line.contains("setSeed") || line.contains("static final"))
         .map(|(number, _)| number)
         .collect();
     found(&scan(tag, name, text), "insecure-randomness")
@@ -752,7 +753,7 @@ fn go_aead_seal_with_an_untouched_nonce_is_reported() {
 fn seed_severities(tag: &str, name: &str, text: &str) -> Vec<Severity> {
     let seeding: Vec<u32> = (1..)
         .zip(text.lines())
-        .filter(|(_, line)| line.contains("setSeed"))
+        .filter(|(_, line)| line.contains("setSeed") || line.contains("static final"))
         .map(|(number, _)| number)
         .collect();
     scan(tag, name, text)

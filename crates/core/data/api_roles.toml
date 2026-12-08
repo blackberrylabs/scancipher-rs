@@ -1214,7 +1214,7 @@ provenance = ["literal", "converted-literal", "decoded-literal", "byte-array", "
 category = "insecure-randomness"
 severity = "medium"
 cwe = "CWE-338"
-anchor = "source"
+anchor = "birth"
 
 [[fact]]
 role = "id"

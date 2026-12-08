@@ -117,6 +117,11 @@ pub(crate) fn analyze(
                 .any(|t| matches!(t.as_str(), "secure" | "crypto" | "secrets" | "system"));
     }
     for call in &facts.calls {
+        // A constructor reads its argument, it does not fill it:
+        // `random.Random(SEED)` leaves the seed what it was.
+        if call.callee.rsplit(['.', ':', ' ']).next() == Some("Random") {
+            continue;
+        }
         let callee_set = call_token_set(&call.callee, &call.span, call.open, &alias_pairs);
         for row in &table.prngs {
             if !prng_matches(row, ecosystem, &callee_set) {
