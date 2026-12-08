@@ -104,6 +104,14 @@ Exit criteria: the audit's findings are settled and written down (`docs/phase9-v
 
 Inserted before the release (decided during the phase 9 audit, after the blind3 run measured 75.9% recall): an algorithm reference as the single source of truth. `crates/core/data/algorithms.toml` lists every known algorithm, mode, curve and key size with its canonical name, its spellings per ecosystem, its category, its current state (recommended, acceptable, legacy, deprecated, disallowed, broken), its quantum exposure, its end-of-life dates and known issues, each value tied to a dated source (CycloneDX cryptography registry, IANA registries, NIST SP 800-131A, IR 8547, FIPS 203-205, ANSSI RGS B1, BSI TR-02102). The reference drives the rest: a coverage test fails when a listed algorithm or spelling is detected by nothing, and the report carries `reference_version` next to `rules_version`. A second taxonomy round adds what the categories do not cover yet: salts and key-derivation parameters, password hashing, protocol versions (TLS, SSH), certificates. A monthly scheduled workflow runs `scripts/refresh_algorithms.py`, which re-reads the sources and opens an issue listing what changed; it never edits the reference itself. The published recall figure then comes from the blind4 corpus, run once on the frozen rules.
 
+### After 0.1.0: gaps recorded by the 2026-12-08 review
+
+Part of the second taxonomy round above, deliberately not fixed before 0.1.0:
+
+- `requirements.txt` is not scanned for dependencies.
+- A `Cargo.toml` git dependency carrying a token in its URL produces no finding.
+- A `.env` line such as `DATABASE_URL=postgres://user:password@host` produces no finding.
+
 ## Known risks and fallbacks
 
 - **Homegrown TLS client**: highest technical risk (hand-written handshake parsing, exposed to hostile servers, hence continuous fuzzing). Possible fallback: OpenSSL bindings for legacy enumeration, at the cost of a native dependency and cross-compilation. Decision at the start of phase 4, on written criteria, not before.

@@ -540,6 +540,30 @@ impl TokenTable {
         // target, the mode names of the cipher-call form), which
         // no algorithm spelling gates.
         literals.extend(["iv", "nonce", "gcm", "cfb", "ofb"].map(String::from));
+        // The APIs it judges by position, whose names carry none of
+        // those.
+        literals.extend(
+            [
+                "createencryptor",
+                "createdecryptor",
+                "newcbc",
+                "newctr",
+                "modes.cbc",
+                "modes.ctr",
+                ".mode_cbc",
+                ".mode_ctr",
+                "evp_encryptinit",
+                "evp_decryptinit",
+                "evp_cipherinit",
+                "openssl_encrypt",
+                "openssl_decrypt",
+                "aes_cbc_encrypt",
+                "aes_crypt_cbc",
+                "new_from_slices",
+                "cryptojs",
+            ]
+            .map(String::from),
+        );
         literals.retain(|literal| literal.len() >= 2);
         literals
     }

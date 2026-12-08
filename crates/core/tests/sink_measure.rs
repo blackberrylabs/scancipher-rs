@@ -10,7 +10,7 @@
 //! ```
 //!
 //! CUR+P is the default engine plus the feature (`scan_repo` built
-//! with `sink-proto`): the regex rules, the tree pass and the token
+//! with `sink`): the regex rules, the tree pass and the token
 //! layer union the sink layer. CUR is the same report restricted to
 //! its non-`SINK-` items - the engine exactly, because the sink
 //! layer never removes or moves an engine item: a sink finding that
@@ -173,10 +173,7 @@ fn measure_corpus(root: &Path, list: bool) {
             for expect in &expects {
                 let hit = slots.contains(&(expect.0.clone(), expect.1, expect.2.clone()));
                 matched += hit as usize;
-                by_category
-                    .entry(expect.2.clone())
-                    .or_insert((0, 0))
-                    .1 += 1;
+                by_category.entry(expect.2.clone()).or_insert((0, 0)).1 += 1;
                 if hit {
                     by_category.get_mut(&expect.2).unwrap().0 += 1;
                 } else {
@@ -273,7 +270,10 @@ fn perf_mode(root: &Path, jobs: usize) {
         let (cur, p) = items(root, jobs);
         cur.len() + p.len()
     });
-    println!("CUR+P (union scan_repo): {:.3} s best of 3", union.as_secs_f64());
+    println!(
+        "CUR+P (union scan_repo): {:.3} s best of 3",
+        union.as_secs_f64()
+    );
 }
 
 #[test]

@@ -52,6 +52,7 @@
 //! the quantum-risk severity.
 
 pub(crate) mod analyze;
+pub(crate) mod fills;
 pub(crate) mod table;
 pub(crate) mod walk;
 
@@ -99,6 +100,33 @@ pub struct TokenFinding {
     /// dates when the finding names a reference row; None for the
     /// semantic facts without one.
     pub reference: Option<AlgorithmReference>,
+    /// The secret evidence of the finding, when the finding is
+    /// hardcoded secret material: the report carries the kind and
+    /// the length - never an excerpt - and the stable id hashes a
+    /// redacted context. Set by the sink layer's secret findings; a
+    /// token finding is never secret material. The kind names the
+    /// material's role, the length is its byte count.
+    pub secret: Option<SecretMaterial>,
+    /// The line the classified value is born on, when the finding
+    /// anchors elsewhere (a declaration-anchored finding whose value
+    /// flows through a name): the duplicate collapse of the scan
+    /// reads it, so a sink finding and an engine finding that name
+    /// the same declared value keep one item.
+    pub birth_line: Option<usize>,
+}
+
+/// The secret material of a finding: what the report may say about
+/// it, and where its bytes sit so no other surface repeats them.
+#[derive(Debug, Clone)]
+pub struct SecretMaterial {
+    /// The role the material plays.
+    pub kind: String,
+    /// Its byte count.
+    pub length: u32,
+    /// The byte ranges of the material in the file: the scan blanks
+    /// these bytes out of every excerpt and out of the stable-id
+    /// context.
+    pub ranges: Vec<std::ops::Range<usize>>,
 }
 
 /// The rule card of a token entry for the `--explain` surface:
@@ -131,9 +159,11 @@ pub(crate) fn find(
     text: &str,
     discrimination: &Discrimination,
     profile: Profile,
-) -> Vec<TokenFinding> {
+) -> (Vec<TokenFinding>, walk::FileFacts, fills::Fills) {
     let facts = walk::walk(grammar, tree, text, discrimination);
-    analyze::analyze(&facts, text, TokenTable::shared(), profile)
+    let fills = fills::Fills::new(&facts, text);
+    let findings = analyze::analyze(&facts, &fills, text, TokenTable::shared(), profile);
+    (findings, facts, fills)
 }
 
 #[cfg(test)]
@@ -158,7 +188,7 @@ mod tests {
         let Some(discrimination) = discrimination else {
             panic!("the discrimination collects");
         };
-        find(grammar, &tree, text, &discrimination, profile)
+        find(grammar, &tree, text, &discrimination, profile).0
     }
 
     /// The tokenizer splits the shapes the reference's aliases and

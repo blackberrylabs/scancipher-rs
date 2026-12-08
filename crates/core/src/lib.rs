@@ -6,6 +6,7 @@
 
 pub mod config;
 pub mod deps;
+mod excerpt;
 pub mod export;
 pub mod models;
 pub mod quantum;
@@ -29,7 +30,7 @@ pub mod token;
 // The sink-provenance prototype layer rides the same parse and walk
 // behind a non-default feature: without it the engine is identical
 // to main (docs/arbitration-sink-provenance.md).
-#[cfg(feature = "sink-proto")]
+#[cfg(feature = "sink")]
 pub mod sink;
 
 /// Schema version of the report, bumped on every incompatible change.

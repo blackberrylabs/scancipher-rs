@@ -126,3 +126,97 @@ fn exposure(report: &ScanReport) -> &'static str {
         scancipher_core::models::QuantumExposure::AtRisk => "at-risk",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use scancipher_core::models::{
+        CryptoItem, Evidence, Location, Origin, PqcState, Quantum, QuantumExposure, Scanner,
+        Summary, Target,
+    };
+
+    /// The text report never prints evidence: a secret finding (the
+    /// sink layer's hardcoded secrets included, whose evidence is
+    /// the redacted pair) and a pattern finding whose excerpt quotes
+    /// the line both render without their material - the reader
+    /// opens the file at the location the report names.
+    #[test]
+    fn the_text_report_never_prints_evidence() {
+        let item = |rule: &str, evidence| CryptoItem {
+            id: "id".to_string(),
+            rule_id: rule.to_string(),
+            title: "Hardcoded cryptographic material: key".to_string(),
+            severity: Severity::Critical,
+            category: "hardcoded-secret".to_string(),
+            algorithm: "Symmetric key".to_string(),
+            pqc: PqcState::Na,
+            origin: Origin::FirstParty,
+            location: Location::Code {
+                file: "app.js".to_string(),
+                line: 3,
+                column: 30,
+            },
+            recommendation: "Move it to a secret manager.".to_string(),
+            cwe: Some("CWE-798".to_string()),
+            referential: Some("NIST".to_string()),
+            evidence,
+            migration: None,
+            data_lifetime: None,
+            migration_priority: None,
+            breakable_today: false,
+            alternatives: Vec::new(),
+            reference: None,
+        };
+        let report = ScanReport {
+            schema_version: 1,
+            id: "id".to_string(),
+            timestamp: "2026-12-07T00:00:00Z".to_string(),
+            target: Target::Code {
+                root: ".".to_string(),
+            },
+            scanner: Scanner {
+                version: "0".to_string(),
+                rules_version: "0".to_string(),
+            },
+            files_scanned: 1,
+            files_skipped: 0,
+            items: vec![
+                item(
+                    "SINK-KEY-HARDCODED-SECRET",
+                    Some(Evidence::Secret {
+                        kind: "hardcoded-key".to_string(),
+                        length: 16,
+                    }),
+                ),
+                item(
+                    "SOME-RULE",
+                    Some(Evidence::Pattern {
+                        excerpt: "createHmac(\"sha256\", \"Zq9!vT2#pL8@mN4$\")".to_string(),
+                    }),
+                ),
+            ],
+            summary: Summary {
+                critical: 2,
+                ..Summary::default()
+            },
+            quantum: Quantum {
+                exposure: QuantumExposure::None,
+                at_risk: false,
+                classical_usages: 0,
+                long_lived_usages: 0,
+                pqc_ready_usages: 0,
+                migration_priorities: Default::default(),
+            },
+        };
+        let text = render_text(&report);
+        assert!(text.contains("SINK-KEY-HARDCODED-SECRET"));
+        assert!(
+            !text.contains("Zq9!vT2#pL8@mN4$"),
+            "the text report never quotes the material"
+        );
+        assert!(
+            !text.contains("hardcoded-key"),
+            "the text report never prints the evidence kind"
+        );
+    }
+}

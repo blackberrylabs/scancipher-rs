@@ -29,7 +29,7 @@ use crate::models::{PqcState, Severity};
 /// TypeScript loggers). All of them change report content, and the
 /// version rides along - the report id derives from it, so a
 /// baseline sees the change, not a silent drift.
-pub const RULES_VERSION: &str = "2026-12.13";
+pub const RULES_VERSION: &str = "2026-12.14";
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
     ("deprecated.toml", include_str!("../rules/deprecated.toml")),
@@ -1929,7 +1929,7 @@ impl BucketFilter {
         // the same range: with the feature on, a file carrying a
         // crypto API callee of the sink table reaches the parser
         // even when no rule and no spelling does.
-        #[cfg(all(feature = "tree", feature = "sink-proto"))]
+        #[cfg(all(feature = "tree", feature = "sink"))]
         for literal in &crate::sink::ApiTable::shared().gate_literals {
             // A one-word callee names too much to gate on
             // (`random` gates half of every corpus): the regex and
@@ -1938,9 +1938,23 @@ impl BucketFilter {
             if literal.len() < 6
                 || matches!(
                     literal.to_ascii_lowercase().as_str(),
-                    "random" | "seal" | "open" | "start" | "init" | "make" | "fill"
-                        | "digest" | "sign" | "rand" | "from" | "nextint" | "nextlong"
-                        | "nextfloat" | "nextdouble" | "nextgaussian" | "nextboolean"
+                    "random"
+                        | "seal"
+                        | "open"
+                        | "start"
+                        | "init"
+                        | "make"
+                        | "fill"
+                        | "digest"
+                        | "sign"
+                        | "rand"
+                        | "from"
+                        | "nextint"
+                        | "nextlong"
+                        | "nextfloat"
+                        | "nextdouble"
+                        | "nextgaussian"
+                        | "nextboolean"
                 )
             {
                 continue;
