@@ -2,6 +2,11 @@
 //! recommends the right migration: a rule that covers several
 //! algorithms reports the one it matched.
 
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
 use std::collections::BTreeSet;
 
 use scancipher_core::models::{CryptoItem, Location};
@@ -9,13 +14,7 @@ use scancipher_core::scan::{ScanOptions, scan_repo};
 
 /// The findings of a one-file project.
 fn findings(file: &str, lines: &[&str]) -> Vec<CryptoItem> {
-    let dir = std::env::temp_dir().join(format!(
-        "scancipher-algorithm-names-{}-{}",
-        std::process::id(),
-        file.replace('.', "-")
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = Scratch::new("scancipher-algorithm-names");
     std::fs::write(dir.join(file), lines.join("\n")).unwrap();
     scan_repo(&dir, &ScanOptions::default())
         .expect("the fixture scans")

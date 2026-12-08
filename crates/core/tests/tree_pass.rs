@@ -11,21 +11,20 @@
 
 #![cfg(feature = "tree")]
 
-use std::path::{Path, PathBuf};
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
+use std::path::Path;
 
 use scancipher_core::models::{Location, ScanReport};
 use scancipher_core::scan::{ScanOptions, scan_repo};
 use scancipher_core::tree;
 
 /// A unique scratch directory per test run.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "scancipher-tree-test-{}-{name}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> Scratch {
+    Scratch::new(&format!("scancipher-tree-test-{name}"))
 }
 
 /// A repository scan of a scratch directory.

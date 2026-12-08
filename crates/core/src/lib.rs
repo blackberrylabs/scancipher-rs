@@ -12,6 +12,8 @@ pub mod models;
 pub mod quantum;
 pub mod rules;
 pub mod scan;
+#[cfg(test)]
+mod scratch;
 
 #[cfg(feature = "network")]
 pub mod tls;

@@ -76,6 +76,7 @@ tree-sitter-ruby = { workspace = true, optional = true }
 
 [dev-dependencies]
 jsonschema = { workspace = true }
+tempfile = { workspace = true }
 # Test servers for the TLS audit: certificate generation and a
 # permissive rustls server, offline only.
 rcgen = "0.13"

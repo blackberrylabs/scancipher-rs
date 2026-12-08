@@ -6,7 +6,11 @@
 //! lockfiles and hold the inventory to a generous, release-mode
 //! independent budget while checking the reported lines stay exact.
 
-use std::path::PathBuf;
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
 use std::time::Instant;
 
 use scancipher_core::config::ScanConfig;
@@ -14,11 +18,8 @@ use scancipher_core::deps::scan_dependencies;
 use scancipher_core::models::{CryptoItem, Location};
 
 /// A fresh scratch directory per test.
-fn scratch_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("scancipher-deps-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch_dir(name: &str) -> Scratch {
+    Scratch::new(&format!("scancipher-deps-{name}"))
 }
 
 /// The line a dependency item was read from.

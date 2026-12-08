@@ -5,15 +5,22 @@
 
 #![cfg(feature = "tree")]
 
-use std::path::PathBuf;
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
+use std::path::{Path, PathBuf};
 
 use scancipher_core::models::{CryptoItem, Location, Severity};
 use scancipher_core::scan::{ScanOptions, scan_repo};
 
 /// Scan one file written under the target's temporary directory.
 fn scan(tag: &str, name: &str, text: &str) -> Vec<CryptoItem> {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("review-{tag}-{name}.d"));
-    std::fs::create_dir_all(&dir).expect("the scratch corpus creates");
+    let dir = Scratch::new_in(
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &format!("review-{tag}-{name}"),
+    );
     std::fs::write(dir.join(name), text).expect("the sample writes");
     let options = ScanOptions {
         jobs: 1,

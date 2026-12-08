@@ -4,16 +4,19 @@
 //! The MCP responses drop pattern excerpts altogether (tested in the
 //! mcp crate) and the text report prints no evidence (cli tests).
 
-use std::path::PathBuf;
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
+use std::path::Path;
 
 use scancipher_core::export::{to_cbom, to_sarif};
 use scancipher_core::models::{Evidence, ScanReport};
 use scancipher_core::scan::{ScanOptions, scan_repo};
 
 fn scan_files(tag: &str, files: &[(String, String)]) -> ScanReport {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(tag);
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the temp corpus creates");
+    let dir = Scratch::new_in(Path::new(env!("CARGO_TARGET_TMPDIR")), tag);
     for (name, text) in files {
         std::fs::write(dir.join(name), text).expect("the sample writes");
     }
@@ -25,7 +28,6 @@ fn scan_files(tag: &str, files: &[(String, String)]) -> ScanReport {
         },
     )
     .expect("scans");
-    let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(report.files_skipped, 0, "no file is lost to a panic");
     report
 }

@@ -118,6 +118,7 @@ regenerated file with the archive.
 | `encoding_rs` | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause |  |
 | `equivalent` | 1.0.3 | Apache-2.0 OR MIT |  |
 | `erased-serde` | 0.4.11 | MIT OR Apache-2.0 |  |
+| `errno` | 0.3.15 | MIT OR Apache-2.0 |  |
 | `event-listener` | 5.4.2 | Apache-2.0 OR MIT |  |
 | `event-listener-strategy` | 0.5.4 | Apache-2.0 OR MIT |  |
 | `fancy-regex` | 0.14.0 | MIT |  |
@@ -228,6 +229,7 @@ regenerated file with the archive.
 | `libloading` | 0.9.1 | ISC |  |
 | `libredox` | 0.1.25 | MIT |  |
 | `link-section` | 0.19.4 | Apache-2.0 OR MIT |  |
+| `linux-raw-sys` | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |  |
 | `litemap` | 0.8.3 | Unicode-3.0 |  |
 | `lock_api` | 0.4.14 | MIT OR Apache-2.0 |  |
 | `log` | 0.4.35 | MIT OR Apache-2.0 |  |
@@ -329,16 +331,17 @@ regenerated file with the archive.
 | `rustc-hash` | 2.1.4 | Apache-2.0 OR MIT |  |
 | `rustc_version` | 0.4.1 | MIT OR Apache-2.0 |  |
 | `rusticata-macros` | 4.1.0 | MIT/Apache-2.0 |  |
+| `rustix` | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |  |
 | `rustls` | 0.23.48 | Apache-2.0 OR ISC OR MIT |  |
 | `rustls-pki-types` | 1.16.0 | MIT OR Apache-2.0 |  |
 | `rustls-webpki` | 0.103.17 | ISC |  |
 | `rustversion` | 1.0.23 | MIT OR Apache-2.0 |  |
 | `ryu` | 1.0.23 | Apache-2.0 OR BSL-1.0 |  |
 | `same-file` | 1.0.6 | Unlicense/MIT |  |
-| `scancipher` | 0.1.0-alpha.1 | MIT | yes |
-| `scancipher-core` | 0.1.0-alpha.1 | MIT | yes |
-| `scancipher-gui` | 0.1.0-alpha.1 | MIT | yes |
-| `scancipher-rs` | 0.1.0-alpha.1 | MIT | yes |
+| `scancipher` | 0.1.0-alpha.1 | Apache-2.0 | yes |
+| `scancipher-core` | 0.1.0-alpha.1 | Apache-2.0 | yes |
+| `scancipher-gui` | 0.1.0-alpha.1 | Apache-2.0 | yes |
+| `scancipher-rs` | 0.1.0-alpha.1 | Apache-2.0 | yes |
 | `schemars` | 0.8.22 | MIT |  |
 | `schemars` | 0.9.0 | MIT |  |
 | `schemars` | 1.2.3 | MIT |  |
@@ -353,7 +356,7 @@ regenerated file with the archive.
 | `serde_derive` | 1.0.229 | MIT OR Apache-2.0 |  |
 | `serde_derive_internals` | 0.29.1 | MIT OR Apache-2.0 |  |
 | `serde_derive_internals` | 0.30.0 | MIT OR Apache-2.0 |  |
-| `serde_json` | 1.0.154 | MIT OR Apache-2.0 |  |
+| `serde_json` | 1.0.157 | MIT OR Apache-2.0 |  |
 | `serde_repr` | 0.1.21 | MIT OR Apache-2.0 |  |
 | `serde_spanned` | 1.1.3 | MIT OR Apache-2.0 |  |
 | `serde_urlencoded` | 0.7.1 | MIT/Apache-2.0 |  |
@@ -377,6 +380,7 @@ regenerated file with the archive.
 | `soup3-sys` | 0.9.0 | MIT |  |
 | `stable_deref_trait` | 1.2.1 | MIT OR Apache-2.0 |  |
 | `static_vcruntime` | 3.0.0 | MIT OR Apache-2.0 OR Zlib |  |
+| `streaming-iterator` | 0.1.9 | MIT OR Apache-2.0 |  |
 | `string_cache` | 0.11.0 | MIT OR Apache-2.0 |  |
 | `string_cache_codegen` | 0.11.2 | MIT OR Apache-2.0 |  |
 | `strsim` | 0.11.1 | MIT |  |
@@ -403,6 +407,7 @@ regenerated file with the archive.
 | `tauri-runtime-wry` | 2.13.0 | Apache-2.0 OR MIT |  |
 | `tauri-utils` | 2.11.0 | Apache-2.0 OR MIT |  |
 | `tauri-winres` | 0.3.7 | MIT |  |
+| `tempfile` | 3.27.0 | MIT OR Apache-2.0 |  |
 | `tendril` | 0.5.1 | MIT OR Apache-2.0 |  |
 | `thiserror` | 1.0.69 | MIT OR Apache-2.0 |  |
 | `thiserror` | 2.0.21 | MIT OR Apache-2.0 |  |
@@ -431,6 +436,20 @@ regenerated file with the archive.
 | `tracing-attributes` | 0.1.31 | MIT |  |
 | `tracing-core` | 0.1.36 | MIT |  |
 | `tray-icon` | 0.27.0 | MIT OR Apache-2.0 |  |
+| `tree-sitter` | 0.27.2 | MIT |  |
+| `tree-sitter-c` | 0.24.2 | MIT |  |
+| `tree-sitter-c-sharp` | 0.24.0 | MIT |  |
+| `tree-sitter-cpp` | 0.23.4 | MIT |  |
+| `tree-sitter-go` | 0.25.0 | MIT |  |
+| `tree-sitter-java` | 0.23.5 | MIT |  |
+| `tree-sitter-javascript` | 0.25.0 | MIT |  |
+| `tree-sitter-kotlin-ng` | 1.1.0 | MIT |  |
+| `tree-sitter-language` | 0.1.9 | MIT |  |
+| `tree-sitter-php` | 0.25.2 | MIT |  |
+| `tree-sitter-python` | 0.25.0 | MIT |  |
+| `tree-sitter-ruby` | 0.23.1 | MIT |  |
+| `tree-sitter-rust` | 0.24.2 | MIT |  |
+| `tree-sitter-typescript` | 0.23.2 | MIT |  |
 | `try-lock` | 0.2.5 | MIT |  |
 | `typeid` | 1.0.3 | MIT OR Apache-2.0 |  |
 | `typenum` | 1.20.1 | MIT OR Apache-2.0 |  |
@@ -533,6 +552,6 @@ regenerated file with the archive.
 | `zlib-rs` | 0.6.9 | Zlib |  |
 | `zmij` | 1.0.23 | MIT |  |
 
-526 crates. The acceptance policy lives in `deny.toml`
+544 crates. The acceptance policy lives in `deny.toml`
 (MIT, Apache-2.0, BSD, ISC and MPL-2.0 accepted; GPL and AGPL
 refused) and `cargo deny check licenses` enforces it on every push.

@@ -2,7 +2,12 @@
 //! auto-detection, --quiet, --explain, --baseline and the --help
 //! snapshot from corpus/expected/help.txt.
 
-use std::path::{Path, PathBuf};
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
+use std::path::Path;
 use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_scancipher-rs");
@@ -19,11 +24,8 @@ fn run(args: &[&str]) -> (u32, String, String) {
     )
 }
 
-fn scratch_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("scancipher-test-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch_dir(name: &str) -> Scratch {
+    Scratch::new(&format!("scancipher-test-{name}"))
 }
 
 /// The --help output is frozen: any change to the interface is a
@@ -79,12 +81,21 @@ fn unreachable_host_target_exits_3() {
 /// hijacked into the TLS audit.
 #[test]
 fn existing_file_is_a_code_base_even_with_an_extension() {
-    // A scratch file in the test working directory, created without
-    // a path separator so the auto-detection sees a bare name.
-    let name = format!("scratch-{}.md", std::process::id());
-    std::fs::write(&name, "# nothing cryptographic here\n").expect("scratch file is written");
-    let (code, _, stderr) = run(&[&name]);
-    let _ = std::fs::remove_file(&name);
+    // A scratch file in the test working directory, passed without
+    // a path separator so the auto-detection sees a bare name. The
+    // guard removes it on drop.
+    let file = tempfile::Builder::new()
+        .prefix("scratch-")
+        .suffix(".md")
+        .tempfile_in(".")
+        .expect("scratch file is created");
+    std::fs::write(file.path(), "# nothing cryptographic here\n").expect("scratch file is written");
+    let name = file
+        .path()
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("the scratch file has a utf-8 name");
+    let (code, _, stderr) = run(&[name]);
     // The failure, if any, comes from the code scanner refusing a
     // file root - never from the TLS audit trying to resolve the
     // name as a host.
@@ -341,7 +352,6 @@ fn inline_call_secret_never_reaches_any_cli_surface() {
         assert!(!stdout.contains("Zq9!"), "{format}: {stdout}");
         assert!(!stderr.contains("Zq9!"), "{format}: {stderr}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// No output format quotes a key literal that sits in the same call

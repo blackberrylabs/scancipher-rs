@@ -18,20 +18,19 @@
 // earlier tree scenarios of tree_pass.rs and tree_phase3.rs.
 #![cfg(feature = "tree")]
 
-use std::path::{Path, PathBuf};
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
+use std::path::Path;
 
 use scancipher_core::models::{Location, ScanReport};
 use scancipher_core::scan::{ScanOptions, scan_repo};
 
 /// A unique scratch directory per test.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "scancipher-tree-phase3b-{}-{name}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> Scratch {
+    Scratch::new(&format!("scancipher-tree-phase3b-{name}"))
 }
 
 /// The findings of one scanned scratch directory.
