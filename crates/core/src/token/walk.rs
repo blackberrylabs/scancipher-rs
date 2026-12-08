@@ -401,8 +401,35 @@ fn paired(target: Option<Node<'_>>, value: &str, count: usize) -> Vec<Option<Str
     parts.iter().map(|p| Some((*p).to_string())).collect()
 }
 
-/// Collect the names a pattern binds, in order.
+/// How deep a destructuring pattern may nest before it is ignored. No
+/// real code nests this far; an adversarial file would otherwise
+/// overflow the worker's stack.
+const MAX_PATTERN_DEPTH: usize = 32;
+
+/// Collect the names a pattern binds, in order. A pattern nested
+/// deeper than [`MAX_PATTERN_DEPTH`] binds nothing.
 fn pattern_names(node: Node<'_>, text: &str, out: &mut Vec<String>) {
+    let before = out.len();
+    let mut deep = false;
+    pattern_names_at(node, text, out, 0, &mut deep);
+    if deep {
+        out.truncate(before);
+    }
+}
+
+/// [`pattern_names`] at a given depth; sets `deep` when the pattern
+/// nests too far.
+fn pattern_names_at(
+    node: Node<'_>,
+    text: &str,
+    out: &mut Vec<String>,
+    depth: usize,
+    deep: &mut bool,
+) {
+    if depth > MAX_PATTERN_DEPTH {
+        *deep = true;
+        return;
+    }
     let raw = text.get(node.start_byte()..node.end_byte()).unwrap_or("");
     let leaf = |out: &mut Vec<String>| {
         let name = last_word(raw);
@@ -433,12 +460,12 @@ fn pattern_names(node: Node<'_>, text: &str, out: &mut Vec<String>) {
         | "element_access_expression" => {}
         "pair_pattern" => {
             if let Some(value) = node.child_by_field_name("value") {
-                pattern_names(value, text, out);
+                pattern_names_at(value, text, out, depth + 1, deep);
             }
         }
         "assignment_pattern" | "object_assignment_pattern" => {
             if let Some(left) = node.child_by_field_name("left") {
-                pattern_names(left, text, out);
+                pattern_names_at(left, text, out, depth + 1, deep);
             }
         }
         "field_pattern" => {
@@ -446,18 +473,18 @@ fn pattern_names(node: Node<'_>, text: &str, out: &mut Vec<String>) {
                 .child_by_field_name("pattern")
                 .or_else(|| node.child_by_field_name("name"))
             {
-                pattern_names(inner, text, out);
+                pattern_names_at(inner, text, out, depth + 1, deep);
             }
         }
         "declaration_expression" => {
             if let Some(name) = node.child_by_field_name("name") {
-                pattern_names(name, text, out);
+                pattern_names_at(name, text, out, depth + 1, deep);
             }
         }
         // Kotlin: the name, then its type.
         "variable_declaration" => {
             if let Some(name) = node.named_child(0) {
-                pattern_names(name, text, out);
+                pattern_names_at(name, text, out, depth + 1, deep);
             }
         }
         _ => {
@@ -468,7 +495,7 @@ fn pattern_names(node: Node<'_>, text: &str, out: &mut Vec<String>) {
                 if child.is_named()
                     && !matches!(node.field_name_for_child(index), Some("type" | "key"))
                 {
-                    pattern_names(child, text, out);
+                    pattern_names_at(child, text, out, depth + 1, deep);
                 }
             }
         }

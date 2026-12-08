@@ -376,3 +376,16 @@ fn typed_iv_declarations_hold_the_finding() {
         assert_eq!(lines_of(file, text, IV), [line], "{file}");
     }
 }
+
+#[test]
+fn a_deeply_nested_destructuring_pattern_does_not_overflow_the_stack() {
+    let depth = 8000;
+    let text = format!(
+        "const {}iv{} = x;\nconst key = Buffer.alloc(16);\n",
+        "[".repeat(depth),
+        "]".repeat(depth)
+    );
+    // The file scans; the pattern beyond the depth bound binds nothing.
+    let lines = lines_of("deep.js", &text, "weak-iv");
+    assert!(lines.is_empty(), "{lines:?}");
+}
