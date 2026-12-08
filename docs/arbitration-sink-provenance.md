@@ -146,8 +146,9 @@ Per category, CUR -> CUR+P:
   change` - a lowercase word chain, but the family requires a digit
   run for exactly this shape and this value carries one). All
   independent of the variable name.
-- **8 of 9 insecure-randomness**: a CSPRNG reseeded with a constant
-  (`random.setSeed(BOARD_SEED)`, `new SecureRandom("nonce-seed"...)`),
+- **8 of 9 insecure-randomness** (7 since section 11): a CSPRNG
+  seeded with a constant (`random.setSeed(BOARD_SEED)`, withdrawn in
+  section 11; `new SecureRandom("nonce-seed"...)`),
   a seed from a named constant (`random.seed(SAMPLE_SEED)`),
   `StepRng::new(0, 1)`, a deterministic libsodium call
   (`randombytes_buf_deterministic(out, len, boot_seed)` - seed role
@@ -327,9 +328,18 @@ list of the approach, and the reason each guard exists:
 The pattern in the list: every failure was a data-shape assumption
 (token subsets, argument lists, name tokens, array shapes) that the
 measurement falsified, and each fix is a guard with a comment, a
-sourced data change, or a unit test - not a per-corpus exception. No
-corpus file name, identifier or line number appears in the code or
-the data.
+sourced data change, or a unit test - not a per-corpus exception. The
+detection logic and the data of the layer
+(`crates/core/src/sink/{analyze,provenance,table}.rs`,
+`crates/core/data/api_roles.toml`) match on no corpus file name,
+corpus identifier or line number, and their comments use neutral
+examples (public API names aside, which corpora naturally share). The
+tests are different: some unit-test fixtures of
+`crates/core/src/sink/mod.rs` reproduce shapes and names found while
+measuring (`LIBM_SEED`, `JBSWY3DPEHPK3PXP`, `vector-000000001`,
+`contenttypes.contenttype`) as regressions; each has an
+independent-form test beside it. This document quotes corpus lines
+because it reports measurements on them.
 
 ## 5. Speed
 
@@ -461,17 +471,17 @@ is `tests/sink_report_redaction.rs`.
 | B1 secret in the report | `Evidence::Secret`; the layer records the material's byte ranges, blanks them in the id context and scrubs them from every excerpt of the file | report test: `no_report_surface_carries_a_sink_secret_literal`, `neighboring_excerpts_and_multibyte_material_stay_redacted`; `tests/cli.rs`: `inline_call_secret_never_reaches_any_cli_surface` |
 | B2 panic | bounded, boundary-safe slicing (including the id redaction, which still panicked on multibyte text); per-file `catch_unwind` | `ruby_separator_at_end_of_value_does_not_panic`, `the_reviewer_panic_reproducer_is_survived`, `no_panic_on_random_input`, `map_element_positions_are_exact_and_boundary_safe`; report test: `random_files_are_never_dropped`; fuzz target `sink_analyze` |
 | B3 blow-up | deduplicated words, memoized resolutions, per-file budget, value-length cap | `deep_arithmetic_chain_is_bounded` |
-| M1 random fills | token-sequence fill markers with the written position; fills follow the visibility rule of reads; a text encoder's `GetBytes` is not a fill | `java_nextbytes_fill_is_not_a_zero_iv`, `csharp_getbytes_fill_is_not_a_zero_iv`, `go_readfull_marks_the_buffer_not_the_reader`, `go_copy_marks_the_destination_only`, `go_put_marks_the_indexed_buffer`, `a_fill_inside_a_closure_reaches_the_outer_buffer`, `a_fill_in_a_sibling_function_does_not_reach_this_buffer`, `text_encoder_getbytes_does_not_neutralize_its_argument` |
+| M1 random fills | token-sequence fill markers with the written position; fills follow the visibility rule of reads; a text encoder's `GetBytes` is not a fill | `java_filled_buffers_are_not_weak_ivs_in_the_product` (`tests/review_findings.rs`), `csharp_getbytes_fill_is_not_a_zero_iv`, `go_readfull_marks_the_buffer_not_the_reader`, `go_copy_marks_the_destination_only`, `go_put_marks_the_indexed_buffer`, `a_fill_inside_a_closure_reaches_the_outer_buffer`, `a_fill_in_a_sibling_function_does_not_reach_this_buffer`, `text_encoder_getbytes_does_not_neutralize_its_argument` |
 | M2 zero allocators | exact allocators only | `randomfillsync_is_not_a_zero_alloc`, `makeiv_is_not_a_zero_alloc` |
 | M3 decodes | first argument only | `buffer_from_unknown_name_is_not_a_literal`, `buffer_from_env_is_not_a_hardcoded_secret` |
-| M4 dynamic parts | every concatenated part must be constant; a conversion chain must end the expression; interpolated strings are unknown | `literal_concatenated_with_env_is_unknown`, `converted_literal_plus_env_is_not_constant`, `java_converted_literal_plus_env_is_not_constant`, `template_literal_with_a_substitution_is_not_constant`, `python_f_string_is_not_constant`, `ruby_`/`php_`/`kotlin_interpolation_is_not_constant` |
+| M4 dynamic parts | every concatenated part must be constant; a conversion chain must end the expression; interpolated strings are unknown | `literal_concatenated_with_env_is_unknown`, `converted_literal_plus_env_is_not_constant`, `java_converted_literal_plus_env_is_not_constant`, `template_literal_with_a_substitution_is_not_constant`, `python_f_string_is_not_constant`, `ruby_interpolation_is_not_constant`, `php_interpolation_is_not_constant`, `kotlin_interpolation_is_not_constant` |
 | M5 secure generators | tokenized exclusions, applied by the classifier too; `setSeed` needs a generator receiver | `secure_random_nextint_is_not_a_seed`, `secure_random_nextlong_is_not_a_noncrypto_id`, `numpy_permutation_is_not_a_seed`, `python_randbytes_is_not_a_seed`, `tensorflow_random_normal_is_not_a_seed`, `csharp_random_shared_next_is_not_a_seed`, `secrets_systemrandom_is_not_a_noncrypto_generator`, `setseed_requires_a_prng_receiver` |
 | M6 scope | nearest enclosing declaration, parameters shadow (C/C++ declarators and bare arrow parameters included), case kept | `a_parameter_does_not_resolve_to_another_functions_constant`, `every_declaration_is_evaluated_independently`, `different_case_names_do_not_resolve`, `c_parameter_shadows_the_file_constant`, `cpp_parameter_shadows_the_file_constant`, `bare_arrow_parameter_shadows_the_file_constant`, `enclosing_function_parameter_shadows_the_file_constant` |
 | M7 generic names | excluded name spaces; a constant key is a selection, not a slice | `cache_key_is_not_declared_key_material`, `default_sort_key_is_not_declared_key_material`, `sort_keys_map_is_not_key_material`, `hmac_header_is_not_hmac_material`, `a_map_selection_is_not_a_key_slice`, `angle_bracket_placeholder_is_not_material` |
 | M8 setters | whole property name | `setters_require_the_whole_property_name` |
 | M9 encryptors | the mode must be in the type path | `stream_encryptor_is_not_a_block_mode_encryptor` |
 | M10 libsodium | six rows checked against doc.libsodium.org | `table.rs`: `libsodium_aead_rows_carry_nine_arguments`, `libsodium_rows_match_the_documented_prototypes`, `every_call_rows_positions_match_its_signature` |
-| M11 positions | real argument start; array-entry and map-entry offsets counted once | `multiline_call_positions_are_exact_{javascript,java,go,c_with_comments,python,csharp}`, `multiline_array_entry_positions_are_exact_php`, `map_element_positions_are_exact_and_boundary_safe` |
+| M11 positions | real argument start; array-entry and map-entry offsets counted once | `multiline_call_positions_are_exact_javascript`, `multiline_call_positions_are_exact_java`, `multiline_call_positions_are_exact_go`, `multiline_call_positions_are_exact_c_with_comments`, `multiline_call_positions_are_exact_python`, `multiline_call_positions_are_exact_csharp`, `multiline_array_entry_positions_are_exact_php`, `map_element_positions_are_exact_and_boundary_safe` |
 | Misses | Go byte slices, Rust lifetime constants, CryptoJS, PHP `private_key_bits` | `go_byte_slice_literal_key`, `go_hmac_with_byte_slice_key`, `rust_lifetime_const_is_read`, `cryptojs_hmacsha256_key`, `php_private_key_bits_below_the_threshold` |
 | `ecdsa.GenerateKey` | (curve, rand), per the Go source | `table.rs`: `go_ecdsa_row_follows_the_source_signature` |
 | Source dates and URLs | corrected | `table.rs`: `sources_are_well_formed_and_not_dated_in_the_future` |
@@ -516,11 +526,93 @@ gains `c/crypto/box.c:84` (the seed of `crypto_sign_seed_keypair`).
 The "within 10 %" criterion of phase 2 is no longer met. Not tuned;
 it belongs to the promotion review.
 
-**Open, outside this layer.** The default token layer, unchanged
-from main, quotes a whole call in the `TOK-IV-WEAK-IV` excerpt, a
-literal key argument included, when the `sink` feature is off. It also
-still flags `world.setSeed(1)` and an `IvParameterSpec` buffer filled
-by `nextBytes`.
+**Open at that date, closed since.** The token excerpt that quoted a
+whole call, literal key included, was closed by ffa4955 (every excerpt
+is scrubbed, whatever the features). The `world.setSeed(1)` and
+filled-`IvParameterSpec` flags of the default build were closed by the
+fixes of section 11.
+
+The tables of sections 2, 3 and 10 are dated measurements; section 11
+holds the current ones.
+
+## 11. Second review fixes (2026-12-08)
+
+| Finding | Fix | Tests |
+|---|---|---|
+| seed-named labels reported as secrets | a literal is a label unless at least eight characters of it are not words, versions, years or dates; URL, path, template and prose shapes are labels; a decoded literal stays material; seed-named maps follow the same gate; a seed finding names `Seed` | `seed_named_labels_are_not_hardcoded_secrets`, `seed_material_is_still_reported_and_named_a_seed`, `word_chain_labels_independent_forms` |
+| `SecureRandom.setSeed` reported as predictable | a seeding call on a cryptographic or system generator is silent in the sink and token layers; a `setSeed` on an object nothing identifies as a generator is silent too | `setseed_on_a_secure_generator_is_not_predictable_randomness`, `setseed_requires_a_prng_receiver`, `java_securerandom_setseed_and_signature_name` |
+| random-filled buffers reported as weak IVs (default build) | one recognition of fills, reads and runtime copies (`token/fills.rs`) read by the engine's weak-IV rules, the token layer and this layer; a use before the fill, a non-cryptographic fill and a constant source still report | `java_filled_buffers_are_not_weak_ivs_in_the_product`, `filled_buffers_are_not_weak_ivs_in_other_languages`, `a_buffer_not_filled_in_time_stays_a_weak_iv` |
+| glued vocabulary left in excerpts | names glue only as real transformation strings do | `glued_vocabulary_literals_do_not_survive_in_excerpts`, `glued_names_of_real_transformations_are_spellings` |
+| placeholder only tested in an assignment | placeholders passed as arguments, six languages; Go `[]byte("<...>")` and conversion calls fixed | `angle_bracket_placeholder_argument_is_not_a_sink_finding` |
+| corpus names in comments and fixtures | neutral comment examples, independent-form tests | `dotted_string_list_is_not_declared_key_material_independent_form`, `environment_variable_name_is_a_label_independent_form`, `getter_role_is_the_last_name_token_independent_form` |
+| unbounded per-call searches in the new recognition | names indexed, 64 declarations or writes per name | `many_fills_of_one_name_are_bounded` |
+| this table could drift | each name is checked against the sources | `the_review_fix_table_names_existing_tests` |
+
+Limits: the fill recognition needs the parse, so a
+`--no-default-features` build still reports a filled buffer; a fill
+through a project's own helper is not seen, and a name declared or
+filled more than 64 times in one file is not followed (its findings
+stand). A `SHA1PRNG` instance
+seeded before its first use is deterministic and is now silent like
+every other `SecureRandom`.
+
+**Measurements, ffa4955 -> this change (`sink_measure`, the twelve
+development corpora; CUR is the default build's items).**
+
+| Corpus | CUR recall | CUR+P recall | CUR items | P items | Clean lines flagged (CUR+P) |
+|---|---|---|---|---|---|
+| labeled | 32/32 | 32/32 | 32 | 0 | 0/0 |
+| healthy | - | - | 118 | 0 | - |
+| recall | 563/567 | 563/567 | 905 | 2 | 1/149 |
+| holdout | 129/132 | 130/132 | 258 | 2 | 0/43 |
+| holdout2 | 171/171 | 171/171 | 303 | 1 | 0/54 |
+| blind | 199/201 | 199/201 | 392 -> 389 | 0 | 0/81 |
+| blind2 | 228/228 | 228/228 | 455 -> 450 | 0 | 0/98 |
+| blind3 | 357/357 | 357/357 | 722 -> 709 | 1 | 0/139 |
+| blind4 (dev) | 300/342 | **340/342 -> 339/342** | 581 -> 578 | 47 -> 45 | 4/156 |
+| catalog | 251/251 | 251/251 | 398 | 0 | 0/234 |
+| secrets-matrix | 32/32 | 32/32 | 34 | 0 | 0/32 |
+| reference-aliases | 553/656 | 553/656 | 648 | 2 | 0/1621 |
+
+- The 24 CUR items removed are all `weak-iv` findings on unlabeled
+  lines whose buffer is filled by `SecureRandom.nextBytes`,
+  `RandomNumberGenerator.Fill`/`GetBytes` or `OsRng.fill_bytes`. No
+  expect is lost in the default build.
+- The one expect lost with `sink` is `blind4`
+  `kt/FirmwareKeyStore.kt:106` (insecure-randomness): `setSeed` on a
+  fresh `SecureRandom()`. The JCA documentation says the seed
+  supplements the existing seed; the label is wrong. The corpus is not
+  edited.
+- P items: that line is gone, and so is `py/etl_signer.py:44`
+  (`SAMPLE_SEED = 20180417`, a date-shaped integer; its use at line 70
+  still reports). `holdout2` `rs/legacy_ciphers.rs:9` keeps its finding
+  under `SINK-KEY-HARDCODED-SECRET` instead of the declared-material id
+  (`session-key-2017` is a label to a name family, material to a key
+  parameter). Seed findings now name `Seed`.
+
+Per category, `blind4`, CUR -> CUR+P: broken-algorithm 76/79 -> 79/79,
+hardcoded-secret 38/55 -> 54/55, insecure-randomness 31/40 -> 38/40,
+short-key 21/23 -> 23/23, weak-iv 21/32 -> 32/32.
+
+**Perf, re-measured.** 100,000 files of 10,240 bytes
+(`scripts/make_perf_corpus.py <dir> 100000 10240 100`), the release
+CLI (`--format json --output <file> <dir>`, `--jobs 1` for the second
+column), wall time of the whole process, one warm-up then the four
+binaries interleaved in alternating order: 15 runs each with default
+jobs, 7 with `--jobs 1`. Load average 1.8 to 11.7 on 32 logical CPUs.
+
+| Binary | default: best of 3 / median of 3 / median of 15 | `--jobs 1`: best of 3 / median of 3 / median of 7 |
+|---|---|---|
+| CUR, ffa4955 | 0.583 / 0.585 / 0.586 s | 5.059 / 5.066 / 5.059 s |
+| CUR+P, ffa4955 | 0.642 / 0.647 / 0.647 s | 5.680 / 5.684 / 5.684 s |
+| CUR, this change | 0.589 / 0.589 / 0.589 s | 5.082 / 5.093 / 5.085 s |
+| CUR+P, this change | 0.650 / 0.652 / 0.653 s | 5.737 / 5.740 / 5.737 s |
+
+The overhead of the layer reproduces at `--jobs 1`: +12% to +13%
+(section 10: +13%). With default jobs it is +10% to +11% (section 10:
++12%), just above of the 10% criterion of phase 2, which stays unmet.
+This change costs about 1% in either build on this corpus, which holds
+no weak-IV buffer.
 
 ## Appendix: commands run
 

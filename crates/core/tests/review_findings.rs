@@ -337,3 +337,58 @@ fn glued_vocabulary_literals_do_not_survive_in_excerpts() {
         assert!(!json.contains(literal), "{literal} left in clear: {json}");
     }
 }
+
+// ---- The arbitration document names real tests. ----
+
+/// Every test name of the "Review fixes" tables of the sink
+/// arbitration exists in the sources.
+#[test]
+fn the_review_fix_table_names_existing_tests() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let document = std::fs::read_to_string(root.join("../../docs/arbitration-sink-provenance.md"))
+        .expect("the arbitration reads");
+    let mut sources = String::new();
+    let mut pending = vec![
+        root.join("src"),
+        root.join("tests"),
+        root.join("../cli/tests"),
+    ];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).expect("the source tree reads") {
+            let path = entry.expect("the entry reads").path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                sources.push_str(&std::fs::read_to_string(&path).expect("the source reads"));
+            }
+        }
+    }
+    let mut checked = 0;
+    let mut in_table = false;
+    for line in document.lines() {
+        if line.starts_with("| Finding | Fix | Tests |") {
+            in_table = true;
+            continue;
+        }
+        if !line.starts_with('|') {
+            in_table = false;
+        }
+        if !in_table || line.starts_with("|---") {
+            continue;
+        }
+        let cell = line.trim_end_matches('|').rsplit('|').next().unwrap_or("");
+        for name in cell.split('`').skip(1).step_by(2) {
+            if name.ends_with(".rs") {
+                continue;
+            }
+            // A fuzz target is a file, not a function.
+            let fuzz = root.join(format!("../../fuzz/fuzz_targets/{name}.rs"));
+            assert!(
+                fuzz.exists() || sources.contains(&format!("fn {name}(")),
+                "the table names `{name}`, which is no test of the sources"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 50, "only {checked} names read: the table moved");
+}
