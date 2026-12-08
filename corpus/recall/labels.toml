@@ -3384,13 +3384,7 @@ line = 87
 file = "py/pkcs_legacy.py"
 line = 4
 category = "broken-algorithm"
-algorithm = "DES"
-
-[[expect]]
-file = "py/pkcs_legacy.py"
-line = 4
-category = "broken-algorithm"
-algorithm = "RC4"
+algorithm = "DES, RC4" # deduplicated 2026-12-08
 
 [[expect]]
 file = "py/pkcs_legacy.py"
