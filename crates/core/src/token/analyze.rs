@@ -1007,9 +1007,9 @@ fn iv_binding(assign: &super::walk::AssignFact, fills: &Fills) -> Option<String>
     // A destructuring target is judged name by name, on the element
     // each one receives.
     match &assign.bound {
-        Some(bound) if bound.iter().any(|b| b.part) => bound.iter().find_map(|b| {
-            iv_value(assign, &b.name, b.value.as_deref()?, fills)
-        }),
+        Some(bound) if bound.iter().any(|b| b.part) => bound
+            .iter()
+            .find_map(|b| iv_value(assign, &b.name, b.value.as_deref()?, fills)),
         _ => iv_value(assign, &left, &right, fills),
     }
 }

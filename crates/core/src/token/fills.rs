@@ -285,9 +285,7 @@ impl Fills {
                     let seen = d.shared || d.scope.is_none() || d.scope == self.scope_of(offset);
                     return seen.then_some(d.value.as_str());
                 }
-                list.iter()
-                    .rfind(|d| d.shared)
-                    .map(|d| d.value.as_str())
+                list.iter().rfind(|d| d.shared).map(|d| d.value.as_str())
             }
         }
     }
