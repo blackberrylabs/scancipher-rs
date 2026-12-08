@@ -76,9 +76,9 @@ That checks the signed manifest first, then every archive it lists, then the per
 
 Two things to know before downloading. The archives contain the command line tool only, the desktop application builds from source. The macOS archive is un-notarized, since there is no Apple Developer ID at this stage: Gatekeeper refuses it on first run until you clear the quarantine attribute (`xattr -d com.apple.quarantine <binary>`) or allow it in System Settings.
 
-`cargo install scancipher-rs` will be the third channel once `0.1.0` is published on crates.io. That path compiles the TLS stack, so it needs `cmake` and a C compiler on the machine, which the prebuilt archives do not.
+From crates.io: `cargo install scancipher-rs`. That path compiles the TLS stack, so it needs `cmake` and a C compiler on the machine, which the prebuilt archives do not. The engine is a library of its own, [`scancipher-core`](https://crates.io/crates/scancipher-core), documented on [docs.rs](https://docs.rs/scancipher-core).
 
-Two crates will carry `0.1.0`: the engine (`scancipher-core`) and the command line tool (`scancipher-rs`), whose MCP server is a module of the binary. The desktop application and the umbrella `scancipher` crate are pinned `publish = false`: a Tauri application installs from source rather than from the registry, and the umbrella crate has no content of its own.
+Two crates are published: the engine (`scancipher-core`) and the command line tool (`scancipher-rs`), whose MCP server is a module of the binary. The desktop application and the umbrella `scancipher` crate are pinned `publish = false`: a Tauri application installs from source rather than from the registry, and the umbrella crate has no content of its own.
 
 From source:
 
