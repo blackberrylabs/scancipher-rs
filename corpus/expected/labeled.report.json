@@ -8,7 +8,7 @@
   },
   "scanner": {
     "version": "0.1.0-alpha.1",
-    "rules_version": "2026-12.15"
+    "rules_version": "2026-12.16"
   },
   "files_scanned": 22,
   "files_skipped": 1,

@@ -463,7 +463,9 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     // Occurrence counter of the stable ids: findings sharing a rule,
     // a file and a normalized context are numbered in line order so
     // duplicates stay distinct.
-    let mut occurrences: HashMap<(String, String), u32> = HashMap::new();
+    // The key holds a digest of the context: a line may be megabytes
+    // long and carry many findings.
+    let mut occurrences: HashMap<(String, [u8; 32]), u32> = HashMap::new();
     // Whole-file gates: the rule prefilter, and with the tree
     // feature the token table's own literal gate - the union keeps
     // any file either detection basis can reach
@@ -504,7 +506,25 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         if is_comment(language, line) {
             continue;
         }
-        for line_match in engine.scan_line(language, line) {
+        let found = engine.scan_line(language, line);
+        // The formats the token rules (`line_only`) matched here: a
+        // generic entropy-gated rule reading one of those secrets
+        // reports the same fact with less to say.
+        let tokens: Vec<(usize, usize)> = found
+            .iter()
+            .filter(|m| m.rule.rule.secret && m.rule.rule.line_only)
+            .map(|m| m.span)
+            .collect();
+        for line_match in found {
+            let rule = &line_match.rule.rule;
+            let (start, end) = line_match.value;
+            if rule.secret
+                && !rule.line_only
+                && rule.min_entropy.is_some()
+                && tokens.iter().any(|t| t.0 <= start && end <= t.1)
+            {
+                continue;
+            }
             // A tree-confirmed rule (a positional size, a range
             // draw) is a finding only once the tree pass confirms
             // its fact. With the `tree` feature off there is no
@@ -741,7 +761,29 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         }
         (arbitrated, findings)
     };
-    for (index, line_match) in matched {
+    // Where each line holds a secret: no id hashes the bytes of
+    // another finding's secret.
+    let mut values: HashMap<usize, Vec<(usize, std::ops::Range<usize>)>> = HashMap::new();
+    for (position, (index, line_match)) in matched.iter().enumerate() {
+        let Some((kind, _)) = &line_match.secret else {
+            continue;
+        };
+        let (start, mut end) = line_match.value;
+        if kind.starts_with("pem-") {
+            // The match is the marker; the body may follow it on the
+            // same line.
+            let after = &lines[*index][end..];
+            end += after
+                .find("-----END")
+                .or_else(|| after.find(['"', '\'']))
+                .unwrap_or(after.len());
+        }
+        values
+            .entry(*index)
+            .or_default()
+            .push((position, start..end));
+    }
+    for (position, (index, line_match)) in matched.into_iter().enumerate() {
         let line = lines[index];
         let line_number = index as u32 + 1;
         let rule = &line_match.rule.rule;
@@ -749,18 +791,27 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         // overrides only ever elevate.
         let severity = profile.severity_override(rule).unwrap_or(rule.severity);
         // Stable id context (specification 8.1): the normalized
-        // line - for a secret, with the matched span replaced by
-        // a fixed placeholder - and an occurrence index in line
-        // order. The line number stays in the location, out of
-        // the id.
+        // line - for a secret, with the matched span and the other
+        // secrets of the line replaced by a fixed placeholder -
+        // and an occurrence index in line order. The line number
+        // stays in the location, out of the id.
         let context = if line_match.secret.is_some() {
-            normalize_line(&redacted_line(line, line_match.span))
+            let others = values
+                .get(&index)
+                .into_iter()
+                .flatten()
+                .filter(|(other, _)| *other != position)
+                .map(|(_, range)| range.clone());
+            let ranges: Vec<_> = std::iter::once(line_match.span.0..line_match.span.1)
+                .chain(others)
+                .collect();
+            normalize_line(&redacted_ranges(line, 0, &ranges))
         } else {
             normalize_line(line)
         };
         let occurrence = {
             let counter = occurrences
-                .entry((rule.id.clone(), context.clone()))
+                .entry((rule.id.clone(), context_key(&context)))
                 .or_insert(0);
             let index = *counter;
             *counter += 1;
@@ -774,7 +825,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         let (evidence, id) = match &line_match.secret {
             Some((kind, length)) => {
                 let length = if kind.starts_with("pem-") {
-                    material_length(&text, index)
+                    material_length(&text, index, line_match.span.0)
                 } else {
                     *length
                 };
@@ -787,7 +838,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                             // critical asset of the tool.
                             Some(hmac_sha256_fingerprint(
                                 salt,
-                                material_body(&text, index).as_bytes(),
+                                material_body(&text, index, line_match.span.0).as_bytes(),
                             ))
                         } else {
                             line_match
@@ -886,7 +937,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         let context = normalize_line(line);
         let occurrence = {
             let counter = occurrences
-                .entry((finding.rule_id.clone(), context.clone()))
+                .entry((finding.rule_id.clone(), context_key(&context)))
                 .or_insert(0);
             let index = *counter;
             *counter += 1;
@@ -1164,6 +1215,11 @@ fn stable_id(
     }
 }
 
+/// The occurrence counters' key of a normalized context.
+fn context_key(context: &str) -> [u8; 32] {
+    Sha256::digest(context.as_bytes()).into()
+}
+
 /// Normalized context of a line (specification 8.1): trimmed, inner
 /// whitespace runs collapsed to one space, so indentation and
 /// alignment edits do not change an id.
@@ -1171,19 +1227,12 @@ fn normalize_line(line: &str) -> String {
     line.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The line with the matched span replaced by the fixed placeholder:
-/// what a secret finding hashes as context. The bytes never enter
-/// the digest, and two different secrets at the same place share one
-/// id unless a salt tells them apart.
-fn redacted_line(line: &str, span: (usize, usize)) -> String {
-    let (start, end) = span;
-    format!("{}{SECRET_PLACEHOLDER}{}", &line[..start], &line[end..])
-}
-
 /// The line with every secret range that touches it replaced by the
-/// placeholder. `line_start` is the line's byte offset in the file;
-/// the ranges are file offsets and may start or end on other lines.
-#[cfg(feature = "tree")]
+/// fixed placeholder: what a secret finding hashes as context. The
+/// bytes never enter the digest, and two different secrets at the
+/// same place share one id unless a salt tells them apart.
+/// `line_start` is the line's byte offset in the file; the ranges are
+/// file offsets and may start or end on other lines.
 fn redacted_ranges(line: &str, line_start: usize, ranges: &[std::ops::Range<usize>]) -> String {
     let mut local: Vec<(usize, usize)> = ranges
         .iter()
@@ -1291,8 +1340,8 @@ fn hmac_sha256_fingerprint(salt: &str, message: &[u8]) -> String {
 
 /// Size of the PEM block body in characters. The evidence of versioned
 /// material describes the material, not the marker line that matched.
-fn material_length(text: &str, begin_line: usize) -> u32 {
-    material_body(text, begin_line).chars().count() as u32
+fn material_length(text: &str, begin_line: usize, from: usize) -> u32 {
+    material_body(text, begin_line, from).chars().count() as u32
 }
 
 /// The body of a PEM block: the trimmed lines between BEGIN and END,
@@ -1301,9 +1350,10 @@ fn material_length(text: &str, begin_line: usize) -> u32 {
 /// marker consumes the rest of the file: acceptable, the whole tail is
 /// versioned material. A salted fingerprint digests it: held in memory
 /// only, never serialized, never printed.
-fn material_body(text: &str, begin_line: usize) -> String {
+fn material_body(text: &str, begin_line: usize, from: usize) -> String {
     let mut lines = text.lines().skip(begin_line);
-    let first = lines.next().unwrap_or("");
+    // `from` is the offset of this block's marker: a line may hold two.
+    let first = lines.next().and_then(|line| line.get(from..)).unwrap_or("");
     let after = first
         .split_once("-----BEGIN")
         .and_then(|(_, rest)| rest.split_once("-----"))

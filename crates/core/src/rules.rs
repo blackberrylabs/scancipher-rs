@@ -29,7 +29,7 @@ use crate::models::{PqcState, Severity};
 /// TypeScript loggers). All of them change report content, and the
 /// version rides along - the report id derives from it, so a
 /// baseline sees the change, not a silent drift.
-pub const RULES_VERSION: &str = "2026-12.15";
+pub const RULES_VERSION: &str = "2026-12.16";
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
     ("deprecated.toml", include_str!("../rules/deprecated.toml")),
@@ -1149,12 +1149,102 @@ pub struct LineMatch<'a> {
     /// a secret finding replaces this span with a fixed placeholder
     /// before hashing, so the matched bytes never enter the digest.
     pub span: (usize, usize),
+    /// Byte offsets of the secret itself, inside the span: what the
+    /// ids of the other findings of the line must not hash.
+    pub value: (usize, usize),
     pub excerpt: String,
     /// Redacted evidence for secret rules.
     pub secret: Option<(String, u32)>,
-    /// Transient captured literal of an entropy-gated secret rule,
-    /// dropped by the caller after fingerprinting.
+    /// Transient captured literal of a gated or token-format secret
+    /// rule, dropped by the caller after fingerprinting.
     pub secret_bytes: Option<String>,
+}
+
+/// Where a line stops yielding further matches of a secret rule that
+/// already has one there: each item hashes the whole line, so a
+/// generated line of a million tokens would cost the square of its
+/// length.
+const MAX_LINE_MATCHES: usize = 100;
+
+/// The named group that delimits the token of a rule whose pattern
+/// also consumes what ends it: the `regex` crate has no lookahead.
+const TOKEN_GROUP: &str = "token";
+
+/// The first match of a rule at or after byte `from`: the finding, or
+/// None when the entropy gate or the validator rejects the match, and
+/// the offset the next search starts at.
+///
+/// Entropy-gated rule: the candidate is the captured literal when the
+/// pattern captures one, the whole match otherwise. The threshold
+/// adapts to the observed alphabet: a hex alphabet tops out at
+/// log2(16) = 4 bits per character, so a fixed 4.5 would make every
+/// hex key (an AES-256 key in hex, the textbook case) undetectable.
+fn match_from<'a>(
+    compiled: &'a CompiledRule,
+    line: &str,
+    from: usize,
+) -> Option<(Option<LineMatch<'a>>, usize)> {
+    let rule = &compiled.rule;
+    let regex = compiled.regex();
+    let delimited = regex.capture_names().flatten().any(|n| n == TOKEN_GROUP);
+    // The whole match, the token group, and the captured literal.
+    let (whole, token, captured) =
+        if delimited || rule.min_entropy.is_some() || rule.validate.is_some() {
+            let captures = regex.captures_at(line, from)?;
+            let captured = if rule.validate.is_some() {
+                captures.get(1)
+            } else {
+                captures.iter().skip(1).flatten().last()
+            };
+            (captures.get(0)?, captures.name(TOKEN_GROUP), captured)
+        } else {
+            (regex.find_at(line, from)?, None, None)
+        };
+    // What follows a token is not part of the match: it may start the
+    // next one.
+    let resume = token.map_or(whole.end(), |t| t.end());
+    let span = token.unwrap_or(whole);
+    let value = token.or(captured).unwrap_or(whole);
+    let literal = value.as_str();
+    if let Some(min_entropy) = rule.min_entropy {
+        let threshold = if literal.bytes().all(|b| b.is_ascii_hexdigit()) {
+            min_entropy.min(3.2)
+        } else {
+            min_entropy
+        };
+        if literal.chars().count() < 16 || shannon_entropy(literal) < threshold {
+            return Some((None, resume));
+        }
+    } else if let Some(validator) = rule.validate
+        && (captured.is_none() || !validator.accepts(literal))
+    {
+        return Some((None, resume));
+    }
+    let gated = rule.min_entropy.is_some() || rule.validate.is_some();
+    let secret = rule.secret.then(|| {
+        (
+            rule.kind.clone().unwrap_or_else(|| "secret".to_string()),
+            literal.chars().count() as u32,
+        )
+    });
+    // The gated rules and the token formats hand their bytes over for
+    // the salted fingerprint.
+    let secret_bytes =
+        (gated || delimited || (rule.secret && rule.line_only)).then(|| literal.to_string());
+    let line_match = LineMatch {
+        rule: compiled,
+        column: line[..span.start()].chars().count() + 1,
+        span: (span.start(), span.end()),
+        value: (value.start(), value.end()),
+        excerpt: if gated {
+            String::new()
+        } else {
+            span.as_str().chars().take(80).collect()
+        },
+        secret,
+        secret_bytes,
+    };
+    Some((Some(line_match), resume))
 }
 
 /// The matching engine: rules are bucketed by language, and every
@@ -1347,8 +1437,9 @@ impl Engine {
     }
 
     /// Match one line of `language` code. Returns one `LineMatch` per
-    /// matching rule id; the column is 1-based and counted in
-    /// characters. Comment lines are filtered by the caller. Secret
+    /// matching rule id, one per match for a secret rule (up to
+    /// [`MAX_LINE_MATCHES`] on a line); the column is 1-based and
+    /// counted in characters. Comment lines are filtered by the caller. Secret
     /// rules yield redacted evidence and no excerpt; entropy-gated
     /// rules yield only when the captured literal is random enough.
     pub fn scan_line(&self, language: &str, line: &str) -> Vec<LineMatch<'_>> {
@@ -1359,110 +1450,26 @@ impl Engine {
             if !filter.is_candidate(index, &present) {
                 continue;
             }
-            if let Some(min_entropy) = compiled.rule.min_entropy {
-                // Entropy-gated rule: the candidate is the
-                // captured literal when the pattern captures one,
-                // the whole match otherwise. The threshold adapts
-                // to the observed alphabet: a hex alphabet tops
-                // out at log2(16) = 4 bits per character, so a
-                // fixed 4.5 would make every hex key (an AES-256
-                // key in hex, the textbook case) undetectable.
-                let Some(captures) = compiled.regex().captures(line) else {
-                    continue;
-                };
-                let literal = captures
-                    .iter()
-                    .skip(1)
-                    .flatten()
-                    .last()
-                    .map(|m| m.as_str())
-                    .unwrap_or_else(|| captures.get(0).map(|m| m.as_str()).unwrap_or_default());
-                if literal.chars().count() < 16 {
-                    continue;
+            // A secret rule reports every non-overlapping match: two
+            // credentials on one line are two secrets. Any other rule
+            // states one fact per line, and only a validated one
+            // looks past a rejected match.
+            let mut from = 0;
+            while let Some((line_match, resume)) = match_from(compiled, line, from) {
+                let reads_on = compiled.rule.secret
+                    || (line_match.is_none() && compiled.rule.validate.is_some());
+                // The cap counts the secrets of the whole line, and is
+                // tested before the insertion: never more than the cap.
+                let secrets = out.iter().filter(|m| m.secret.is_some()).count();
+                if compiled.rule.secret && line_match.is_some() && secrets >= MAX_LINE_MATCHES {
+                    break;
                 }
-                let threshold = if literal.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    min_entropy.min(3.2)
-                } else {
-                    min_entropy
-                };
-                if shannon_entropy(literal) < threshold {
-                    continue;
+                out.extend(line_match);
+                let full = compiled.rule.secret && secrets + 1 >= MAX_LINE_MATCHES;
+                if !reads_on || full || resume <= from {
+                    break;
                 }
-                let column = captures
-                    .get(0)
-                    .map(|m| line[..m.start()].chars().count() + 1)
-                    .unwrap_or(1);
-                let secret = if compiled.rule.secret {
-                    Some((
-                        compiled
-                            .rule
-                            .kind
-                            .clone()
-                            .unwrap_or_else(|| "secret".to_string()),
-                        literal.chars().count() as u32,
-                    ))
-                } else {
-                    None
-                };
-                out.push(LineMatch {
-                    rule: compiled,
-                    column,
-                    span: captures
-                        .get(0)
-                        .map(|m| (m.start(), m.end()))
-                        .unwrap_or((0, 0)),
-                    excerpt: String::new(),
-                    secret,
-                    secret_bytes: Some(literal.to_string()),
-                });
-            } else if let Some(validator) = compiled.rule.validate {
-                let found = compiled.regex().captures_iter(line).find_map(|captures| {
-                    let literal = captures.get(1)?.as_str();
-                    validator
-                        .accepts(literal)
-                        .then(|| (captures.get(0), literal))
-                });
-                let Some((Some(m), literal)) = found else {
-                    continue;
-                };
-                out.push(LineMatch {
-                    rule: compiled,
-                    column: line[..m.start()].chars().count() + 1,
-                    span: (m.start(), m.end()),
-                    excerpt: String::new(),
-                    secret: Some((
-                        compiled
-                            .rule
-                            .kind
-                            .clone()
-                            .unwrap_or_else(|| "secret".to_string()),
-                        literal.chars().count() as u32,
-                    )),
-                    secret_bytes: Some(literal.to_string()),
-                });
-            } else if let Some(m) = compiled.regex().find(line) {
-                let column = line[..m.start()].chars().count() + 1;
-                let excerpt: String = m.as_str().chars().take(80).collect();
-                let secret = if compiled.rule.secret {
-                    Some((
-                        compiled
-                            .rule
-                            .kind
-                            .clone()
-                            .unwrap_or_else(|| "secret".to_string()),
-                        m.as_str().chars().count() as u32,
-                    ))
-                } else {
-                    None
-                };
-                out.push(LineMatch {
-                    rule: compiled,
-                    column,
-                    span: (m.start(), m.end()),
-                    excerpt,
-                    secret,
-                    secret_bytes: None,
-                });
+                from = resume;
             }
         }
         out
@@ -1533,6 +1540,7 @@ impl Engine {
                         rule: compiled,
                         column,
                         span: (m.start(), m.end()),
+                        value: (m.start(), m.end()),
                         excerpt,
                         secret: None,
                         secret_bytes: None,
@@ -1573,6 +1581,7 @@ impl Engine {
                         rule: compiled,
                         column,
                         span: (m.start(), m.end()),
+                        value: (m.start(), m.end()),
                         excerpt,
                         secret: None,
                         secret_bytes: None,
@@ -1617,6 +1626,7 @@ impl Engine {
                         rule: compiled,
                         column,
                         span: (m.start(), m.end()),
+                        value: (m.start(), m.end()),
                         excerpt,
                         secret: None,
                         secret_bytes: None,

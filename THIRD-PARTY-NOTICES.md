@@ -32,7 +32,7 @@ Phase 1: `clap`, `serde`, `serde_json`, `thiserror` (MIT or Apache-2.0). Phase 5
 
 ## Method credits
 
-The hardcoded-secret rules follow the method of [gitleaks](https://github.com/gitleaks/gitleaks) (MIT): a named-assignment pattern combined with a randomness (entropy) check on the captured literal. The token-format rules of `crates/core/rules/secrets.toml` that name gitleaks in their source comment are adapted from its rule set at tag v8.28.0 (`config/gitleaks.toml`); no gitleaks code is redistributed. The credit is repeated in the specification.
+The hardcoded-secret rules follow the method of [gitleaks](https://github.com/gitleaks/gitleaks) (MIT): a named-assignment pattern combined with a randomness (entropy) check on the captured literal. The token-format rules of `crates/core/rules/secrets.toml` that name gitleaks in their source comment are adapted from its rule set at tag v8.28.0 (`config/gitleaks.toml`). No gitleaks source file is compiled or redistributed. Nine rules adapt its patterns, and each names the upstream rule it comes from in its source comment; the MIT license below covers those patterns. The credit is repeated in the specification.
 
 Gitleaks license, reproduced for the adapted patterns:
 
