@@ -1,6 +1,6 @@
 //! Sink-driven detection: parameter role x value provenance
-//! (docs/arbitration-sink-provenance.md), behind the non-default
-//! `sink` feature. The API signature table
+//! (docs/arbitration-sink-provenance.md), behind the `sink`
+//! feature, on by default. The API signature table
 //! (`crates/core/data/api_roles.toml`) assigns a cryptographic role
 //! to the parameters and receivers of the main crypto APIs of the
 //! ten ecosystems; the provenance classifier says what each value is
