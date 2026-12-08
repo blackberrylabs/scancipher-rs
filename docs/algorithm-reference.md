@@ -95,7 +95,7 @@ Aliases per ecosystem: generic 265, openssl 104, java 103, python 101, ssh 58, r
 
 ## The coverage gate
 
-`crates/core/tests/reference_coverage.rs` scans `corpus/reference-aliases`, one code line per alias per ecosystem generated from the table by `scripts/make_reference_alias_corpus.py`. An alias is detected when its line carries a finding of the expected category. The test runs in the default build and is compiled out without the `tree` feature.
+`crates/core/tests/reference_coverage.rs` scans `corpus/reference-aliases`, one code line per alias per ecosystem generated from the table by `scripts/make_reference_alias_corpus.py`. An alias is detected when its line carries a finding of the expected category whose `algorithm` is the row's canonical name or one of its aliases, ignoring case and separators. The gate asks for detection by something that names the algorithm, not by a given rule: removing one rule passes when another still reports the line under a name of the row. The test runs in the default build and is compiled out without the `tree` feature.
 
 The aliases that are not detected are listed in `crates/core/tests/reference_coverage_allow.toml`, grouped under one reason per group. Some groups are real gaps, some deliberate precision gates, and some come from the generated line itself (invalid code, or the name placed in the wrong API); the reason says which. The gate fails:
 

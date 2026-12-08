@@ -1,5 +1,6 @@
 # Aliases of crates/core/data/algorithms.toml that the engine does not
-# report on their corpus/reference-aliases line, grouped by cause.
+# report under one of their row's names on their
+# corpus/reference-aliases line, grouped by cause.
 # Read by crates/core/tests/reference_coverage.rs, which fails in both
 # directions: when an alias outside this list is no longer reported,
 # and when a listed one becomes reported (delete it, the list only
@@ -11,6 +12,30 @@
 "Math.random" = "Only listed as a generic name, which the corpus generator writes into a Python file; JavaScript uses are reported by the RND-JS rule."
 "brainpoolP256r1" = "Category `ok` row: the token layer skips it and no rule matches the generated lines."
 "FRP256v1" = "Category `ok` row: the token layer skips it and no rule matches the generated lines."
+"Twofish" = "Reported only under the mode (CBC)."
+"Camellia" = "Reported only under the mode (CBC)."
+"ARIA" = "Reported only under the mode (CBC)."
+"Serpent" = "Reported only under the mode (CBC)."
+"AES" = "The only expect line, the bare JCA `AES`, is reported under the mode name `AES-ECB`."
+"SM4" = "Reported only under the mode rules' names (`CBC`, and `AES-ECB` for SM4-ECB)."
+"CFB" = "Its expect lines are compounds, reported under the inner cipher (DES, 3DES)."
+"OFB" = "Its expect line is a compound, reported under the inner cipher (IDEA)."
+"AES-CBC-HMAC" = "Its only expect line is reported under the inner HMAC-SHA1."
+"DES-crypt" = "Reported only under the inner cipher (DES)."
+"Composite-ML-DSA" = "Reported only under the ML-DSA component."
+"SecP256r1MLKEM768" = "Reported only under the ML-KEM component or as X25519MLKEM768."
+"ML-DSA-44" = "Reported only under the family name ML-DSA."
+"ML-DSA-87" = "Reported only under the family name ML-DSA."
+"ML-KEM-512" = "Reported only under the family name ML-KEM."
+"ML-KEM-1024" = "Reported only under the family name ML-KEM."
+"secp112r1" = "Reported only under the family name ECC."
+"secp128r1" = "Reported only under the family name ECC."
+"secp160r1" = "Reported only under the family name ECC."
+"secp256r1" = "Reported only under the family name ECC."
+"secp384r1" = "Reported only under the family name ECC."
+"secp521r1" = "Reported only under the family name ECC."
+"brainpoolP160r1" = "Reported only under the family name ECC."
+"secp256k1" = "Reported only as ECC, or ECDSA for ES256K."
 
 [[group]]
 reason = "Curve rows are category `ok` (only `pqc` marks them vulnerable): the token layer skips `ok` rows and no rule matches the generated line."
@@ -83,8 +108,6 @@ aliases = [
 [[group]]
 reason = "Bare `rsa`, `ec` and `rc2` are ambiguous words that need a crypto signal in the same identifier or call, which the generated line does not carry."
 aliases = [
-    "java:RSA",
-    "openssl:RSA",
     "python:RSA",
     "rust:rsa",
     "generic:RSA",
@@ -128,8 +151,10 @@ aliases = [
 ]
 
 [[group]]
-reason = "Corpus artifact: the generator places the name in the wrong API or language (e.g. a Cipher name in `Signature.getInstance`, a JavaScript name in a Python file); the proper use is reported."
+reason = "Corpus artifact: the generator places the name in the wrong API or language (`java:RSA` is a Cipher name in `Signature.getInstance`, `openssl:RSA` a public-key name given to the symmetric `openssl_encrypt`, where `encrypt` does not make a string `RSA` count; also a JavaScript name in a Python file); the name in its proper API is reported."
 aliases = [
+    "java:RSA",
+    "openssl:RSA",
     "java:RSA/ECB/PKCS1Padding",
     "java:EC",
     "c:RSA_generate_key_ex",
@@ -173,4 +198,163 @@ aliases = [
 reason = "A bare hash-format prefix with no letters: the token layer derives no spelling from digits and punctuation."
 aliases = [
     "generic:$1$",
+]
+
+[[group]]
+reason = "Reported only under the mode: the CBC-NO-MAC hint names `CBC`, and the ECB rules name `AES-ECB`, whatever the cipher on the line."
+aliases = [
+    "java:AES",
+    "ssh:twofish-cbc",
+    "ssh:twofish128-cbc",
+    "ssh:twofish256-cbc",
+    "openssl:CAMELLIA-128-CBC",
+    "openssl:CAMELLIA-256-CBC",
+    "openssl:ARIA-128-CBC",
+    "generic:aria-128-cbc",
+    "openssl:SM4-CBC",
+    "openssl:SM4-ECB",
+    "ssh:serpent128-cbc",
+    "ssh:serpent256-cbc",
+]
+
+[[group]]
+reason = "Reported only under one algorithm of a compound name (inner cipher or hash, hybrid or composite component, the signature using the curve), not under the row's."
+aliases = [
+    "java:HmacMD5",
+    "ruby:OpenSSL::HMAC('MD5')",
+    "generic:HMAC-MD5",
+    "generic:HmacMD5",
+    "openssl:DES-CFB",
+    "dotnet:3DES-CFB8",
+    "openssl:IDEA-OFB",
+    "openssl:AES-128-CBC-HMAC-SHA1",
+    "ssh:ssh-mldsa44-ed25519",
+    "ssh:ssh-mldsa87-p384",
+    "generic:Composite-ML-DSA",
+    "ssh:mlkem768x25519-sha256",
+    "ssh:mlkem768nistp256-sha256",
+    "generic:DES-crypt",
+    "jose:ES256K",
+]
+
+[[group]]
+reason = "Reported only under a family name (`ECC`, `ECDH`, `ML-KEM`, `ML-DSA`, `RSA`), not under the parameter set, curve or scheme of the row."
+aliases = [
+    "java:SHA256withRSA",
+    "java:MD5withRSA",
+    "java:SHA1withRSA",
+    "python:PKCS1_v1_5",
+    "jose:RS256",
+    "jose:RS384",
+    "jose:RS512",
+    "dotnet:RSASignaturePadding.Pkcs1",
+    "python:padding.PSS",
+    "python:pss.new",
+    "jose:PS256",
+    "jose:PS384",
+    "jose:PS512",
+    "dotnet:RsaSsaPssSha256",
+    "dotnet:RSASignaturePadding.Pss",
+    "java:RSA/ECB/OAEPWithSHA-256AndMGF1Padding",
+    "python:PKCS1_OAEP",
+    "python:padding.OAEP",
+    "jose:ML-DSA-44",
+    "ssh:ssh-mldsa-44",
+    "generic:ML-DSA-44",
+    "jose:ML-DSA-87",
+    "ssh:ssh-mldsa-87",
+    "generic:ML-DSA-87",
+    "go:ecdh.X448",
+    "ssh:mlkem512-sha256",
+    "generic:ML-KEM-512",
+    "generic:MLKEM512",
+    "ssh:mlkem1024nistp384-sha384",
+    "generic:ML-KEM-1024",
+    "generic:MLKEM1024",
+    "java:secp112r1",
+    "java:secp112r2",
+    "openssl:secp112r1",
+    "openssl:secp112r2",
+    "dotnet:nistP112",
+    "generic:secp112r1",
+    "generic:secp112r2",
+    "java:secp128r1",
+    "java:secp128r2",
+    "openssl:secp128r1",
+    "openssl:secp128r2",
+    "dotnet:nistP128",
+    "generic:secp128r1",
+    "generic:secp128r2",
+    "java:secp160r1",
+    "java:secp160r2",
+    "java:secp160k1",
+    "openssl:secp160r1",
+    "openssl:secp160r2",
+    "dotnet:nistP160",
+    "generic:secp160r1",
+    "generic:secp160r2",
+    "java:secp192r1",
+    "java:secp192k1",
+    "openssl:prime192v1",
+    "openssl:secp192r1",
+    "go:elliptic.P192",
+    "dotnet:nistP192",
+    "dotnet:P192SigningKey",
+    "c:MBEDTLS_ECP_DP_SECP192R1",
+    "generic:secp192r1",
+    "generic:prime192v1",
+    "generic:nistP192",
+    "go:elliptic.P224",
+    "java:secp256r1",
+    "openssl:prime256v1",
+    "go:elliptic.P256",
+    "python:secp256r1",
+    "node:prime256v1",
+    "dotnet:nistP256",
+    "c:MBEDTLS_ECP_DP_SECP256R1",
+    "generic:secp256r1",
+    "generic:prime256v1",
+    "generic:nistP256",
+    "go:elliptic.P384",
+    "go:elliptic.P521",
+    "java:secp256k1",
+    "openssl:secp256k1",
+    "python:secp256k1",
+    "jose:secp256k1",
+    "generic:secp256k1",
+    "java:brainpoolP160r1",
+    "generic:brainpoolP160r1",
+]
+
+[[group]]
+reason = "Reported only under a label that is no algorithm of the row (`JWT / JOSE`, `liboqs`, `rand`, `random`)."
+aliases = [
+    "jose:ES384",
+    "jose:ES512",
+    "jose:EdDSA",
+    "jose:Ed25519",
+    "c:OQS LMS",
+    "c:OQS XMSS",
+    "c:mt19937",
+    "generic:srand(time(NULL))",
+]
+
+[[group]]
+reason = "Reported only under a related or wrong algorithm name, by a rule or sink that covers several (e.g. `RSA` for Ruby `PKey::DH`, `X25519` for X448, `ECC` for `SHA256withDSA`)."
+aliases = [
+    "java:SHA256withDSA",
+    "ruby:OpenSSL::PKey::DSA",
+    "dotnet:DSACryptoServiceProvider",
+    "ruby:OpenSSL::PKey::EC",
+    "ruby:OpenSSL::PKey::EC::DSA",
+    "dotnet:ECDsaCng",
+    "ruby:OpenSSL::PKey::DH",
+    "php:sodium_crypto_box",
+    "dotnet:ECDiffieHellman",
+    "dotnet:ECDiffieHellmanCng",
+    "dotnet:ECDiffieHellman.Create",
+    "java:X448",
+    "python:X448PrivateKey",
+    "generic:SecP256r1MLKEM768",
+    "generic:secp256r1mlkem768",
 ]

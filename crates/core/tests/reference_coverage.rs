@@ -15,7 +15,13 @@
 //!   (the corpus was not regenerated).
 //!
 //! An alias counts as reported when its line carries a finding of the
-//! labeled category. The aliases the corpus labels clean are sound
+//! labeled category whose `algorithm` names the row: equal to the
+//! row's canonical name or to one of its aliases, in any ecosystem,
+//! after [`normalized`]. A finding that only names the mode, a family,
+//! a component or another algorithm does not count. The contract is
+//! "detected by something that names this algorithm", not "by this
+//! rule": the gate stays green when one rule disappears and another
+//! still reports the line under a name of the row. The aliases the corpus labels clean are sound
 //! algorithms that must stay silent (precision, pinned by
 //! `reference_aliases.rs`); only an `ok` row may consist of those
 //! alone. The token layer is part of the expected coverage, so the
@@ -80,6 +86,18 @@ struct Group {
     aliases: Vec<String>,
 }
 
+/// The comparison form of an algorithm name: ASCII letters and digits
+/// in lower case, plus the `+` that distinguishes `SPHINCS+`. Case,
+/// spaces and separators (`-`, `_`, `.`, `/`, `:`) carry no meaning
+/// here (`SHA-1`, `sha1`). Whole names are compared, never substrings:
+/// `ECC` does not name `secp256r1`, nor `ML-KEM` `ML-KEM-512`.
+fn normalized(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '+')
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
 /// The `ecosystem:alias` key of the allow list and of the messages.
 fn key(ecosystem: &str, alias: &str) -> String {
     format!("{ecosystem}:{alias}")
@@ -97,6 +115,13 @@ fn every_reference_alias_is_reported_or_allow_listed() {
 
     let mut problems: Vec<String> = Vec::new();
 
+    for (row, reason) in &allow.unreached_rows {
+        assert!(
+            !reason.trim().is_empty() && !reason.contains('\n'),
+            "unreached_rows.{row} carries a one-line reason"
+        );
+    }
+
     let mut allowed: BTreeSet<&str> = BTreeSet::new();
     for group in &allow.group {
         assert!(
@@ -111,14 +136,26 @@ fn every_reference_alias_is_reported_or_allow_listed() {
     }
 
     let report = scan_repo(&root, &ScanOptions::default()).expect("the corpus scans");
-    let found: BTreeSet<(&str, u32, &str)> = report
-        .items
+    // The algorithm names reported per (file, line, category).
+    let mut found: BTreeMap<(&str, u32, &str), BTreeSet<String>> = BTreeMap::new();
+    for item in &report.items {
+        if let Location::Code { file, line, .. } = &item.location {
+            found
+                .entry((file.as_str(), *line, item.category.as_str()))
+                .or_default()
+                .insert(normalized(&item.algorithm));
+        }
+    }
+    // The names of each row: its canonical and all its aliases.
+    let names: BTreeMap<&str, BTreeSet<String>> = table
+        .algorithm
         .iter()
-        .filter_map(|item| match &item.location {
-            Location::Code { file, line, .. } => {
-                Some((file.as_str(), *line, item.category.as_str()))
-            }
-            Location::Network { .. } => None,
+        .map(|row| {
+            let names = std::iter::once(&row.canonical)
+                .chain(row.aliases.values().flatten())
+                .map(|name| normalized(name))
+                .collect();
+            (row.canonical.as_str(), names)
         })
         .collect();
 
@@ -126,7 +163,11 @@ fn every_reference_alias_is_reported_or_allow_listed() {
     let mut reported: BTreeMap<String, bool> = BTreeMap::new();
     let mut rows: BTreeMap<&str, bool> = BTreeMap::new();
     for expect in &labels.expect {
-        let hit = found.contains(&(expect.file.as_str(), expect.line, expect.category.as_str()));
+        let row_names = names.get(expect.algorithm.as_str());
+        let hit = found
+            .get(&(expect.file.as_str(), expect.line, expect.category.as_str()))
+            .zip(row_names)
+            .is_some_and(|(reported, row)| !reported.is_disjoint(row));
         *reported
             .entry(key(&expect.ecosystem, &expect.alias))
             .or_insert(true) &= hit;
