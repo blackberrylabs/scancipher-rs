@@ -92,3 +92,8 @@ unsafe_code = "forbid"
 [profile.release]
 lto = "thin"
 strip = true
+
+[profile.dev]
+# Line tables only: backtraces keep file and line, and a fresh test
+# build of the workspace drops from 10 GB to 5.9 GB (2026-12-08).
+debug = "line-tables-only"
