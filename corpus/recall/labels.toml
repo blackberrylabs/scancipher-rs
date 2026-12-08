@@ -2716,14 +2716,14 @@ line = 63
 file = "go/legacy_algo.go"
 line = 64
 
-# go/manual_ecb.go (clean)
-[[clean]]
+# go/manual_ecb.go: ModernSeal seals with a never-filled zero GCM
+# nonce reused on every call (relabeled 2026-12-08 after review: the
+# zero nonce is born on line 41; line 42, the Seal call, is neutral).
+[[expect]]
 file = "go/manual_ecb.go"
 line = 41
-
-[[clean]]
-file = "go/manual_ecb.go"
-line = 42
+category = "weak-iv"
+algorithm = "zero-nonce"
 
 # java/LegacyCrypto.java (clean)
 [[clean]]
