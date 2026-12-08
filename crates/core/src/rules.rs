@@ -656,7 +656,7 @@ fn is_password(text: &str) -> bool {
     // One bare word, or one character repeated, is not a password.
     let varied = text.chars().any(|c| !c.is_alphabetic())
         || (text.chars().any(char::is_lowercase) && text.chars().skip(1).any(char::is_uppercase));
-    varied && text.chars().any(|c| Some(c) != text.chars().next())
+    varied && text.chars().any(|c| !text.starts_with(c))
 }
 
 /// Standard base64, padding optional; None for anything else.
