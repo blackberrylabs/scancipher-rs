@@ -3,7 +3,9 @@
 //!
 //! Every received path is canonicalized - symlink resolution
 //! included - before the check, and anything that resolves outside
-//! the allowed roots is refused. The allowed roots are the working
+//! the allowed roots is refused, with one message whether the target
+//! exists or not: a refusal says nothing about the disk outside the
+//! roots. The allowed roots are the working
 //! directory at server startup (the project the assistant opened)
 //! plus any root listed in `SCANCIPHER_MCP_ALLOW`, the explicit
 //! opt-in for targets outside the project.
@@ -15,7 +17,7 @@
 //! typo like `config.py` never triggers a DNS lookup. A broken
 //! symlink is refused as a path.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Environment variable extending the allowed roots: a path list
 /// (platform separator), each entry an additional scan root.
@@ -122,6 +124,23 @@ impl PathPolicy {
         Ok(Self::new(project_dir, roots))
     }
 
+    /// The allowed root holding a resolved path.
+    fn root_of(&self, path: &Path) -> Option<&PathBuf> {
+        self.allowed_roots
+            .iter()
+            .find(|root| path.starts_with(root))
+    }
+
+    /// The refusal of a path that does not exist: the policy first,
+    /// judged on where the path would lead.
+    fn missing(&self, path: &Path, given: &str) -> PolicyError {
+        if self.root_of(&leads_to(path, 0)).is_some() {
+            PolicyError::PathNotFound(given.to_string())
+        } else {
+            PolicyError::OutsideProject(given.to_string())
+        }
+    }
+
     /// Resolve a received target. Path checks come first: a target
     /// that exists on disk is a path, whatever it looks like; a
     /// target that does not exist and carries a path separator is a
@@ -138,13 +157,10 @@ impl PathPolicy {
         if path.exists() {
             let canonical = std::fs::canonicalize(path)
                 .map_err(|_| PolicyError::NotCanonicalizable(path.display().to_string()))?;
-            let Some(root) = self
-                .allowed_roots
-                .iter()
-                .find(|root| canonical.starts_with(root))
-                .cloned()
-            else {
-                return Err(PolicyError::OutsideProject(canonical.display().to_string()));
+            // The received text, not the canonical path: a symlink's
+            // destination stays unsaid.
+            let Some(root) = self.root_of(&canonical).cloned() else {
+                return Err(PolicyError::OutsideProject(trimmed.to_string()));
             };
             return Ok(ScanTarget::Path {
                 is_file: canonical.is_file(),
@@ -152,11 +168,11 @@ impl PathPolicy {
                 root,
             });
         }
-        if trimmed.contains('/') || trimmed.contains('\\') {
-            return Err(PolicyError::PathNotFound(trimmed.to_string()));
-        }
-        if std::fs::symlink_metadata(path).is_ok() {
-            return Err(PolicyError::PathNotFound(trimmed.to_string()));
+        if trimmed.contains('/')
+            || trimmed.contains('\\')
+            || std::fs::symlink_metadata(path).is_ok()
+        {
+            return Err(self.missing(path, trimmed));
         }
         // An empty or whitespace-carrying target is malformed, not
         // an ambiguous file-or-host: the host parser refuses it as
@@ -169,6 +185,37 @@ impl PathPolicy {
         }
         Err(PolicyError::NotExplicitHost(trimmed.to_string()))
     }
+}
+
+/// Where a path leads, component by component: symlinks followed,
+/// broken ones included, and the parts that do not exist taken as
+/// written.
+fn leads_to(path: &Path, depth: usize) -> PathBuf {
+    let mut out = if path.is_absolute() {
+        PathBuf::new()
+    } else {
+        std::env::current_dir().unwrap_or_default()
+    };
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            part => {
+                out.push(part);
+                if let Ok(real) = std::fs::canonicalize(&out) {
+                    out = real;
+                } else if depth < 8
+                    && let Ok(target) = std::fs::read_link(&out)
+                {
+                    out.pop();
+                    out = leads_to(&out.join(target), depth + 1);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Last labels that make a dotted target a file name, not a host
@@ -324,9 +371,7 @@ mod tests {
         let policy = PathPolicy::new(&project, []);
         assert_eq!(
             policy.resolve(file.to_str().unwrap()).unwrap_err(),
-            PolicyError::OutsideProject(
-                std::fs::canonicalize(&file).unwrap().display().to_string()
-            )
+            PolicyError::OutsideProject(file.display().to_string())
         );
     }
 
@@ -345,9 +390,7 @@ mod tests {
         let through_link = project.join("innocent.py");
         assert_eq!(
             policy.resolve(through_link.to_str().unwrap()).unwrap_err(),
-            PolicyError::OutsideProject(
-                std::fs::canonicalize(&file).unwrap().display().to_string()
-            )
+            PolicyError::OutsideProject(through_link.display().to_string())
         );
     }
 
@@ -357,15 +400,13 @@ mod tests {
     fn traversal_out_of_the_project_is_refused() {
         let project = scratch("traversal");
         let outside = scratch("traversal-outside");
-        let file = write(&outside, "weak.py");
+        write(&outside, "weak.py");
         let name = outside.file_name().unwrap().to_str().unwrap().to_string();
         let escaped = format!("{}/../{name}/weak.py", outside.display());
         let policy = PathPolicy::new(&project, []);
         assert_eq!(
             policy.resolve(&escaped).unwrap_err(),
-            PolicyError::OutsideProject(
-                std::fs::canonicalize(&file).unwrap().display().to_string()
-            )
+            PolicyError::OutsideProject(escaped.clone())
         );
     }
 
@@ -443,10 +484,40 @@ mod tests {
     fn missing_paths_with_separators_are_paths_not_hosts() {
         let project = scratch("missing");
         let policy = PathPolicy::new(&project, []);
+        let inside = project.join("not/here.py");
         assert!(matches!(
-            policy.resolve("/definitely/not/here.py").unwrap_err(),
+            policy.resolve(inside.to_str().unwrap()).unwrap_err(),
             PolicyError::PathNotFound(_)
         ));
+    }
+
+    /// Outside the roots, a missing path and an existing one get the
+    /// same refusal: nothing is said about what is on the disk.
+    #[test]
+    fn missing_paths_outside_the_roots_are_refused_by_policy() {
+        let project = scratch("oracle");
+        let outside = scratch("oracle-outside");
+        write(&outside, "here.py");
+        let policy = PathPolicy::new(&project, []);
+        let mut targets = vec![
+            outside.join("here.py").display().to_string(),
+            outside.join("absent.py").display().to_string(),
+            "../../../etc/passwd".to_string(),
+            "../../../etc/no-such-file".to_string(),
+            format!("{}/sub/../../absent", project.display()),
+        ];
+        #[cfg(unix)]
+        {
+            let link = project.join("dangling.py");
+            std::os::unix::fs::symlink(outside.join("absent.py"), &link).unwrap();
+            targets.push(link.display().to_string());
+        }
+        for target in targets {
+            assert_eq!(
+                policy.resolve(&target).unwrap_err(),
+                PolicyError::OutsideProject(target.clone())
+            );
+        }
     }
 
     /// A bare target that is not on disk is a host only in an
@@ -507,9 +578,7 @@ mod tests {
             let policy = PathPolicy::new(&project, [no_root]);
             assert_eq!(
                 policy.resolve(file.to_str().unwrap()).unwrap_err(),
-                PolicyError::OutsideProject(
-                    std::fs::canonicalize(&file).unwrap().display().to_string()
-                ),
+                PolicyError::OutsideProject(file.display().to_string()),
                 "a no-root entry must not widen the policy"
             );
         }
