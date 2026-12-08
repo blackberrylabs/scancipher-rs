@@ -8,7 +8,7 @@ where they appear.
 
 The blind5 and benchmark figures were measured on rules `2026-12.16`;
 `2026-12.17` corrects the algorithm named by some findings, reports four
-PHP RSA encryption functions it missed and drops the DSA finding raised on
+PHP RSA encryption and decryption functions it missed and drops the DSA finding raised on
 ECDSA and post-quantum names, and was not measured against either set.
 
 The fixes: DSA signatures through the JCA, Ruby `OpenSSL::PKey` classes,

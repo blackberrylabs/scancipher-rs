@@ -126,6 +126,20 @@ fn php_key_type_names_the_generated_key() {
                 "ECC",
             ),
             ("<?php openssl_pkey_new();", "RSA"),
+            (
+                "<?php openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC]);",
+                "ECC",
+            ),
+            // The key type is read in the call's own arguments: a later
+            // mention on the line, or another array key, names nothing.
+            (
+                "<?php $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA]); // curve_name is set per key below",
+                "RSA",
+            ),
+            (
+                "<?php openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_DSA, 'note' => OPENSSL_KEYTYPE_EC]);",
+                "DSA",
+            ),
         ],
     );
 }
@@ -235,6 +249,7 @@ fn rust_paths_are_named() {
                 "let f = p256::ecdh::EphemeralSecret::random(&mut rng);",
                 "ECDH",
             ),
+            ("let g = P256::EphemeralSecret::random(&mut rng);", "ECDH"),
         ],
     );
 }

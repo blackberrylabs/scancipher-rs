@@ -224,7 +224,7 @@ analysis = "discrimination"
 suppress_in = ["string", "comment"]
 
 [[rule.variant]]
-pattern = '''\b(?:p256|p384|p521|k256)::(?:\w+::)*(?:EphemeralSecret|StaticSecret)$'''
+pattern = '''(?i)\b(?:p256|p384|p521|k256)::(?:\w+::)*(?:EphemeralSecret|StaticSecret)$'''
 algorithm = "ECDH"
 title = "ECDH key agreement"
 recommendation = "ECDH key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
@@ -537,13 +537,13 @@ migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
 [[rule.variant]]
 pattern = '''(?i)openssl_(?:public|private)_(?:en|de)crypt\s*\($'''
 algorithm = "RSA"
-title = "RSA public-key encryption through PHP OpenSSL"
+title = "RSA encryption or decryption through PHP OpenSSL"
 recommendation = "RSA encryption falls to a quantum adversary, and traffic recorded today can be decrypted later. Move to an ML-KEM hybrid."
 replacement = "ML-KEM hybrid X25519MLKEM768"
 migration = "ML-KEM hybrid X25519MLKEM768 (exchange)"
 
 [[rule.variant]]
-pattern = '''(?i)openssl_pkey_new\s*\(.*(?:OPENSSL_KEYTYPE_EC\b|\bcurve_name\b)'''
+pattern = '''(?i)openssl_pkey_new\s*\([^)]*(?:private_key_type['"]\s*=>\s*OPENSSL_KEYTYPE_EC\b|['"]curve_name['"]\s*=>)'''
 whole_line = true
 algorithm = "ECC"
 title = "Elliptic curve key through PHP openssl_pkey_new"
@@ -552,7 +552,7 @@ replacement = "ML-DSA-65"
 migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
 
 [[rule.variant]]
-pattern = '''(?i)openssl_pkey_new\s*\(.*OPENSSL_KEYTYPE_DSA\b'''
+pattern = '''(?i)openssl_pkey_new\s*\([^)]*private_key_type['"]\s*=>\s*OPENSSL_KEYTYPE_DSA\b'''
 whole_line = true
 algorithm = "DSA"
 title = "DSA key through PHP openssl_pkey_new"
@@ -561,7 +561,7 @@ replacement = "ML-DSA-65"
 migration = "ML-DSA-65"
 
 [[rule.variant]]
-pattern = '''(?i)openssl_pkey_new\s*\(.*OPENSSL_KEYTYPE_DH\b'''
+pattern = '''(?i)openssl_pkey_new\s*\([^)]*private_key_type['"]\s*=>\s*OPENSSL_KEYTYPE_DH\b'''
 whole_line = true
 algorithm = "DH"
 title = "Diffie-Hellman key through PHP openssl_pkey_new"

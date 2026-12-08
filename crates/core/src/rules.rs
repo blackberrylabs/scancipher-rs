@@ -73,6 +73,9 @@ pub struct VariantSpec {
     pub replacement: String,
     #[serde(default)]
     pub migration: Option<String>,
+    // A variant carries no alternatives: the rule's list targets the
+    // rule's own algorithm, so a finding named by a variant reports
+    // none rather than the wrong ones.
     #[serde(skip)]
     regex: std::sync::OnceLock<Regex>,
 }
