@@ -86,7 +86,7 @@ Content: optimization on the load corpus, speed non-regression guard on a pinned
 
 Exit criteria: the specification's performance target is met on the load corpus, the number is published, and the non-regression guard protects it; every published archive passes its signature verification and the macOS bundle passes notarization on a fresh machine; `cargo install scancipher-rs` installs the CLI from crates.io; `cargo-audit` reports no known vulnerability at tag time. (As originally written; the adaptations decided during the phase follow immediately below, and phase 9 carries the deferred parts.)
 
-Adaptations decided with the owner during the phase (December 2026, arbitrations written into specification section 11): no Apple Developer ID account exists, so notarization is deferred - the macOS CLI archive ships un-notarized with the Gatekeeper consequence stated in the README, and no `.app` bundle ships with v0.1.0 (the desktop application builds from source; phase 8 restyled it); the crates.io publication and the `v0.1.0` tag are deferred to the owner's own audit of the software - the package contents and the publish order (`scancipher-core`, `scancipher-mcp`, `scancipher-rs`) are verified by dry-runs, and `docs/release.md` is the runbook. The signature criterion is met as: the signing and verification path is real, complete (a release directory verifies as a whole or not at all) and pinned by a CI test on a committed signed fixture; the crates.io criterion is met as: prepared and verified by dry-run, execution deferred.
+Adaptations decided with the owner during the phase (December 2026, arbitrations written into specification section 11): no Apple Developer ID account exists, so notarization is deferred - the macOS CLI archive ships un-notarized with the Gatekeeper consequence stated in the README, and no `.app` bundle ships with v0.1.0 (the desktop application builds from source; phase 8 restyled it); the crates.io publication and the `v0.1.0` tag are deferred to the owner's own audit of the software - the package contents and the publish order (`scancipher-core`, `scancipher-mcp`, `scancipher-rs`; superseded in phase 9: the MCP server is a module of `scancipher-rs`, so two crates are published) are verified by dry-runs, and `docs/release.md` is the runbook. The signature criterion is met as: the signing and verification path is real, complete (a release directory verifies as a whole or not at all) and pinned by a CI test on a committed signed fixture; the crates.io criterion is met as: prepared and verified by dry-run, execution deferred.
 
 ## Phase 8: interface finishing (decided at the end of phase 7)
 
@@ -118,6 +118,8 @@ Part of the second taxonomy round above, deliberately not fixed before 0.1.0:
 - A line of 10 MB holding 100 secrets costs about 1.8 s: each finding redacts the whole line again.
 - The CLI does not build without the `tree` feature; `fuzz/Cargo.lock` is stale.
 - No cross-file constant resolution; closure parameters do not shadow constants.
+- No analysis across function calls: a weak value passed as an argument to another function is not followed.
+- An algorithm or a key size read from a configuration map, an enum or an options object is not resolved.
 
 ## Known risks and fallbacks
 

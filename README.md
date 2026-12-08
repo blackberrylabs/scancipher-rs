@@ -6,9 +6,9 @@ The same engine has four front doors: a command line for scripts and CI, an MCP 
 
 ![Report view of the desktop application](docs/screenshots/report.png)
 
-*The report view after dropping the sample corpus. The quantum block states the exposure of the target, the filter bar counts the findings per severity, and the table lists one row per finding with its rule, its algorithm and its file and line.*
+*The report view after dropping the blind5 evaluation corpus (30 source files in ten languages). The quantum block states the exposure of the target, the filter bar counts the findings per severity, and the table lists one row per finding with its rule, its algorithm and its file and line.*
 
-Status: phases 1 to 8 built. Phases 1 to 7 closed on external review, phase 8 closed on its own measurements ([docs/phase8-verification.md](docs/phase8-verification.md)). The syntax-tree track that followed is built through its phases, and the token-semantic layer ([docs/arbitration-token-semantics.md](docs/arbitration-token-semantics.md)) joined it as the union engine: the regex rules, plus syntax-tree confirmation, plus the algorithm-token layer reading the sourced algorithm reference. The performance freeze is measured below, and the recall figure the engine will publish comes from a fresh blind corpus (blind4), written independently of the rules and measured once. After that: the owner's audit of the software, then the `v0.1.0` release.
+Status: phases 1 to 7 closed on external review, phase 8 on its own measurements ([docs/phase8-verification.md](docs/phase8-verification.md)). Phase 9, the owner's audit, has measured the engine it leaves behind: 70.4% recall on a blind corpus written for one measurement and run once, plus four public benchmarks ([Detection, measured](#detection-measured)). Next is the `v0.1.0` release.
 
 ## What it answers
 
@@ -20,7 +20,7 @@ Nothing in the report leaves without a replacement target: ML-KEM for key exchan
 
 ## What it finds
 
-118 rules in ten families (116 active under the default profile, two more under the French RGS profile):
+138 rules in ten families (136 active under the default profile, two more under the French RGS profile):
 
 - broken algorithms (MD5, SHA-1, DES) and deprecated ones (RC4, ECB);
 - undersized keys and weak elliptic curves;
@@ -207,7 +207,19 @@ The corpus is padded with repeated code lines rather than comments, so the match
 
 The same measure runs on every push on a pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted), on the same default-feature build, so the guard measures the tree pass: across six runs before the pass it scanned 100,000 files in 5.1 to 6.4 s, and the pass adds parse work confined to about one percent of the corpus - the guard's floor stays at 60 s, twice the specification target, with the same margin. The guard job asserts that the report says 100,000 files scanned before it looks at the clock, because a regression that skips files would otherwise read as speed.
 
-No recall percentage is published yet. The corpora measured during development (the labeled corpus, blind, blind2, blind3, the holdouts) are development sets the rules and the token layer were tuned against; the figure the engine will publish comes from the blind4 corpus, written independently of the rules and measured once, after which it replaces every development number.
+## Detection, measured
+
+Measured on 2026-12-08, rules `2026-12.16` frozen before either run. Method and analysis: [docs/phase9-verification.md](docs/phase9-verification.md).
+
+| Corpus | Recall | Precision |
+|---|---|---|
+| blind5: 30 source files, ten languages, written without access to the rules, run once | 394/560 (70.4%) | 196 of 223 clean lines untouched (87.9%) |
+| CamBench_Cap (Java), file level | 193/250 (77.2%) | 52.0%, almost all in its flow-sensitivity cases |
+| CryptoAPI-Bench (Java) | 87/156 (55.8%) | 97.6% |
+| Juliet Java 1.3, crypto CWEs | 136/194 (70.1%) | 100% |
+| Juliet C/C++ 1.3, crypto CWEs | 126/238 (52.9%) | 100% |
+
+The misses concentrate where a single-file analysis stops: an algorithm or a key size read from a configuration map or an enum, a value passed through another function or another file, and human-readable passwords, which the entropy gate rejects on purpose. The corpora the rules were tuned against score higher and are not published as recall: each earlier blind corpus became a development set once measured (blind3 75.9%, blind4 87.4%), and blind5 joins them now. The suites are fetched and measured by `scripts/fetch-public-benchmarks.sh` and `scripts/public_benchmarks.py` ([docs/public-benchmarks.md](docs/public-benchmarks.md)).
 
 ## Development
 
@@ -230,6 +242,10 @@ The CI follows the same split: one job builds, tests and lints the workspace wit
 - [docs/SPEC.md](docs/SPEC.md): the specification, version 0.10.
 - [docs/ROADMAP.md](docs/ROADMAP.md): the nine phases, with the exit criteria and the review trail of each closed phase, and the five-phase syntax-tree track.
 - [docs/arbitration-syntax-tree.md](docs/arbitration-syntax-tree.md): the written arbitration of the syntax-tree pass (what a line engine cannot cross, the grammar and cost survey, the measured speed budget).
+- [docs/arbitration-token-semantics.md](docs/arbitration-token-semantics.md), [docs/arbitration-sink-provenance.md](docs/arbitration-sink-provenance.md) and [docs/arbitration-anchoring.md](docs/arbitration-anchoring.md): the token layer, the sink layer, and where a value finding is reported.
+- [docs/algorithm-reference.md](docs/algorithm-reference.md): the sourced algorithm reference the layers read.
+- [docs/phase9-verification.md](docs/phase9-verification.md): the blind5 and public benchmark measurements, with their method and limits.
+- [docs/public-benchmarks.md](docs/public-benchmarks.md): the public benchmarks surveyed, their licenses, and the label mapping.
 - [docs/phase8-verification.md](docs/phase8-verification.md): what phase 8 measured, and what it did not.
 - [docs/mcp.md](docs/mcp.md): MCP client configuration.
 - [docs/release.md](docs/release.md): the release runbook.
