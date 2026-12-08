@@ -40,6 +40,38 @@ cost = "larger signatures"
 # regex-only behavior is unchanged.
 analysis = "param_size"
 
+[[rule.variant]]
+pattern = '''(?i)(?:\bdsa\w*(?:\.|::)|\bPKey::DSA\.new|\bDSA_generate|\bnew[ \t]+DSACryptoServiceProvider|\bKeySize::DSA_|OPENSSL_KEYTYPE_DSA\b|generateKeyPair(?:Sync)?[ \t]*\([ \t]*["']dsa["'])[^;)]*$|(?i)\bdsa\.L1024N160$'''
+algorithm = "DSA"
+title = "Undersized DSA key"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''(?i)(?:\bdh\w*(?:\.|::)|\bPKey::DH\.new|\bDH_generate|\bnew[ \t]+DHCryptoServiceProvider|\bKeySize::DH_|OPENSSL_KEYTYPE_DH\b|generateKeyPair(?:Sync)?[ \t]*\([ \t]*["']dh["'])[^;)]*$'''
+algorithm = "DH"
+title = "Undersized Diffie-Hellman key"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to the X25519MLKEM768 hybrid."
+replacement = "DH >= 3072"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''(?i)(?:\becdh\w*(?:\.|::)|\bECDH_generate)[^;)]*$'''
+algorithm = "ECDH"
+title = "Undersized ECDH key"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''(?i)(?:\becdsa\w*(?:\.|::)|\b(?:EC|ECDSA)_generate)[^;)]*$'''
+algorithm = "ECC"
+title = "Undersized elliptic curve key"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-DSA or the ML-KEM hybrid."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
 [[rule]]
 id = "SHORTKEY-ASYM-REV"
 category = "short-key"
@@ -54,6 +86,38 @@ replacement = "RSA >= 3072"
 cwe = "CWE-326"
 referential = "NIST"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule.variant]]
+pattern = '''(?i)\bdsa$'''
+algorithm = "DSA"
+title = "Undersized DSA key"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''(?i)\bdh$'''
+algorithm = "DH"
+title = "Undersized Diffie-Hellman key"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to the X25519MLKEM768 hybrid."
+replacement = "DH >= 3072"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''(?i)\becdh$'''
+algorithm = "ECDH"
+title = "Undersized ECDH key"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''(?i)\becdsa$'''
+algorithm = "ECC"
+title = "Undersized elliptic curve key"
+recommendation = "Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-DSA or the ML-KEM hybrid."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
 
 [[rule]]
 id = "SHORTKEY-GENRSA"
@@ -99,6 +163,30 @@ replacement = "RSA >= 3072"
 cwe = "CWE-326"
 referential = "RGS"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule.variant]]
+pattern = '''(?i)(?:\bdh$|\bdh\b[^\n]{0,40}\b2048$)'''
+algorithm = "DH"
+title = "2048-bit key below the RGS profile"
+recommendation = "The RGS profile (annex B1) requires 3072-bit RSA and DH keys; 2048 stays acceptable under the default NIST profile until 2030."
+replacement = "DH >= 3072"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''(?i)(?:\becdh$|\becdh\b[^\n]{0,40}\b2048$)'''
+algorithm = "ECDH"
+title = "Key size next to an elliptic curve name under the RGS profile"
+recommendation = "An elliptic curve key falls to a quantum adversary whatever its size; check what the 2048 on this line sizes."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''(?i)(?:\becdsa$|\becdsa\b[^\n]{0,40}\b2048$)'''
+algorithm = "ECC"
+title = "Key size next to an elliptic curve name under the RGS profile"
+recommendation = "An elliptic curve key falls to a quantum adversary whatever its size; check what the 2048 on this line sizes."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
 
 [[rule]]
 id = "SHORTKEY-EVP-RSA"
@@ -216,7 +304,71 @@ below = 2048
 [[rule.tree.receiver_size.factories]]
 call = "KeyPairGenerator.getInstance"
 algorithm_index = 1
-algorithms = ["RSA", "DSA", "DH", "DiffieHellman"]
+algorithms = ["RSA"]
+
+[[rule]]
+id = "SHORTKEY-JCA-RECEIVER-DSA"
+category = "short-key"
+severity = "high"
+algorithm = "DSA"
+pqc = "vulnerable"
+breakable_today = true
+languages = ["java", "kt"]
+pattern = '\.\s*initialize\s*\(\s*[A-Za-z0-9_]'
+title = "Undersized DSA key set on a generator the receiver names"
+recommendation = "A DSA key below 2048 bits is breakable today. Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-DSA-65"
+
+[rule.tree]
+# Same receiver fact as SHORTKEY-JCA-RECEIVER, for the DSA
+# generators: one rule per algorithm, so the finding names it.
+analysis = "receiver_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.receiver_size]
+setters = ["initialize"]
+size_index = 1
+below = 2048
+
+[[rule.tree.receiver_size.factories]]
+call = "KeyPairGenerator.getInstance"
+algorithm_index = 1
+algorithms = ["DSA"]
+
+[[rule]]
+id = "SHORTKEY-JCA-RECEIVER-DH"
+category = "short-key"
+severity = "high"
+algorithm = "DH"
+pqc = "vulnerable"
+breakable_today = true
+languages = ["java", "kt"]
+pattern = '\.\s*initialize\s*\(\s*[A-Za-z0-9_]'
+title = "Undersized Diffie-Hellman key set on a generator the receiver names"
+recommendation = "A Diffie-Hellman key below 2048 bits is breakable today. Raise the key size to at least 2048 bits (3072 under the RGS profile) and plan the move to the X25519MLKEM768 hybrid."
+replacement = "DH >= 3072"
+cwe = "CWE-326"
+referential = "NIST"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[rule.tree]
+# Same receiver fact as SHORTKEY-JCA-RECEIVER, for the DH
+# generators: one rule per algorithm, so the finding names it.
+analysis = "receiver_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.receiver_size]
+setters = ["initialize"]
+size_index = 1
+below = 2048
+
+[[rule.tree.receiver_size.factories]]
+call = "KeyPairGenerator.getInstance"
+algorithm_index = 1
+algorithms = ["DH", "DiffieHellman"]
 
 [[rule]]
 id = "SHORTKEY-MBEDTLS-RSA"

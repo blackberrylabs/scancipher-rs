@@ -6,6 +6,20 @@ frozen at `2026-12.16`, and each was run once, after the freeze. The
 development corpora and the speed figures are earlier measurements, dated
 where they appear.
 
+The blind5 and benchmark figures were measured on rules `2026-12.16`;
+`2026-12.17` corrects the algorithm named by some findings, reports four
+PHP RSA encryption and decryption functions it missed and drops the DSA finding raised on
+ECDSA and post-quantum names, and was not measured against either set.
+
+The fixes: DSA signatures through the JCA, Ruby `OpenSSL::PKey` classes,
+OpenSSL EVP key types, WebCrypto, ring, .NET, Rust and PHP key
+constructions, and key sizes introduced by a DSA or DH call or generator,
+now name their own algorithm instead of the one of the rule that covers
+them; `openssl_public_encrypt`, `openssl_private_decrypt`,
+`openssl_private_encrypt` and `openssl_public_decrypt` are reported as RSA;
+ECB on a cipher other than AES is named `ECB`, and the `SecP256r1MLKEM768`
+and draft Kyber hybrids are no longer named `X25519MLKEM768`.
+
 ## What the audit changed
 
 The audit started from the blind3 measurement (75.9% recall) and rebuilt

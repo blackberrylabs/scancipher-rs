@@ -29,7 +29,7 @@ use crate::models::{PqcState, Severity};
 /// TypeScript loggers). All of them change report content, and the
 /// version rides along - the report id derives from it, so a
 /// baseline sees the change, not a silent drift.
-pub const RULES_VERSION: &str = "2026-12.16";
+pub const RULES_VERSION: &str = "2026-12.17";
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
     ("deprecated.toml", include_str!("../rules/deprecated.toml")),
@@ -50,6 +50,47 @@ pub struct AlternativeSpec {
     pub algorithm: String,
     pub condition: String,
     pub cost: String,
+}
+
+/// The facts of a finding when the rule's pattern covers several
+/// algorithms and the match names another one than the rule's own:
+/// the algorithm and the advice that goes with it. The rule id,
+/// category and severity stay the rule's, so no finding id changes.
+/// The rule's conditional alternatives do not carry over.
+#[derive(Debug, Clone, Deserialize)]
+pub struct VariantSpec {
+    /// Matched against the line up to the end of the rule's match,
+    /// so the pattern reads the matched construct and what introduces
+    /// it (anchor it with `$`).
+    pub pattern: String,
+    /// Match the whole line instead, for an algorithm named by an
+    /// argument that follows the match.
+    #[serde(default)]
+    pub whole_line: bool,
+    pub algorithm: String,
+    pub title: String,
+    pub recommendation: String,
+    pub replacement: String,
+    #[serde(default)]
+    pub migration: Option<String>,
+    // A variant carries no alternatives: the rule's list targets the
+    // rule's own algorithm, so a finding named by a variant reports
+    // none rather than the wrong ones.
+    #[serde(skip)]
+    regex: std::sync::OnceLock<Regex>,
+}
+
+impl VariantSpec {
+    fn matches(&self, line: &str, end: usize) -> bool {
+        let text = if self.whole_line {
+            line
+        } else {
+            line.get(..end).unwrap_or(line)
+        };
+        self.regex
+            .get_or_init(|| Regex::new(&self.pattern).expect("validated at rule load"))
+            .is_match(text)
+    }
 }
 
 /// Optional syntax-tree block of a rule
@@ -757,6 +798,10 @@ pub struct Rule {
     /// behavior until the rule opts in.
     #[serde(default)]
     pub tree: Option<TreeSpec>,
+    /// Algorithms the pattern matches besides the rule's own, tried
+    /// in order: the first that matches names the finding.
+    #[serde(default, rename = "variant")]
+    pub variants: Vec<VariantSpec>,
 }
 
 /// Language buckets a rule may target; any other value fails to
@@ -766,6 +811,14 @@ pub const KNOWN_LANGUAGES: &[&str] =
     &["py", "js", "java", "go", "rs", "cs", "c", "php", "rb", "kt"];
 
 impl Rule {
+    /// The variant naming a match that ends at byte `end` of `line`,
+    /// `None` when the rule's own algorithm stands.
+    pub fn variant_for(&self, line: &str, end: usize) -> Option<&VariantSpec> {
+        self.variants
+            .iter()
+            .find(|variant| variant.matches(line, end))
+    }
+
     /// The tree contexts this rule's findings are suppressed in:
     /// (comment, prose string). A rule that declares a non-empty
     /// `suppress_in` keeps its explicit per-context control. Every
@@ -913,6 +966,12 @@ pub fn load_rules() -> Result<Vec<Rule>, RuleError> {
             id: rule.id.clone(),
             source: e,
         })?;
+        for variant in &rule.variants {
+            Regex::new(&variant.pattern).map_err(|e| RuleError::BadPattern {
+                id: rule.id.clone(),
+                source: e,
+            })?;
+        }
         validate_tree(rule)?;
     }
     Ok(rules)
@@ -1158,6 +1217,10 @@ pub struct LineMatch<'a> {
     /// Transient captured literal of a gated or token-format secret
     /// rule, dropped by the caller after fingerprinting.
     pub secret_bytes: Option<String>,
+    /// A rule of another algorithm that read more than the line
+    /// before it collapsed into this match: the declared generator
+    /// behind a size setter. It names the finding.
+    pub named_by: Option<&'a CompiledRule>,
 }
 
 /// Where a line stops yielding further matches of a secret rule that
@@ -1243,6 +1306,7 @@ fn match_from<'a>(
         },
         secret,
         secret_bytes,
+        named_by: None,
     };
     Some((Some(line_match), resume))
 }
@@ -1544,6 +1608,7 @@ impl Engine {
                         excerpt,
                         secret: None,
                         secret_bytes: None,
+                        named_by: None,
                     });
                 }
             }
@@ -1585,6 +1650,7 @@ impl Engine {
                         excerpt,
                         secret: None,
                         secret_bytes: None,
+                        named_by: None,
                     });
                 }
             }
@@ -1630,6 +1696,7 @@ impl Engine {
                         excerpt,
                         secret: None,
                         secret_bytes: None,
+                        named_by: None,
                     });
                 }
             }
@@ -2236,6 +2303,7 @@ mod tests {
             alternatives: Vec::new(),
             prose_evidence: false,
             tree: None,
+            variants: Vec::new(),
         }
     }
 
@@ -2312,8 +2380,12 @@ replacement = "test"
         // exact size lists, and the mbed TLS short-key rules).
         let propagation = [
             "SHORTKEY-JCA-RECEIVER",
+            "SHORTKEY-JCA-RECEIVER-DSA",
+            "SHORTKEY-JCA-RECEIVER-DH",
             "SHORTKEY-JCA-EC-RECEIVER",
             "QUANTUM-JCA-KEYSIZE",
+            "QUANTUM-JCA-KEYSIZE-DSA",
+            "QUANTUM-JCA-KEYSIZE-DH",
             "QUANTUM-PY-RSA-SIGN",
             "SHORTKEY-ASYM",
             "SHORTKEY-MBEDTLS-RSA",
@@ -2420,8 +2492,12 @@ replacement = "test"
             } else if propagation.contains(&id.as_str()) {
                 match id.as_str() {
                     "SHORTKEY-JCA-RECEIVER"
+                    | "SHORTKEY-JCA-RECEIVER-DSA"
+                    | "SHORTKEY-JCA-RECEIVER-DH"
                     | "SHORTKEY-JCA-EC-RECEIVER"
-                    | "QUANTUM-JCA-KEYSIZE" => "receiver_size",
+                    | "QUANTUM-JCA-KEYSIZE"
+                    | "QUANTUM-JCA-KEYSIZE-DSA"
+                    | "QUANTUM-JCA-KEYSIZE-DH" => "receiver_size",
                     "QUANTUM-PY-RSA-SIGN" => "receiver_factory",
                     "SHORTKEY-ASYM" => "param_size",
                     "SHORTKEY-MBEDTLS-RSA" | "SHORTKEY-MBEDTLS-RSA-RGS" => "positional_size",

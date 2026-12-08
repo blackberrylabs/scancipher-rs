@@ -320,13 +320,45 @@ pub(crate) fn compose<'a>(
         .filter(|(_, tree_item)| !**tree_item)
         .map(|((index, line_match), _)| (*index, line_match.rule.rule.category.as_str()))
         .collect();
+    // A dropped receiver item read the declaration the line engine
+    // cannot see: when it names another algorithm than the regex item
+    // over the same call, that name carries over.
+    let receivers: Vec<(usize, (usize, usize), &'a crate::rules::CompiledRule)> = kept
+        .iter()
+        .zip(&tree_produced)
+        .filter(|((_, line_match), tree_item)| {
+            **tree_item
+                && line_match
+                    .rule
+                    .rule
+                    .tree
+                    .as_ref()
+                    .is_some_and(|spec| spec.analysis == "receiver_size")
+        })
+        .map(|((index, line_match), _)| (*index, line_match.span, line_match.rule))
+        .collect();
     let kept: Vec<(usize, crate::rules::LineMatch<'a>)> = kept
         .into_iter()
         .zip(tree_produced)
         .filter(|((index, line_match), tree_item)| {
             !*tree_item || !regex_slots.contains(&(*index, line_match.rule.rule.category.as_str()))
         })
-        .map(|(kept, _)| kept)
+        .map(|((index, mut line_match), tree_item)| {
+            if !tree_item {
+                line_match.named_by = receivers
+                    .iter()
+                    .find(|(line, span, receiver)| {
+                        let (rule, other) = (&line_match.rule.rule, &receiver.rule);
+                        *line == index
+                            && other.category == rule.category
+                            && other.algorithm != rule.algorithm
+                            && span.0 < line_match.span.1
+                            && line_match.span.0 < span.1
+                    })
+                    .map(|(_, _, receiver)| *receiver);
+            }
+            (index, line_match)
+        })
         .collect();
     let existing: Vec<(usize, &str)> = kept
         .iter()
@@ -495,6 +527,7 @@ fn alias_additions<'a>(
                     excerpt,
                     secret: None,
                     secret_bytes: None,
+                    named_by: None,
                 },
             ));
         }
@@ -576,6 +609,7 @@ fn call_argument_additions<'a>(
                     excerpt,
                     secret: None,
                     secret_bytes: None,
+                    named_by: None,
                 },
             ));
         }
@@ -652,6 +686,7 @@ fn initializer_additions<'a>(
                     excerpt,
                     secret: None,
                     secret_bytes: None,
+                    named_by: None,
                 },
             ));
         }
@@ -828,6 +863,7 @@ fn binding_additions<'a>(
                         excerpt: String::new(),
                         secret,
                         secret_bytes: Some(candidate.clone()),
+                        named_by: None,
                     },
                 ));
                 break;
@@ -953,6 +989,7 @@ fn getter_additions<'a>(
                     excerpt,
                     secret: None,
                     secret_bytes: None,
+                    named_by: None,
                 },
             ));
         }
@@ -1078,6 +1115,7 @@ fn wrapper_additions<'a>(
                             excerpt,
                             secret: None,
                             secret_bytes: None,
+                            named_by: None,
                         },
                     ));
                 }

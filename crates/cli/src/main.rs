@@ -286,6 +286,12 @@ fn explain(rule_id: &str) -> u8 {
     println!("  pattern: {}", rule.pattern);
     println!("  finding: {}", rule.recommendation);
     println!("  replace with: {}", rule.replacement);
+    for variant in &rule.variants {
+        println!(
+            "  matching {}: {}, replace with: {}",
+            variant.algorithm, variant.recommendation, variant.replacement
+        );
+    }
     if let Some(migration) = &rule.migration {
         println!("  NIST target: {migration}");
     }

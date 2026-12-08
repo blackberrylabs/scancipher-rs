@@ -625,13 +625,26 @@ impl TokenTable {
         })
     }
 
+    /// Whether the classical algorithm `part` only spells a piece of
+    /// the name of `whole` (DSA in ECDSA or ML-DSA).
+    fn names_part_of(&self, part: usize, whole: usize) -> bool {
+        let (part, whole) = (&self.specs[part], &self.specs[whole]);
+        part.category == "quantum-risk"
+            && part.canonical != whole.canonical
+            && fold(&whole.canonical)
+                .find(&fold(&part.canonical))
+                .is_some_and(|at| at > 0)
+    }
+
     /// The specs a token stream matches, with the token index each
     /// match starts at. Single tokens match whole; a two-token
     /// sequence consumes both tokens and wins over the single-token
     /// match of either part, and the tokens it consumes stay
     /// visible to their own single-token registrations: `des ecb`
     /// names ECB and `des` still names DES on the same line, so a
-    /// co-located algorithm reports alongside the mode.
+    /// co-located algorithm reports alongside the mode. One part
+    /// stays silent: the tail of a longer algorithm name
+    /// (`ec dsa`, `ml dsa`) is not a second algorithm, DSA.
     pub(crate) fn match_tokens(&self, tokens: &[String]) -> Vec<(usize, String, usize)> {
         let mut out = Vec::new();
         let mut index = 0;
@@ -641,7 +654,9 @@ impl TokenTable {
                 if let Some(&spec) = self.bigrams.get(&joined) {
                     out.push((spec, joined, index));
                     for offset in 0..2 {
-                        if let Some(&word) = self.words.get(tokens[index + offset].as_str()) {
+                        if let Some(&word) = self.words.get(tokens[index + offset].as_str())
+                            && !self.names_part_of(word, spec)
+                        {
                             out.push((word, tokens[index + offset].clone(), index + offset));
                         }
                     }

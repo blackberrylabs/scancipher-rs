@@ -15,6 +15,13 @@ replacement = "AES-GCM"
 cwe = "CWE-327"
 referential = "NIST"
 
+[[rule.variant]]
+pattern = '''(?i)\b(?:3des|des(?:[-_]ede3?)?|desede|tripledes|bf|blowfish|idea|sm4|camellia[-_]?\d*|aria[-_]?\d*|seed|rc2|cast5?)[-_/]ecb\b[^;]{0,1}$'''
+algorithm = "ECB"
+title = "ECB mode in use"
+recommendation = "Replace ECB with an authenticated mode: ECB leaks patterns and never composes into a secure channel."
+replacement = "AES-GCM"
+
 [[rule]]
 id = "ECB-JAVA"
 category = "weak-mode"
@@ -34,6 +41,13 @@ referential = "NIST"
 # ECB transformation of a multi-line Cipher.getInstance reaches the
 # rule once the flattened call is scanned as one line.
 analysis = "call_argument"
+
+[[rule.variant]]
+pattern = '''(?i)\b(?:3des|des(?:[-_]ede3?)?|desede|tripledes|bf|blowfish|idea|sm4|camellia[-_]?\d*|aria[-_]?\d*|seed|rc2|cast5?)[-_/]ecb\b[^;]{0,1}$'''
+algorithm = "ECB"
+title = "ECB mode in use"
+recommendation = "Replace ECB with an authenticated mode: ECB leaks patterns and never composes into a secure channel."
+replacement = "AES-GCM"
 
 [[rule]]
 id = "CBC-NO-MAC"
