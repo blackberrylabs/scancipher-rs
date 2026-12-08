@@ -579,9 +579,9 @@ development corpora; CUR is the default build's items).**
   expect is lost in the default build.
 - The one expect lost with `sink` is `blind4`
   `kt/FirmwareKeyStore.kt:106` (insecure-randomness): `setSeed` on a
-  fresh `SecureRandom()`. The JCA documentation says the seed
-  supplements the existing seed; the label is wrong. The corpus is not
-  edited.
+  fresh `SecureRandom()`. The label is defensible: a constant seed
+  adds no entropy and is deterministic on SHA1PRNG-backed providers.
+  Section 13 reports it again, at low severity.
 - P items: that line is gone, and so is `py/etl_signer.py:44`
   (`SAMPLE_SEED = 20180417`, a date-shaped integer; its use at line 70
   still reports). `holdout2` `rs/legacy_ciphers.rs:9` keeps its finding
@@ -610,14 +610,17 @@ jobs, 7 with `--jobs 1`. Load average 1.8 to 11.7 on 32 logical CPUs.
 The overhead of the layer reproduces at `--jobs 1`: +12% to +13%
 (section 10: +13%). With default jobs it is +10% to +11% (section 10:
 +12%), just above of the 10% criterion of phase 2, which stays unmet.
-This change costs about 1% in either build on this corpus, which holds
-no weak-IV buffer.
+An earlier text put the cost of this change at about 1%; that is too
+low for the `sink` build. Re-measured, ffa4955 -> fe4ad22 (sections 11
+and 12 together), medians of 5, this corpus: CUR +1.5% and CUR+P +1.4%
+with default jobs, CUR +1.1% and CUR+P +2.2% at `--jobs 1`. An
+independent run measured +3.2% for CUR+P at `--jobs 1`.
 
 ## 12. Third fixes (2026-12-08)
 
 | Finding | Fix | Tests |
 |---|---|---|
-| a constant key read as the IV (`createCipheriv(alg, KEY, randomBytes(16))`, default build) | the token layer judges only the IV argument of the APIs that take a key and an IV, at the position their signature gives; a named argument is judged by its name; elsewhere a `key`/`secret`-named argument is not an IV | `node_cipheriv_judges_the_iv_argument_only`, `java_parameter_specs_judge_the_iv_argument_only`, `python_ciphers_judge_the_iv_argument_only`, `go_block_modes_judge_the_iv_argument_only`, `csharp_encryptors_judge_the_iv_argument_only`, `php_openssl_judges_the_iv_argument_only`, `ruby_cipher_judges_the_iv_setter_only`, `openssl_evp_judges_the_iv_argument_only`, `options_object_and_slice_constructors_judge_the_iv_only` |
+| a constant key read as the IV (`createCipheriv(alg, KEY, randomBytes(16))`, default build) | the token layer judges only the IV argument of the APIs that take a key and an IV, at the position their signature gives; a named argument is found by its name and judged when it is a literal; elsewhere a `key`/`secret`-named argument is not an IV | `node_cipheriv_judges_the_iv_argument_only`, `java_parameter_specs_judge_the_iv_argument_only`, `python_ciphers_judge_the_iv_argument_only`, `go_block_modes_judge_the_iv_argument_only`, `csharp_encryptors_judge_the_iv_argument_only`, `php_openssl_judges_the_iv_argument_only`, `ruby_cipher_judges_the_iv_setter_only`, `openssl_evp_judges_the_iv_argument_only`, `options_object_and_slice_constructors_judge_the_iv_only` |
 | fixed IVs not reported in several of those APIs | a literal, or a constant whose name says nothing of an IV, is reported at the IV position; the prefilter opens files that only name these APIs; an `iv`/`nonce`-named constant stays reported at its declaration | the tests above, `an_iv_named_constant_is_reported_once_at_its_declaration` |
 | a `SHA1PRNG` seeded before its first output silenced with the other `SecureRandom` | `getInstance("SHA1PRNG")`, with no provider or `SUN`, seeded with a literal, a constant or the clock before any `next*`/`generateSeed` call on it, is reported by the token and sink layers | `a_fixed_seed_on_a_fresh_sha1prng_is_predictable_randomness`, `a_runtime_seed_stays_silent`, `sha1prng_seeded_before_use_is_a_sink_finding` |
 
@@ -627,8 +630,9 @@ an `iv`/`nonce`-named constant is reported only where it already was,
 so a declaration no rule reads stays silent outside the sink layer. A
 slice of a fixed IV (`IV.subarray(0, 8)`) is not followed. The
 `SHA1PRNG` recognition reads the declaration the call sees: a field
-assigned in another method, or an algorithm name held in a constant,
-is not seen.
+assigned in another method is not seen (section 13 resolves a name
+held in a constant). A named argument was judged only through a
+literal; section 13 extends openssl's.
 
 **Measurements, afa419a -> this change (the twelve development
 corpora, default and `sink`).** No expect is gained or lost and no
@@ -639,6 +643,76 @@ of a constant (its declaration is still reported). `blind4` CUR items
 578 -> 577, `blind2` 450 -> 449, `holdout` 258 -> 256; every other
 count is unchanged. The goldens and `RULES_VERSION` (2026-12.14,
 never released) are unchanged. Perf was not re-measured.
+
+## 13. Fourth fixes: the delta review (2026-12-08)
+
+| Finding | Fix | Tests |
+|---|---|---|
+| a field, module or closure buffer silenced by a fill elsewhere (default build) | a fill neutralizes a buffer only in the function that declares it, with no use before it and none outside the branch or loop it sits in; a file or class level buffer only when no function touches it | `a_fill_that_does_not_dominate_the_uses_keeps_the_weak_iv`, `a_fill_on_the_way_to_every_use_still_neutralizes` |
+| a copy of zeros read as runtime data | an allocation or zero array nobody wrote is a constant source | `a_fill_that_does_not_dominate_the_uses_keeps_the_weak_iv` |
+| a generator recognized by the receiver's name | by type or constructor only; an unresolved receiver is not secure, nor is a `SHA1PRNG` after a fixed seed | `a_fill_that_does_not_dominate_the_uses_keeps_the_weak_iv`, `filled_buffers_are_not_weak_ivs_in_other_languages` |
+| a long passphrase read as a seed label | an undelimited run of twelve letters or more is material | `an_undelimited_run_of_letters_is_material`, `seed_named_labels_are_not_hardcoded_secrets` |
+| constant seeds on a `SecureRandom` silent | reported: high on a `SHA1PRNG` with no output yet, low on any other `SecureRandom`; the algorithm name may be held in a constant; a runtime or clock seed stays silent outside `SHA1PRNG` | `a_constant_seed_is_high_on_sha1prng_and_low_on_any_other_secure_random`, `setseed_on_a_secure_generator_is_at_most_a_low_finding`, `a_runtime_seed_stays_silent` |
+| a `SHA1PRNG` string labelled `java.util.Random` | its own algorithm, rule id and title | `a_sha1prng_name_is_not_labelled_java_util_random` |
+| PHP 8 named openssl arguments, `str_pad` zero IV, untouched Go AEAD nonce | judged by name; read as a constant; reported at the `Seal` call | `php_padded_and_named_zero_ivs_are_reported`, `go_aead_seal_with_an_untouched_nonce_is_reported` |
+| a table name that is no test accepted | the guard requires `#[test]` | `the_review_fix_table_names_existing_tests` |
+| recall only measured by ignored runs | a gate on `labeled`, `holdout` and `blind4` | `recall_and_clean_lines_do_not_regress` |
+
+Limits of 0.1.0:
+
+- A fill through an alias (`byte[] a = iv; rnd.nextBytes(a)`) is not
+  followed: the declaration stays reported.
+- A fill in a loop or branch whose buffer is used after it, a field
+  filled in a constructor, and a generator the file does not resolve
+  (a project helper, another file's field) keep the finding.
+- The Go zero nonce is read only for a four-argument `Seal` in a file
+  naming `cipher`.
+- Only `openssl_encrypt` and `openssl_decrypt` judge a named IV that
+  is not a literal.
+- The line engine's `RND-JAVA` still reports a clock passed to
+  `setSeed`, a `SecureRandom` receiver included.
+
+**Measurements, fe4ad22 -> this change (twelve development corpora).**
+
+| Corpus | CUR recall | CUR+P recall | CUR items | CUR+P items | Clean lines flagged (CUR / CUR+P) |
+|---|---|---|---|---|---|
+| labeled | 32/32 | 32/32 | 32 | 32 | 0 / 0 |
+| healthy | - | - | 118 | 118 | - |
+| recall | 563/567 | 563/567 | 905 -> 907 | 907 -> 908 | 0 -> 1 / 1 -> 1 |
+| holdout | 129/132 | 130/132 | 256 | 258 | 0 / 0 |
+| holdout2 | 171/171 | 171/171 | 303 | 304 | 0 / 0 |
+| blind | 199/201 | 199/201 | 389 | 389 | 0 / 0 |
+| blind2 | 228/228 | 228/228 | 449 | 449 | 0 / 0 |
+| blind3 | 357/357 | 357/357 | 709 | 710 | 0 / 0 |
+| blind4 (dev) | 300 -> 301/342 | 339 -> 340/342 | 577 -> 578 | 622 -> 623 | 4 / 4 |
+| catalog | 251/251 | 251/251 | 398 | 398 | 0 / 0 |
+| secrets-matrix | 32/32 | 32/32 | 34 | 34 | 0 / 0 |
+| reference-aliases | 553/656 | 553/656 | 648 | 650 | 0 / 0 |
+
+- Gained: `blind4` `kt/FirmwareKeyStore.kt:106`, at low severity.
+- `recall`: two Go AEAD nonces allocated and never filled are now
+  reported (`go/ciphers_legacy.go:36`, `go/manual_ecb.go:42`). The
+  second line is labelled clean although the nonce is all zeros; in
+  the `sink` build it replaces the finding on line 41, also labelled
+  clean. The corpus is not edited.
+- `reference-aliases`: one item changes its rule id to
+  `TOK-SHA1PRNG-INSECURE-RANDOMNESS`.
+
+**Perf.** The sink layer walked each tree a second time and rebuilt
+the writes; it now reads the token layer's. The `sink` items are
+identical with and without that reuse on the twelve corpora and the
+review probes. 100,000 files, medians of 5 in alternating order:
+
+| Binary | default jobs | `--jobs 1` |
+|---|---|---|
+| CUR, fe4ad22 | 0.599 s | 5.241 s |
+| CUR+P, fe4ad22 | 0.663 s | 5.903 s |
+| CUR, this change | 0.605 s | 5.349 s |
+| CUR+P, second walk | 0.681 s (+12.6%) | 6.126 s (+14.5%) |
+| CUR+P, this change | 0.624 s (+3.1%) | 5.521 s (+3.2%) |
+
+The percentages are over CUR of this change. The 10% criterion of
+phase 2 is met again.
 
 ## Appendix: commands run
 

@@ -295,6 +295,7 @@ pub(crate) fn analyze(
                 && sha1prng_name
                 && let Some(finding) = out.last_mut()
             {
+                finding.title = "Legacy pseudo-random generator: SHA1PRNG".to_string();
                 finding.recommendation = "SHA1PRNG is a legacy, provider-specific generator; use SecureRandom's default or a DRBG.".to_string();
                 finding.reference = None;
             }
