@@ -651,26 +651,14 @@ never released) are unchanged. Perf was not re-measured.
 | a field, module or closure buffer silenced by a fill elsewhere (default build) | a fill neutralizes a buffer only in the function that declares it, with no use before it and none outside the branch or loop it sits in; a file or class level buffer only when no function touches it | `a_fill_that_does_not_dominate_the_uses_keeps_the_weak_iv`, `a_fill_on_the_way_to_every_use_still_neutralizes` |
 | a copy of zeros read as runtime data | an allocation or zero array nobody wrote is a constant source | `a_fill_that_does_not_dominate_the_uses_keeps_the_weak_iv` |
 | a generator recognized by the receiver's name | by type or constructor only; an unresolved receiver is not secure, nor is a `SHA1PRNG` after a fixed seed | `a_fill_that_does_not_dominate_the_uses_keeps_the_weak_iv`, `filled_buffers_are_not_weak_ivs_in_other_languages` |
-| a long passphrase read as a seed label | an undelimited run of twelve letters or more is material | `an_undelimited_run_of_letters_is_material`, `seed_named_labels_are_not_hardcoded_secrets` |
+| a long passphrase read as a seed label | an undelimited run of twelve letters or more is material | `a_run_of_letters_reaching_a_crypto_sink_is_material`, `seed_named_labels_are_not_hardcoded_secrets` (section 14 replaces the length rule) |
 | constant seeds on a `SecureRandom` silent | reported: high on a `SHA1PRNG` with no output yet, low on any other `SecureRandom`; the algorithm name may be held in a constant; a runtime or clock seed stays silent outside `SHA1PRNG` | `a_constant_seed_is_high_on_sha1prng_and_low_on_any_other_secure_random`, `setseed_on_a_secure_generator_is_at_most_a_low_finding`, `a_runtime_seed_stays_silent` |
 | a `SHA1PRNG` string labelled `java.util.Random` | its own algorithm, rule id and title | `a_sha1prng_name_is_not_labelled_java_util_random` |
 | PHP 8 named openssl arguments, `str_pad` zero IV, untouched Go AEAD nonce | judged by name; read as a constant; reported at the `Seal` call | `php_padded_and_named_zero_ivs_are_reported`, `go_aead_seal_with_an_untouched_nonce_is_reported` |
 | a table name that is no test accepted | the guard requires `#[test]` | `the_review_fix_table_names_existing_tests` |
 | recall only measured by ignored runs | a gate on `labeled`, `holdout` and `blind4` | `recall_and_clean_lines_do_not_regress` |
 
-Limits of 0.1.0:
-
-- A fill through an alias (`byte[] a = iv; rnd.nextBytes(a)`) is not
-  followed: the declaration stays reported.
-- A fill in a loop or branch whose buffer is used after it, a field
-  filled in a constructor, and a generator the file does not resolve
-  (a project helper, another file's field) keep the finding.
-- The Go zero nonce is read only for a four-argument `Seal` in a file
-  naming `cipher`.
-- Only `openssl_encrypt` and `openssl_decrypt` judge a named IV that
-  is not a literal.
-- The line engine's `RND-JAVA` still reports a clock passed to
-  `setSeed`, a `SecureRandom` receiver included.
+The limits of 0.1.0 are listed in section 14.
 
 **Measurements, fe4ad22 -> this change (twelve development corpora).**
 
@@ -713,6 +701,69 @@ review probes. 100,000 files, medians of 5 in alternating order:
 
 The percentages are over CUR of this change. The 10% criterion of
 phase 2 is met again.
+
+## 14. Fifth fixes: field buffers and labels (2026-12-08)
+
+| Finding | Fix | Tests |
+|---|---|---|
+| a field or module buffer filled then used in one function reported as a weak IV (default build) | the use is judged on its own (rule below) | `a_field_filled_before_its_use_in_the_same_function_is_silent`, `only_the_undominated_use_of_a_field_is_reported`, `a_fill_in_a_body_called_elsewhere_is_not_an_initializer` |
+| only the first write after the declaration examined | every fill and constant write is considered | `the_last_dominating_write_before_a_use_decides` |
+| a glued label read as seed material | a run of letters with a label's shape is material only when its name reaches a crypto call | `a_run_of_letters_reaching_a_crypto_sink_is_material`, `a_run_of_letters_that_reaches_no_sink_is_a_label` |
+| a conditional `rand.Read` silencing the Go AEAD nonce rule | the nonce must be filled on every path; a deferred call is not on the path | `go_aead_seal_after_a_conditional_fill_is_reported` |
+| the recall gate matching a label against categories and rule ids alike; `sink` never built in CI | categories match categories, rule labels (`labeled`) match rules; bounds for both builds; CI tests and lints `sink` | `recall_and_clean_lines_do_not_regress`, `recall_and_clean_lines_do_not_regress_with_the_sink_layer` |
+
+**The buffer rule.** A use of a buffer is neutralized when a fill (a
+cryptographic random fill, a read, a copy of runtime bytes) is on every
+path to it:
+
+- the fill comes earlier in the text of the same function body (or of
+  a body nested in it, created after the fill), and the use is still
+  inside every branch and loop that holds the fill; or
+- the fill is outside every function and every branch (a Java or C#
+  static block, module code) and no module-level use precedes it: it
+  covers the uses inside functions wherever they are written.
+
+A constant write (`memset`, `Arrays.fill`, `Array.Clear`, a copy of a
+literal or of an untouched allocation) between the fill and the use,
+conditional or not, cancels the fill. A finding on a use is decided
+for that use alone. The declaration is silent only when every use that
+sees it is neutralized, local, field and module buffers alike.
+
+**Rule ids changed since 2026-12.13** (2026-12.14 is unreleased):
+a `SHA1PRNG` string reports `TOK-SHA1PRNG-INSECURE-RANDOMNESS`, no
+longer `TOK-JAVA.UTIL.RANDOM-INSECURE-RANDOMNESS`.
+
+**Limits of 0.1.0.**
+
+| Shape | Result |
+|---|---|
+| fill through an alias (`byte[] a = iv; rnd.nextBytes(a)`) | the buffer stays reported |
+| field filled in a constructor, an `init` method or another method | reported |
+| fill in a branch or loop, buffer used after it | reported, the Go and Rust shapes of the next two rows aside |
+| Go `make` buffer passed to a block mode: not read by the default build; the sink layer drops it on any visible fill, conditional, deferred or in a goroutine included | silent |
+| Rust `let mut` zero buffer: taken as a placeholder, filled or not | silent |
+| fill by a helper, another file's method or a generator the file does not resolve | reported |
+| more than 64 fills (or constant writes) of one name in a file; a field or module name used more than 64 times | not followed: reported |
+| a partial constant copy after a fill (a fixed prefix over a random nonce) | reported |
+| a `try` whose `catch` swallows a failing fill | silent |
+| a module-level fill written after a module-level call that already ran a function using the buffer | silent |
+| Go AEAD nonce touched by anything but a recognized write (a helper, an element write), on any path | silent; the rule reads only a four-argument `Seal` in a file naming `cipher` |
+| a run of letters used by a crypto call in another file only | silent |
+| a seed name reaching a call by spelling alone (a namesake in another function) | reported |
+| named IV arguments other than openssl's | judged only when literal |
+| `RND-JAVA` on a clock passed to `setSeed` | reported, a `SecureRandom` receiver included |
+
+**Measurements, 3352562 -> this change.** The twelve development
+corpora give the same items, expected lines and clean lines in the
+default and `sink` builds. 100,000 files, medians of 5 in alternating
+order, same 1031 items:
+
+| Build | default jobs | `--jobs 1` |
+|---|---|---|
+| CUR, 3352562 | 0.612 s | 5.336 s |
+| CUR, this change | 0.619 s | 5.390 s |
+| CUR+P, 3352562 | 0.625 s | 5.495 s |
+| CUR+P, this change | 0.627 s | 5.526 s |
 
 ## Appendix: commands run
 
