@@ -20,7 +20,7 @@ Nothing in the report leaves without a replacement target: ML-KEM for key exchan
 
 ## What it finds
 
-138 rules in ten families (136 active under the default profile, two more under the French RGS profile):
+142 rules in ten families (140 active under the default profile, two more under the French RGS profile):
 
 - broken algorithms (MD5, SHA-1, DES) and deprecated ones (RC4, ECB);
 - undersized keys and weak elliptic curves;

@@ -3375,14 +3375,14 @@ dependencies = [
 
 [[package]]
 name = "scancipher"
-version = "0.1.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "scancipher-core",
 ]
 
 [[package]]
 name = "scancipher-core"
-version = "0.1.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "aho-corasick",
  "encoding_rs",
@@ -3420,7 +3420,7 @@ dependencies = [
 
 [[package]]
 name = "scancipher-gui"
-version = "0.1.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "scancipher-core",
  "serde",
@@ -3433,7 +3433,7 @@ dependencies = [
 
 [[package]]
 name = "scancipher-rs"
-version = "0.1.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "clap",
  "minisign-verify",

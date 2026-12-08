@@ -338,10 +338,10 @@ regenerated file with the archive.
 | `rustversion` | 1.0.23 | MIT OR Apache-2.0 |  |
 | `ryu` | 1.0.23 | Apache-2.0 OR BSL-1.0 |  |
 | `same-file` | 1.0.6 | Unlicense/MIT |  |
-| `scancipher` | 0.1.0-alpha.1 | Apache-2.0 | yes |
-| `scancipher-core` | 0.1.0-alpha.1 | Apache-2.0 | yes |
-| `scancipher-gui` | 0.1.0-alpha.1 | Apache-2.0 | yes |
-| `scancipher-rs` | 0.1.0-alpha.1 | Apache-2.0 | yes |
+| `scancipher` | 0.1.0 | Apache-2.0 | yes |
+| `scancipher-core` | 0.1.0 | Apache-2.0 | yes |
+| `scancipher-gui` | 0.1.0 | Apache-2.0 | yes |
+| `scancipher-rs` | 0.1.0 | Apache-2.0 | yes |
 | `schemars` | 0.8.22 | MIT |  |
 | `schemars` | 0.9.0 | MIT |  |
 | `schemars` | 1.2.3 | MIT |  |
