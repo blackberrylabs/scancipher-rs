@@ -29,7 +29,7 @@ use crate::models::{PqcState, Severity};
 /// TypeScript loggers). All of them change report content, and the
 /// version rides along - the report id derives from it, so a
 /// baseline sees the change, not a silent drift.
-pub const RULES_VERSION: &str = "2026-12.15";
+pub const RULES_VERSION: &str = "2026-12.16";
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
     ("deprecated.toml", include_str!("../rules/deprecated.toml")),
@@ -1455,12 +1455,17 @@ impl Engine {
             // states one fact per line, and only a validated one
             // looks past a rejected match.
             let mut from = 0;
-            let first = out.len();
             while let Some((line_match, resume)) = match_from(compiled, line, from) {
                 let reads_on = compiled.rule.secret
                     || (line_match.is_none() && compiled.rule.validate.is_some());
+                // The cap counts the secrets of the whole line, and is
+                // tested before the insertion: never more than the cap.
+                let secrets = out.iter().filter(|m| m.secret.is_some()).count();
+                if compiled.rule.secret && line_match.is_some() && secrets >= MAX_LINE_MATCHES {
+                    break;
+                }
                 out.extend(line_match);
-                let full = out.len() >= MAX_LINE_MATCHES && out.len() > first;
+                let full = compiled.rule.secret && secrets + 1 >= MAX_LINE_MATCHES;
                 if !reads_on || full || resume <= from {
                     break;
                 }

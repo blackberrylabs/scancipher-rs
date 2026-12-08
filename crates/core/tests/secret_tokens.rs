@@ -243,14 +243,20 @@ fn a_delimited_token_ends_where_upstream_ends_it() {
     let cases = [
         ("SECRET-OPENAI-KEY", openai_project(58, 58)),
         ("SECRET-OPENAI-KEY", openai_project(74, 74)),
+        ("SECRET-OPENAI-KEY", openai_project(48, 48)),
+        ("SECRET-OPENAI-KEY", openai_project(64, 20)),
         ("SECRET-OPENAI-KEY", openai_legacy()),
         ("SECRET-ANTHROPIC-KEY", anthropic()),
         ("SECRET-HEROKU-KEY", heroku()),
     ];
     for (rule, token) in &cases {
-        // One token per line, ended each way upstream accepts, then
-        // two tokens whose separator belongs to both.
-        let ends = ["", "\"", "'", "`", ";", " z", "\\n", "\\r"];
+        // One token per line, ended by any character outside the
+        // token alphabet, then two tokens whose separator belongs to
+        // both.
+        let ends = [
+            "", "\"", "'", "`", ";", " z", "\\n", "\\r", ",", ")", ".", "<", "&", "]", "}", ":",
+            "#", "|", "/", "=", "?", "@",
+        ];
         let mut text: String = ends
             .iter()
             .map(|end| format!("note: {token}{end}\n"))
@@ -273,7 +279,20 @@ fn a_delimited_token_ends_where_upstream_ends_it() {
             .map(|more| format!("note: {token}{more}\n"))
             .collect();
         let found = secrets("a.yaml", &longer, &[]);
-        assert!(found.is_empty(), "{rule}: {found:?}");
+        if token.starts_with("sk-proj-") {
+            // A project key has no fixed length: more token
+            // characters make a longer key, reported whole.
+            assert!(
+                found
+                    .iter()
+                    .all(|(_, length)| *length as usize > token.len()),
+                "{rule}: {found:?}"
+            );
+        } else {
+            // A fixed-length token followed by more token characters
+            // is some other string.
+            assert!(found.is_empty(), "{rule}: {found:?}");
+        }
     }
 }
 
@@ -399,4 +418,7 @@ fn a_generated_line_stops_at_a_hundred_secrets() {
     let url = ["postgres://a:", "Zx9Kq2", "Lm4Np6", "@db/x "].concat();
     let found = secrets("a.yaml", &format!("u: {}\n", url.repeat(150)), &[]);
     assert_eq!(found.len(), 100);
+    // The cap holds for the line, whatever rule finds the 101st.
+    let text = format!("u: {}{}\n", url.repeat(100), npm(&body(MIXED, 36)));
+    assert_eq!(secrets("a.yaml", &text, &[]).len(), 100);
 }
