@@ -235,7 +235,7 @@ pub(crate) fn analyze(
     // `randombytes_buf`).
     for (name, decls) in &mut registry.decls {
         for decl in decls.iter_mut() {
-            if decl.prng_filled.is_none() && fills.overwrites_declaration(name, decl.span.start) {
+            if decl.prng_filled.is_none() && fills.overwrites_name(name, decl.span.start) {
                 decl.secure_filled = true;
             }
         }

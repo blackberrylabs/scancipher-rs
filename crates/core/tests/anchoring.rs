@@ -224,3 +224,155 @@ fn a_chain_of_constants_is_one_finding() {
     // adds nothing.
     assert_eq!(lines_of("a.js", text, "weak-iv"), [2, 3]);
 }
+
+// A name means what its scope binds it to.
+
+const IV: &str = "weak-iv";
+
+#[test]
+fn rust_tuple_binding_is_not_another_functions_nonce() {
+    let text = "const NONCE_BYTES: usize = 12;\n\npub fn seal(key: &[u8; 32], plain: &[u8]) -> Vec<u8> {\n    let cipher = ChaCha20Poly1305::new(key.into());\n    let mut nonce = [0u8; NONCE_BYTES];\n    OsRng.fill_bytes(&mut nonce);\n    cipher.encrypt(Nonce::from_slice(&nonce), plain).expect(\"seal\")\n}\n\npub fn open(key: &[u8; 32], sealed: &[u8]) -> Option<Vec<u8>> {\n    let cipher = ChaCha20Poly1305::new(key.into());\n    let (nonce, body) = sealed.split_at(NONCE_BYTES);\n    cipher.decrypt(Nonce::from_slice(nonce), body).ok()\n}\n";
+    assert!(lines_of("a.rs", text, IV).is_empty());
+}
+
+#[test]
+fn a_local_of_another_function_is_not_this_ones_iv() {
+    let text = "fn fixed() -> Vec<u8> {\n    let nonce = [7u8; 12];\n    nonce.to_vec()\n}\n\nfn open(frame: &Frame, c: &Cipher, body: &[u8]) {\n    for nonce in frame.nonces() {\n        c.decrypt(Nonce::from_slice(nonce), body);\n    }\n}\n";
+    assert_eq!(lines_of("a.rs", text, IV), [2]);
+}
+
+/// A destructured name hides a fixed constant of the same name: only
+/// the constant is reported.
+#[test]
+fn a_destructured_name_shadows_a_fixed_constant() {
+    let cases: [(&str, &str, u32); 8] = [
+        (
+            "a.rs",
+            "const nonce: [u8; 12] = [7; 12];\n\nfn open(c: &Cipher, sealed: &[u8]) {\n    let (nonce, body) = sealed.split_at(12);\n    c.decrypt(Nonce::from_slice(nonce), body);\n}\n\nfn open_frame(c: &Cipher, f: Frame) {\n    let Frame { nonce, body } = f;\n    c.decrypt(Nonce::from_slice(nonce), body);\n}\n",
+            1,
+        ),
+        (
+            "a.py",
+            "from Crypto.Cipher import AES\n\niv = b\"0123456789abcdef\"\n\ndef open_box(key, blob):\n    iv, body = split(blob)\n    return AES.new(key, AES.MODE_CBC, iv).decrypt(body)\n",
+            3,
+        ),
+        (
+            "a.js",
+            "const iv = Buffer.from('0123456789abcdef');\n\nfunction open(key, blob) {\n  const [iv, body] = split(blob);\n  return crypto.createDecipheriv('aes-256-cbc', key, iv);\n}\n\nfunction openFrame(key, frame) {\n  const { iv } = frame;\n  return crypto.createDecipheriv('aes-256-cbc', key, iv);\n}\n",
+            1,
+        ),
+        (
+            "a.go",
+            "package p\n\nvar iv = []byte(\"0123456789abcdef\")\n\nfunc open(b cipher.Block, blob []byte) {\n\tiv, body := split(blob)\n\tcipher.NewCBCDecrypter(b, iv).CryptBlocks(body, body)\n}\n",
+            3,
+        ),
+        (
+            "a.kt",
+            "private val iv = byteArrayOf(1, 2, 3, 4)\n\nfun open(blob: ByteArray) {\n    val (iv, body) = split(blob)\n    IvParameterSpec(iv)\n}\n",
+            1,
+        ),
+        (
+            "A.cs",
+            "class A {\n    static readonly byte[] iv = { 1, 2, 3, 4, 5, 6, 7, 8 };\n\n    void Open(Aes aes, byte[] blob) {\n        var (iv, body) = Split(blob);\n        aes.CreateDecryptor(aes.Key, iv);\n    }\n}\n",
+            2,
+        ),
+        (
+            "a.php",
+            "<?php\nconst iv = '0123456789abcdef';\n\nfunction open_box($key, $blob) {\n    [$iv, $body] = split_blob($blob);\n    return openssl_decrypt($body, 'aes-256-cbc', $key, 0, $iv);\n}\n",
+            2,
+        ),
+        (
+            "a.rb",
+            "iv = '0123456789abcdef'\n\ndef open_box(cipher, blob)\n  iv, body = split(blob)\n  cipher.iv = iv\nend\n",
+            1,
+        ),
+    ];
+    for (file, text, line) in cases {
+        assert_eq!(lines_of(file, text, IV), [line], "{file}");
+    }
+}
+
+#[test]
+fn a_matched_element_of_a_list_is_still_fixed() {
+    let text = "package p\n\nfunc seal(b cipher.Block) {\n\tn, iv := 4, []byte(\"0123456789abcdef\")\n\tcipher.NewCBCEncrypter(b, iv).CryptBlocks(nil, nil)\n\t_ = n\n}\n";
+    assert_eq!(lines_of("a.go", text, IV), [4]);
+}
+
+#[test]
+fn java_parameter_named_like_the_constant_carries_nothing() {
+    let text = "class A {\n    private static final byte[] IV = {0, 0, 0, 0, 0, 0, 0, 0};\n\n    void with(byte[] iv, Cipher c) throws Exception {\n        c.init(1, IV, new IvParameterSpec(iv));\n    }\n}\n";
+    assert_eq!(lines_of("A.java", text, IV), [2]);
+}
+
+#[test]
+fn a_field_set_in_one_method_is_seen_from_another() {
+    let text = "class A {\n    private byte[] spec;\n\n    A() {\n        spec = \"0123456789abcdef\".getBytes();\n    }\n\n    void seal(Cipher c) throws Exception {\n        c.init(1, key, new IvParameterSpec(spec));\n    }\n}\n";
+    assert!(!lines_of("A.java", text, IV).is_empty());
+}
+
+#[test]
+fn a_mode_call_on_a_c_array_constant_adds_no_second_item() {
+    let text = "static unsigned char vendor_iv[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };\n\nint seal(mbedtls_des3_context *ctx, unsigned char *in, unsigned char *out) {\n    return mbedtls_des3_crypt_cbc(ctx, 1, 8, vendor_iv, in, out);\n}\n";
+    assert_eq!(lines_of("a.c", text, IV), [1]);
+}
+
+// Typed declarations declare the name, not the type.
+
+#[test]
+fn go_typed_and_grouped_seeds_sit_on_the_declaration() {
+    for (text, line) in [
+        (
+            "package p\n\nimport \"math/rand\"\n\nvar defaultSeed int64 = 20240101\n\nfunc a() { rand.Seed(defaultSeed) }\n",
+            5,
+        ),
+        (
+            "package p\n\nimport \"math/rand\"\n\nvar (\n\tother      string = \"x\"\n\tsampleSeed int64  = 7\n)\n\nfunc a() { rand.Seed(sampleSeed) }\n",
+            7,
+        ),
+        (
+            "package p\n\nimport \"math/rand\"\n\nconst (\n\tfixedSeed int64 = 99\n)\n\nfunc a() { rand.Seed(fixedSeed) }\n",
+            6,
+        ),
+    ] {
+        assert_eq!(lines_of("a.go", text, RND), [line], "{text}");
+    }
+}
+
+#[test]
+fn typed_iv_declarations_hold_the_finding() {
+    let cases: [(&str, &str, u32); 6] = [
+        (
+            "a.go",
+            "package p\n\nvar legacy []byte = []byte(\"0123456789abcdef\")\n\nfunc f(b cipher.Block) { cipher.NewCBCEncrypter(b, legacy) }\n",
+            3,
+        ),
+        (
+            "a.c",
+            "static const uint8_t IV[16] = {1, 2, 3};\n\nvoid f(EVP_CIPHER_CTX *c, const unsigned char *k) {\n    EVP_EncryptInit_ex(c, EVP_aes_256_cbc(), NULL, k, IV);\n}\n",
+            1,
+        ),
+        (
+            "A.java",
+            "class A {\n    private static final byte[] IV = {1, 2, 3, 4};\n    void f() throws Exception { new IvParameterSpec(IV); }\n}\n",
+            2,
+        ),
+        (
+            "a.rs",
+            "const IV: [u8; 16] = [7; 16];\n\nfn f(k: &[u8]) { Enc::new_from_slices(k, &IV); }\n",
+            1,
+        ),
+        (
+            "a.kt",
+            "val iv: ByteArray = byteArrayOf(1, 2, 3, 4)\n\nfun f() { IvParameterSpec(iv) }\n",
+            1,
+        ),
+        (
+            "a.ts",
+            "const iv: Buffer = Buffer.from('0123456789abcdef');\n\nfunction f(k: Buffer) { return crypto.createCipheriv('aes-256-cbc', k, iv); }\n",
+            1,
+        ),
+    ];
+    for (file, text, line) in cases {
+        assert_eq!(lines_of(file, text, IV), [line], "{file}");
+    }
+}

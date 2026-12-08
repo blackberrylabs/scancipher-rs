@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use super::analyze::is_clock;
-use super::walk::{FileFacts, line_index, line_starts, tokenize};
+use super::walk::{AssignFact, FileFacts, line_index, line_starts, tokenize};
 
 /// What a receiver of a seeding or filling call is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,7 +34,11 @@ const MAX_PER_NAME: usize = 64;
 struct Declared {
     span: Range<usize>,
     scope: Option<usize>,
+    /// Empty where the code does not say what the name receives.
     value: String,
+    /// True for a write other functions see: a member, or an
+    /// assignment to a name no enclosing function declares.
+    shared: bool,
 }
 
 /// One call writing into a buffer.
@@ -119,25 +123,44 @@ impl Fills {
             secure_typed: secure_typed(text),
             math_rand: math_rand_names(text),
         };
+        // The assignments to names declared elsewhere, judged once
+        // every declaration is known.
+        let mut rebinding: Vec<(String, usize)> = Vec::new();
         for assign in &facts.assigns {
             let Some((left, right)) = split_declaration(&assign.text) else {
                 continue;
             };
-            let name = declared_name(left);
-            if name.is_empty() {
-                continue;
-            }
-            let entry = Declared {
-                span: assign.span.clone(),
-                scope: fills.scope_of(assign.span.start),
-                value: right.trim().trim_end_matches(';').to_string(),
+            let member = [
+                "this.", "self.", "@", "$this->", "this->", "self::", "static::",
+            ]
+            .iter()
+            .any(|prefix| left.trim_start().starts_with(prefix));
+            let right = right.trim().trim_end_matches(';');
+            let bound: Vec<(&str, &str)> = match &assign.bound {
+                Some(bound) => bound
+                    .iter()
+                    .map(|b| (b.name.as_str(), b.value.as_deref().unwrap_or("")))
+                    .collect(),
+                None => vec![(declared_name(left), right)],
             };
-            fills
-                .declared
-                .entry(name.to_string())
-                .or_default()
-                .push(entry);
+            for (name, value) in bound {
+                if name.is_empty() {
+                    continue;
+                }
+                let entry = Declared {
+                    span: assign.span.clone(),
+                    scope: fills.scope_of(assign.span.start),
+                    value: value.to_string(),
+                    shared: member,
+                };
+                let list = fills.declared.entry(name.to_string()).or_default();
+                if assign.rebinds && !member {
+                    rebinding.push((name.to_string(), list.len()));
+                }
+                list.push(entry);
+            }
         }
+        fills.share(&rebinding);
         fills.uses = fills.uses_of(facts, text);
         for call in &facts.calls {
             let Some(raw) = text.get(call.span.clone()) else {
@@ -206,6 +229,67 @@ impl Fills {
         }
         fills.neutralized = neutralized;
         fills
+    }
+
+    /// Mark the assignments reaching a name no enclosing function
+    /// declares: a field or a package variable.
+    fn share(&mut self, rebinding: &[(String, usize)]) {
+        let rebound: HashSet<(&str, usize)> = rebinding
+            .iter()
+            .map(|(name, at)| (name.as_str(), *at))
+            .collect();
+        // The functions declaring each name.
+        let mut local: HashMap<&str, HashSet<usize>> = HashMap::new();
+        for (name, list) in &self.declared {
+            for (index, d) in list.iter().enumerate() {
+                if let Some(scope) = d.scope
+                    && !rebound.contains(&(name.as_str(), index))
+                {
+                    local.entry(name).or_default().insert(scope);
+                }
+            }
+        }
+        let shared: Vec<(&str, usize)> = rebinding
+            .iter()
+            .filter(|(name, index)| {
+                let at = self.declared[name][*index].span.start;
+                !local.get(name.as_str()).is_some_and(|scopes| {
+                    self.scopes
+                        .iter()
+                        .any(|(span, _)| span.contains(&at) && scopes.contains(&span.start))
+                })
+            })
+            .map(|(name, index)| (name.as_str(), *index))
+            .collect();
+        for (name, index) in shared {
+            if let Some(d) = self.declared.get_mut(name).and_then(|l| l.get_mut(index)) {
+                d.shared = true;
+            }
+        }
+    }
+
+    /// The value the name `name` holds for a use at `offset`: what
+    /// the use sees in scope, or a member or package-level write. A
+    /// parameter and another function's local are no value of it.
+    pub(crate) fn resolve(&self, name: &str, offset: usize) -> Option<&str> {
+        match self.binding(name, offset) {
+            Binding::Value(value) => Some(value),
+            Binding::Parameter => None,
+            Binding::Unseen => {
+                let list = self.declared.get(name)?;
+                // Past the per-name bound, only the nearest earlier
+                // one is read, so the cost stays linear.
+                if list.len() > MAX_PER_NAME {
+                    let before = list.partition_point(|d| d.span.start <= offset);
+                    let d = list[..before].last()?;
+                    let seen = d.shared || d.scope.is_none() || d.scope == self.scope_of(offset);
+                    return seen.then_some(d.value.as_str());
+                }
+                list.iter()
+                    .rfind(|d| d.shared)
+                    .map(|d| d.value.as_str())
+            }
+        }
     }
 
     /// Where the declared names some call receives are used. A length
@@ -365,8 +449,18 @@ impl Fills {
 
     /// True when the declaration or assignment starting at `offset`
     /// binds a name every use of which a later write precedes.
-    pub(crate) fn overwrites_declaration(&self, left: &str, offset: usize) -> bool {
-        let name = declared_name(left);
+    pub(crate) fn overwrites_declaration(&self, assign: &AssignFact, left: &str) -> bool {
+        let names: Vec<&str> = match &assign.bound {
+            Some(bound) => bound.iter().map(|b| b.name.as_str()).collect(),
+            None => vec![declared_name(left)],
+        };
+        names
+            .iter()
+            .any(|name| self.overwrites_name(name, assign.span.start))
+    }
+
+    /// The same for one name declared at `offset`.
+    pub(crate) fn overwrites_name(&self, name: &str, offset: usize) -> bool {
         self.declarations(name)
             .iter()
             .filter(|d| d.span.start == offset)
@@ -408,7 +502,10 @@ impl Fills {
         if !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
             return classify(receiver);
         }
-        if let Some(d) = self.declaration_at(name, offset) {
+        if let Some(d) = self
+            .declaration_at(name, offset)
+            .filter(|d| !d.value.is_empty())
+        {
             let class = classify(&d.value);
             if class != Generator::Unknown {
                 return class;
@@ -1108,7 +1205,7 @@ fn math_rand_names(text: &str) -> HashSet<String> {
 }
 
 /// Split a declaration on its first top-level `=`.
-fn split_declaration(raw: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_declaration(raw: &str) -> Option<(&str, &str)> {
     let mut depth = 0i32;
     let mut quote: Option<char> = None;
     let mut previous = ' ';
@@ -1157,7 +1254,7 @@ fn declared_name(left: &str) -> &str {
 }
 
 /// The last identifier of an expression.
-fn last_word(raw: &str) -> &str {
+pub(crate) fn last_word(raw: &str) -> &str {
     raw.trim_end()
         .rsplit(|c: char| !(c.is_alphanumeric() || c == '_'))
         .next()
