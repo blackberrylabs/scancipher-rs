@@ -29,7 +29,7 @@ use crate::models::{PqcState, Severity};
 /// TypeScript loggers). All of them change report content, and the
 /// version rides along - the report id derives from it, so a
 /// baseline sees the change, not a silent drift.
-pub const RULES_VERSION: &str = "2026-12.14";
+pub const RULES_VERSION: &str = "2026-12.15";
 const RULE_FILES: &[(&str, &str)] = &[
     ("broken.toml", include_str!("../rules/broken.toml")),
     ("deprecated.toml", include_str!("../rules/deprecated.toml")),
@@ -588,6 +588,101 @@ pub const SYNTHETIC_TREE_ANALYSES: &[&str] = &["getter", "secret_binding"];
 /// `suppress_in` accepts.
 pub const KNOWN_TREE_CONTEXTS: &[&str] = &["string", "comment", "code"];
 
+/// A check a secret rule runs on its captured literal, where the
+/// shape alone does not separate a credential from a placeholder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Validator {
+    /// The password of a URL.
+    UrlPassword,
+    /// Base64 of `user:password`.
+    Base64Userpass,
+}
+
+impl Validator {
+    fn accepts(self, literal: &str) -> bool {
+        match self {
+            Self::UrlPassword => is_password(literal),
+            Self::Base64Userpass => base64_decode(literal)
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+                .is_some_and(|text| {
+                    text.split_once(':')
+                        .is_some_and(|(user, password)| !user.is_empty() && is_password(password))
+                }),
+        }
+    }
+}
+
+/// True when the text reads as a password rather than a placeholder, a
+/// variable reference or a format directive.
+fn is_password(text: &str) -> bool {
+    if text.chars().count() < 6 || text.contains(['$', '{', '}', '<', '>', '*', '[', ']', '\\']) {
+        return false;
+    }
+    if ["%s", "%v", "%d", "%q", "%("]
+        .iter()
+        .any(|f| text.contains(f))
+        || text.starts_with(':')
+    {
+        return false;
+    }
+    let lower = text.to_ascii_lowercase();
+    // A placeholder word inside a longer password is a weak password,
+    // still a password; the word alone, decorated with digits and
+    // punctuation, is a placeholder.
+    let letters: String = lower.chars().filter(char::is_ascii_alphabetic).collect();
+    if matches!(
+        letters.as_str(),
+        "password" | "passwd" | "pass" | "mypassword" | "secret" | "mysecret" | "test" | ""
+    ) || [
+        "changeme",
+        "change_me",
+        "change-me",
+        "example",
+        "redacted",
+        "xxxx",
+        "yourpass",
+        "your_",
+        "your-",
+        "placeholder",
+        "dummy",
+        "replace",
+    ]
+    .iter()
+    .any(|word| lower.contains(word))
+    {
+        return false;
+    }
+    // One bare word, or one character repeated, is not a password.
+    let varied = text.chars().any(|c| !c.is_alphabetic())
+        || (text.chars().any(char::is_lowercase) && text.chars().skip(1).any(char::is_uppercase));
+    varied && text.chars().any(|c| !text.starts_with(c))
+}
+
+/// Standard base64, padding optional; None for anything else.
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut buffer, mut bits) = (0u32, 0u32);
+    for byte in text.trim_end_matches('=').bytes() {
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        buffer = (buffer << 6) | u32::from(value);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
+            buffer &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
 /// One detection rule, deserialized from TOML.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Rule {
@@ -627,6 +722,14 @@ pub struct Rule {
     /// captured literal; below, the match is discarded.
     #[serde(default)]
     pub min_entropy: Option<f64>,
+    /// The check the captured literal of a secret rule must pass; the
+    /// capture, not the whole match, is then the secret.
+    #[serde(default)]
+    pub validate: Option<Validator>,
+    /// True when the rule needs nothing but the line: its literals open
+    /// the line pass of a file and never the syntax-tree pass.
+    #[serde(default)]
+    pub line_only: bool,
     /// True when the finding is a cross-file hint that cannot be
     /// established by a pattern engine alone (CBC without MAC,
     /// reused IV): Low by default, raised to Medium by the strict
@@ -1214,15 +1317,20 @@ impl Engine {
 
     /// The union's whole-file gates from ONE literal scan: whether
     /// any rule of the bucket might match (the line engine's own
-    /// gate, the `may_match` verdict) and whether any token-layer
-    /// spelling is present (the token gate). The bucket automaton
+    /// gate, the `may_match` verdict), whether one of those rules
+    /// reads more than the line (the parser's gate), and whether any
+    /// token-layer spelling is present (the token gate). The bucket automaton
     /// carries both literal sets, so a file is read once whatever
     /// asks for it (docs/arbitration-token-semantics.md).
     #[cfg(feature = "tree")]
-    pub fn gates(&self, language: &str, text: &str) -> (bool, bool) {
+    pub fn gates(&self, language: &str, text: &str) -> (bool, bool, bool) {
         let filter = self.filter_for(language);
         let present = filter.scan(text);
-        (filter.any_candidate(&present), filter.token_hit(&present))
+        (
+            filter.any_candidate(&present),
+            filter.parse_candidate(&present),
+            filter.token_hit(&present),
+        )
     }
 
     /// Whole-file prefilter: true when any rule of the language
@@ -1307,6 +1415,31 @@ impl Engine {
                     secret,
                     secret_bytes: Some(literal.to_string()),
                 });
+            } else if let Some(validator) = compiled.rule.validate {
+                let found = compiled.regex().captures_iter(line).find_map(|captures| {
+                    let literal = captures.get(1)?.as_str();
+                    validator
+                        .accepts(literal)
+                        .then(|| (captures.get(0), literal))
+                });
+                let Some((Some(m), literal)) = found else {
+                    continue;
+                };
+                out.push(LineMatch {
+                    rule: compiled,
+                    column: line[..m.start()].chars().count() + 1,
+                    span: (m.start(), m.end()),
+                    excerpt: String::new(),
+                    secret: Some((
+                        compiled
+                            .rule
+                            .kind
+                            .clone()
+                            .unwrap_or_else(|| "secret".to_string()),
+                        literal.chars().count() as u32,
+                    )),
+                    secret_bytes: Some(literal.to_string()),
+                });
             } else if let Some(m) = compiled.regex().find(line) {
                 let column = line[..m.start()].chars().count() + 1;
                 let excerpt: String = m.as_str().chars().take(80).collect();
@@ -1317,7 +1450,7 @@ impl Engine {
                             .kind
                             .clone()
                             .unwrap_or_else(|| "secret".to_string()),
-                        excerpt.chars().count() as u32,
+                        m.as_str().chars().count() as u32,
                     ))
                 } else {
                     None
@@ -2025,6 +2158,15 @@ impl BucketFilter {
             .any(|id| present[(id / 64) as usize] & (1 << (id % 64)) != 0)
     }
 
+    /// The same, among the rules that read more than the line.
+    #[cfg(feature = "tree")]
+    fn parse_candidate(&self, present: &[u64]) -> bool {
+        self.rules
+            .iter()
+            .enumerate()
+            .any(|(index, rule)| !rule.rule.line_only && self.is_candidate(index, present))
+    }
+
     /// True when any rule of the filter is a candidate.
     fn any_candidate(&self, present: &[u64]) -> bool {
         self.clause_ids
@@ -2077,6 +2219,8 @@ mod tests {
             secret: false,
             kind: None,
             min_entropy: None,
+            validate: None,
+            line_only: false,
             to_confirm: false,
             profiles: Vec::new(),
             alternatives: Vec::new(),
@@ -2359,6 +2503,18 @@ replacement = "test"
         let branches = branches_of(pattern);
         assert_eq!(branches.len(), 1, "the pattern walks to one branch");
         branches.into_iter().next().unwrap()
+    }
+
+    /// A URL or the word `key` opens the line pass of a file for the
+    /// token rules, never the parser.
+    #[cfg(feature = "tree")]
+    #[test]
+    fn line_only_rules_never_open_the_parser() {
+        let engine = Engine::from_embedded().expect("the engine builds");
+        for text in ["u = \"https://docs.invalid/a\"\n", "c = {\"auth\": mode}\n"] {
+            let (line_gate, parse_gate, _) = engine.gates("py", text);
+            assert!(line_gate && !parse_gate, "{text}");
+        }
     }
 
     /// The extractor keeps only mandatory clauses: optional groups

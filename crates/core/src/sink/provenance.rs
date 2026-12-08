@@ -175,10 +175,6 @@ impl Registry {
             // trailing `;` would read as a method tail and make the
             // literal dynamic.
             let right = right.trim().trim_end_matches(';').to_string();
-            let value_offset = assign
-                .text
-                .rfind(right.as_str())
-                .unwrap_or(assign.text.len());
             let scope = facts
                 .functions
                 .iter()
@@ -189,10 +185,33 @@ impl Registry {
                 })
                 .min_by_key(|(_, function)| function.span.end - function.span.start)
                 .map(|(index, _)| index);
-            for name in declared_names(&left) {
+            let bound: Vec<(String, String)> = match &assign.bound {
+                Some(bound) => bound
+                    .iter()
+                    .map(|b| {
+                        // An unmatched part of a literal list or
+                        // object is not the whole of it.
+                        let whole = if b.part && right.starts_with(['[', '{', '(', '"', '\'']) {
+                            String::new()
+                        } else {
+                            right.clone()
+                        };
+                        (b.name.clone(), b.value.clone().unwrap_or(whole))
+                    })
+                    .collect(),
+                None => declared_names(&left)
+                    .into_iter()
+                    .map(|name| (name, right.clone()))
+                    .collect(),
+            };
+            for (name, value) in bound {
+                let value_offset = assign
+                    .text
+                    .rfind(value.as_str())
+                    .unwrap_or(assign.text.len());
                 decls.entry(name).or_default().push(Decl {
                     value_offset,
-                    value: right.clone(),
+                    value,
                     span: assign.span.clone(),
                     scope,
                     mutable: left.contains("mut"),

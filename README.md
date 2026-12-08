@@ -2,7 +2,7 @@
 
 You point scancipher-rs at a code base, or at a TLS endpoint, and it tells you which cryptography is in use, which of it a quantum computer would break, and what to replace each piece with. The scan runs on the machine it is installed on: no telemetry, no remote API, no report uploaded anywhere.
 
-The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in about 0.6 seconds while holding about 29 MB of memory (measured numbers and method below).
+The same engine has four front doors: a command line for scripts and CI, an MCP server for coding assistants, a desktop application, and a TLS audit that talks to a live endpoint. It is written in Rust, starts in about a millisecond, and scans a gigabyte of source code in about 0.65 seconds while holding about 31 MiB of memory (measured numbers and method below).
 
 ![Report view of the desktop application](docs/screenshots/report.png)
 
@@ -28,14 +28,14 @@ Nothing in the report leaves without a replacement target: ML-KEM for key exchan
 - insecure randomness, such as `Math.random` or `java.util.Random` standing in for a CSPRNG;
 - every use of classical asymmetric cryptography, with its post-quantum target;
 - post-quantum code already in place, reported as such;
-- hardcoded secrets (reported by type and length, never by value);
+- hardcoded secrets (reported by type and length, never by value): private keys, key literals, secret-named values, tokens with a fixed vendor format (AWS, GitHub, Slack, Stripe, Google, OpenAI, Anthropic, Hugging Face, npm, PyPI, Heroku, Mailchimp, DigitalOcean, signed JWTs, Discord webhooks), passwords inside URLs and Docker `auth` entries. Base64 values of a Kubernetes `Secret` manifest are not decoded;
 - versioned material and other lifetime signals.
 
 On top of the rules, a dependency inventory reads `Cargo.lock`, `package-lock.json`, `go.sum`, `requirements.txt` and `pom.xml` and marks the cryptographic libraries found there as `dependency`, so the inventory of a project covers the code nobody wrote in the project.
 
 ## The syntax-tree pass
 
-The engine is two stages: a regex prefilter over every line, then a syntax-tree pass over the files the prefilter kept - and only those, a property a test pins. The tree pass is built on tree-sitter with twelve grammars (Python, JavaScript, TypeScript, Java, Kotlin, Go, Rust, C#, C, C++, PHP, Ruby) behind one core, behind the `tree` Cargo feature of `scancipher-core`, on by default. It costs binary size: the release CLI is about 33 MB with the grammars, 11 MB built without them. What it does:
+The engine is two stages: a regex prefilter over every line, then a syntax-tree pass over the files the prefilter kept - and only those, a property a test pins. The tree pass is built on tree-sitter with twelve grammars (Python, JavaScript, TypeScript, Java, Kotlin, Go, Rust, C#, C, C++, PHP, Ruby) behind one core, behind the `tree` Cargo feature of `scancipher-core`, on by default. It costs binary size: the release CLI is about 35 MB, mostly grammars. What it does:
 
 - **Suppression.** A finding of an opted-in rule whose match sits in a comment or a prose string (a log message, a standalone docstring) is not reported; a receiver use whose declaration already carries the same rule's detection collapses there.
 - **Confirmation.** Some rules are candidates only: a positional size argument (`mbedtls_rsa_gen_key(..., 1024, ...)`), a size set on a generator receiver, a Kotlin range draw, a call on a receiver whose factory the line alone cannot name - each is a finding only once the tree establishes the fact.
@@ -43,11 +43,17 @@ The engine is two stages: a regex prefilter over every line, then a syntax-tree 
 
 One fact, one item: when the tree and the regex report the same line in the same category, the regex finding stands and the tree-produced one drops - a deterministic choice, so a line the regex flags carries the same finding with or without the pass. The fallback is total: a file with no grammar for its language, a parse that runs past its timeout, or a tree too contaminated with parse errors yields "no opinion" and the regex result stands, so the engine is never worse than the line engine on any file.
 
-The pass is a deliberate cost/benefit decision written down before a single grammar was added: the arbitration ([docs/arbitration-syntax-tree.md](docs/arbitration-syntax-tree.md)) measured what a line engine cannot cross on an independent blind corpus, the grammar maintenance and binary cost, and the speed budget. Building without it is `cargo build -p scancipher-core --no-default-features` (or the same feature flag off in a dependent crate): the engine is then the regex-only line engine, with no tree-sitter dependency and no C compiler needed for grammars.
+The pass is a deliberate cost/benefit decision written down before a single grammar was added: the arbitration ([docs/arbitration-syntax-tree.md](docs/arbitration-syntax-tree.md)) measured what a line engine cannot cross on an independent blind corpus, the grammar maintenance and binary cost, and the speed budget. The library builds without it, with `cargo build -p scancipher-core --no-default-features` (or the same feature flag off in a dependent crate): the engine is then the regex-only line engine, with no tree-sitter dependency and no C compiler needed for grammars. The command line tool needs the feature.
 
 ## The token-semantic layer
 
 The same parse feeds a second detection basis, the algorithm-token semantic layer ([docs/arbitration-token-semantics.md](docs/arbitration-token-semantics.md)), riding the same `tree` feature. A regex rule encodes, in every pattern, the product of an API shape and an algorithm spelling - `MessageDigest.getInstance("SHA-1")` is one rule, `createHmac('sha1')` another - so its coverage is APIs x spellings and never closes. The token layer reads the spelling as a token (an identifier, a type name, a member name, a string literal in code position) and matches it whole against the sourced algorithm reference `crates/core/data/algorithms.toml` ([docs/algorithm-reference.md](docs/algorithm-reference.md)): the reference row alone decides the finding, whatever API carried the token. Findings carry a stable id (`TOK-<CANONICAL>-<CATEGORY>`), the full report field set, and the reference row's lifecycle state, quantum assessment and end-of-life notes; a line the regex engine already reports in the same category keeps the engine's finding. Beside the algorithm tokens, three semantic facts: a PRNG seeded with a fixed value, a key size below the reference row's threshold, an IV or nonce bound to a fixed value. The precision controls are data (context lists, guard tokens, stop lists in `crates/core/data/token_semantics.toml`), not patterns: URL and column-name strings stay silent, a guard function that checks an algorithm stays silent, the noise words (`bf` bound fields, `rc2` reference counts, the `crypt` hump of bcrypt) stay silent, and a PQC hybrid masks its classical half - a hybrid is the recommended transition shape, not a quantum-risk finding. Building without the `tree` feature removes this layer with the pass it rides on.
+
+## The sink layer
+
+The third basis asks what a value is used for and where it comes from ([docs/arbitration-sink-provenance.md](docs/arbitration-sink-provenance.md)). A table of the main cryptographic APIs says which parameter is a key, an IV, a nonce, a salt or a seed. For each of them the scanner follows the value inside the file: a literal, a named constant, decoded literal bytes, a buffer left at zero, a slice of a key, the clock, a non-cryptographic generator. A key written in the code is then a hardcoded secret, and a fixed IV is a weak IV, whatever the variable is called. A value from a secure generator, a parameter or anything the file does not show stays silent: nothing is followed into another file. These findings carry rule ids starting with `SINK-`, and a line another layer already reports in the same category keeps that finding.
+
+The layer is on by default. A library build leaves it out with `cargo build -p scancipher-core --no-default-features --features network,tree`.
 
 ## Four ways to use it
 
@@ -72,7 +78,7 @@ Two things to know before downloading. The archives contain the command line too
 
 `cargo install scancipher-rs` will be the third channel once `0.1.0` is published on crates.io. That path compiles the TLS stack, so it needs `cmake` and a C compiler on the machine, which the prebuilt archives do not.
 
-Three crates will carry `0.1.0`: the engine, the MCP server and the command line tool. The desktop application and the umbrella `scancipher` crate are pinned `publish = false`: a Tauri application installs from source rather than from the registry, and the umbrella crate has no content of its own.
+Two crates will carry `0.1.0`: the engine (`scancipher-core`) and the command line tool (`scancipher-rs`), whose MCP server is a module of the binary. The desktop application and the umbrella `scancipher` crate are pinned `publish = false`: a Tauri application installs from source rather than from the registry, and the umbrella crate has no content of its own.
 
 From source:
 
@@ -184,21 +190,20 @@ One documented exception to determinism: an expired suppression makes the report
 
 ## Size, speed, memory
 
-Measured, not claimed. Release build with the `tree` feature on (the default), 100,000 files of about 1.0 GB of Python source (`scripts/make_perf_corpus.py`), 32-core desktop with NVMe storage:
+Measured, not claimed (2026-12-08, rules 2026-12.15). Release build with the default features, 100,000 Python files holding 1.04 GB of source (1.2 GB on disk in 4 KiB blocks), generated by `python3 scripts/make_perf_corpus.py <dir> 100000 10240 100`; 32-thread desktop with NVMe storage, Rust 1.94.0, warm file cache, `scancipher-rs --quiet scan-repo <dir>` under `/usr/bin/time -v`. Times and memory are medians of 5 runs.
 
 | Measure | Value |
 |---|---|
-| Wall time, 3 runs, default threads | 0.56 s, 0.56 s, 0.57 s |
-| Wall time, 3 runs, `--jobs 1` | 4.87 s, 4.91 s, 4.91 s |
-| Throughput, default threads | about 180,000 files/s, about 1.8 GB/s |
-| Peak memory, default threads | 28.4 to 29.2 MB |
-| Peak memory, `--jobs 1` | 17.5 to 18.0 MB |
-| Cold start (`--version`) | 1.0 ms median over 20 runs |
-| Release binary, default features | 33.8 MB |
-| Release binary, `tree` feature off | about 11 MB |
+| Wall time, default threads | 0.65 s (0.63 to 0.66) |
+| Wall time, `--jobs 1` | 5.62 s (5.60 to 5.64) |
+| Throughput, default threads | about 150,000 files/s, about 1.6 GB/s |
+| Peak memory, default threads | 31 MiB |
+| Peak memory, `--jobs 1` | 19 MiB |
+| Cold start (`--version`) | 1.3 ms median over 20 runs |
+| Release binary, default features | 35.3 MB |
 | `unsafe` blocks in the source | none |
 
-The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput. The numbers are the union engine's (the token-semantic layer on): the line engine of the same rules measures 0.49 to 0.50 s at default threads and 4.21 to 4.24 s with `--jobs 1` on the same machine and corpus, so the union costs about 14 percent of wall time; a file is read once, the bucket prefilter automaton carrying the rule literals and the token layer's spellings together. The same corpus with the `tree` feature off (the regex prefilter and line engine alone) scans in about 0.35 s.
+The corpus is padded with repeated code lines rather than comments, so the matching engine reads every byte and these numbers measure scanning, not disk throughput. The same build without the sink layer measures 0.62 s at default threads and 5.29 s with `--jobs 1`: the layer costs about 6 percent of wall time.
 
 The same measure runs on every push on a pinned CI runner (`ubuntu-24.04`, 4 vCPU, GitHub-hosted), on the same default-feature build, so the guard measures the tree pass: across six runs before the pass it scanned 100,000 files in 5.1 to 6.4 s, and the pass adds parse work confined to about one percent of the corpus - the guard's floor stays at 60 s, twice the specification target, with the same margin. The guard job asserts that the report says 100,000 files scanned before it looks at the clock, because a regression that skips files would otherwise read as speed.
 

@@ -444,21 +444,20 @@ pub(crate) fn analyze(
     let mut iv_lines: Vec<(usize, Range<usize>, Option<usize>)> = Vec::new();
     let mut anchor = |expr: Option<&str>, site: &Range<usize>| {
         let span = expr
-            .and_then(|expr| introduced_at(expr, site.start, facts, fills))
+            .and_then(|expr| introduced_at(expr, site.start, fills))
             .unwrap_or_else(|| site.clone());
         let line = line_index(&starts, span.start);
         let used = Some(line_index(&starts, site.start)).filter(|used| *used != line);
         iv_lines.push((line, span, used));
     };
     for assign in &facts.assigns {
-        if let Some(value) = iv_binding(assign, facts, fills) {
+        if let Some(value) = iv_binding(assign, fills) {
             anchor(Some(&value), &assign.span);
         }
     }
-    let weak_consts = weak_constants(facts);
     for call in &facts.calls {
         let raw = text.get(call.span.clone()).unwrap_or("");
-        if let Some(value) = iv_call_binding(call, raw, facts, &weak_consts, fills) {
+        if let Some(value) = iv_call_binding(call, raw, facts, fills) {
             anchor(value.as_deref(), &call.span);
         }
     }
@@ -1003,13 +1002,26 @@ fn named_int(arg: &str) -> Option<(String, u64, usize)> {
 /// value: a literal, an array initializer, an alloc-like fill, a
 /// slice of a key, or an identifier that resolves to a constant
 /// literal in the file. Returns the bound value.
-fn iv_binding(
+fn iv_binding(assign: &super::walk::AssignFact, fills: &Fills) -> Option<String> {
+    let (left, right) = split_assignment(&assign.text)?;
+    // A destructuring target is judged name by name, on the element
+    // each one receives.
+    match &assign.bound {
+        Some(bound) if bound.iter().any(|b| b.part) => bound
+            .iter()
+            .find_map(|b| iv_value(assign, &b.name, b.value.as_deref()?, fills)),
+        _ => iv_value(assign, &left, &right, fills),
+    }
+}
+
+/// The fixed value `right` the IV-named target `left` receives.
+fn iv_value(
     assign: &super::walk::AssignFact,
-    facts: &FileFacts,
+    left: &str,
+    right: &str,
     fills: &Fills,
 ) -> Option<String> {
-    let (left, right) = split_assignment(&assign.text)?;
-    let left_tokens = tokenize(&left);
+    let left_tokens = tokenize(left);
     if !left_tokens.iter().any(|t| t == "iv" || t == "nonce") {
         return None;
     }
@@ -1035,7 +1047,7 @@ fn iv_binding(
     }
     // A buffer a random fill, a read or a runtime copy overwrites
     // before its use never ships the value declared here.
-    if fills.overwrites_declaration(&left, assign.span.start) {
+    if fills.overwrites_declaration(assign, left) {
         return None;
     }
     // A mutable binding initialized to zeros is a placeholder the
@@ -1054,7 +1066,7 @@ fn iv_binding(
     if is_literal_value(right) && right_tokens.iter().any(|t| t == "iv" || t == "nonce") {
         return None;
     }
-    if is_weak_iv_value(right, facts) {
+    if is_weak_iv_value(right, Some((fills, assign.span.start))) {
         return Some(right.to_string());
     }
     None
@@ -1062,40 +1074,30 @@ fn iv_binding(
 
 /// Where the fixed IV an expression names was introduced: the
 /// declaration of the name, when its right side is itself fixed.
-fn introduced_at(expr: &str, at: usize, facts: &FileFacts, fills: &Fills) -> Option<Range<usize>> {
+fn introduced_at(expr: &str, at: usize, fills: &Fills) -> Option<Range<usize>> {
     let (span, value) = fills.introduction(unwrapped(expr), at)?;
     let value = unwrapped(value);
     let fixed = !has_runtime_part(value)
-        && (is_weak_iv_value(value, facts)
+        && (is_weak_iv_value(value, Some((fills, span.start)))
             || value.starts_with("make([]byte")
             || value.starts_with("new byte["));
     fixed.then_some(span)
 }
 
-/// The map of constant names bound to fixed values: what an
-/// iv/nonce-named argument resolves through. A constant is weak by
-/// the same value rule as a direct binding.
-fn weak_constants(facts: &FileFacts) -> HashMap<String, bool> {
-    let mut map: HashMap<String, bool> = HashMap::new();
-    for assign in &facts.assigns {
-        let Some((left, right)) = split_assignment(&assign.text) else {
-            continue;
-        };
-        let name = target_name(&left);
-        if name.is_empty() || right.trim().is_empty() {
-            continue;
-        }
-        let weak = is_weak_iv_value(right.trim(), facts);
-        // A length or size property is not an IV even when weak.
-        let left_tokens = tokenize(&left);
-        let property = left_tokens
-            .iter()
-            .any(|t| matches!(t.as_str(), "length" | "size" | "len" | "count" | "num"));
-        if !property {
-            map.insert(name, weak);
-        }
+/// True when the name resolves, for a use at `at`, to a fixed value
+/// by the same rule as a direct binding.
+fn names_a_fixed_value(name: &str, at: usize, fills: &Fills) -> bool {
+    // A length or size property is not an IV even when fixed.
+    let property = tokenize(name)
+        .iter()
+        .any(|t| matches!(t.as_str(), "length" | "size" | "len" | "count" | "num"));
+    if property {
+        return false;
     }
-    map
+    fills.resolve(name, at).is_some_and(|bound| {
+        let bound = unwrapped(bound);
+        !has_runtime_part(bound) && is_weak_iv_value(bound, Some((fills, at)))
+    })
 }
 
 /// Where a call that takes a key and an IV takes the IV.
@@ -1213,13 +1215,7 @@ fn has_runtime_part(value: &str) -> bool {
 
 /// True when what sits in an IV position is fixed in the code: a
 /// literal, a constant allocation, or a name bound to one.
-fn fixed_iv(
-    arg: &str,
-    at: usize,
-    facts: &FileFacts,
-    weak_consts: &HashMap<String, bool>,
-    fills: &Fills,
-) -> bool {
+fn fixed_iv(arg: &str, at: usize, fills: &Fills) -> bool {
     let value = unwrapped(arg);
     // A bare integer is a size or a null pointer, not IV bytes.
     if value.is_empty() || fills.filled_before(value, at) || int_literal(value).is_some() {
@@ -1228,7 +1224,7 @@ fn fixed_iv(
     if has_runtime_part(value) {
         return false;
     }
-    if is_weak_iv_value(value, &FileFacts::empty()) {
+    if is_weak_iv_value(value, None) {
         return true;
     }
     let name = ["$", "this.", "self."]
@@ -1239,14 +1235,7 @@ fn fixed_iv(
     if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
         return false;
     }
-    match fills.binding(name, at) {
-        Binding::Value(bound) => {
-            let bound = unwrapped(bound);
-            !has_runtime_part(bound) && is_weak_iv_value(bound, facts)
-        }
-        Binding::Parameter => false,
-        Binding::Unseen => weak_consts.get(&fold(name)).copied().unwrap_or(false),
-    }
+    names_a_fixed_value(name, at, fills)
 }
 
 /// The IV fact of a call. An API known to take a key and an IV is
@@ -1261,14 +1250,13 @@ fn iv_call_binding(
     call: &CallFact,
     raw: &str,
     facts: &FileFacts,
-    weak_consts: &HashMap<String, bool>,
     fills: &Fills,
 ) -> Option<Option<String>> {
     let at = call.span.start;
-    let fixed = |arg: &str| fixed_iv(arg, at, facts, weak_consts, fills);
+    let fixed = |arg: &str| fixed_iv(arg, at, fills);
     // A named argument speaks for itself only through a literal: a
     // name there is reported where it is bound.
-    let literal = |value: &str| is_weak_iv_value(value, &FileFacts::empty());
+    let literal = |value: &str| is_weak_iv_value(value, None);
     // The iv/nonce name is the callee's; an argument merely carrying
     // the token is not an IV-named call.
     let callee_iv = tokenize(&call.callee)
@@ -1294,15 +1282,15 @@ fn iv_call_binding(
         if int_literal(trimmed).is_some() {
             return false;
         }
-        if is_weak_iv_value(trimmed, &FileFacts::empty()) {
+        if is_weak_iv_value(trimmed, None) {
             return true;
         }
-        // An identifier resolving to a weak constant.
-        let identifier = trimmed
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
-        let name = last_segment(trimmed);
-        identifier && !name.is_empty() && weak_consts.get(&name).copied().unwrap_or(false)
+        // An identifier resolving, in its scope, to a fixed value.
+        let identifier = !trimmed.is_empty()
+            && trimmed
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_');
+        identifier && names_a_fixed_value(trimmed, at, fills)
     };
     // A call naming a cipher and a mode.
     let mode = ["cbc", "ecb", "cfb", "ofb", "gcm"]
@@ -1421,7 +1409,22 @@ fn iv_call_binding(
     }
     // A mode-named cipher call with a fixed argument beyond the
     // first (the first argument names the algorithm or the key).
-    (mode_cipher && args.iter().skip(1).any(|(arg, _)| other_fixed(arg))).then_some(None)
+    if !mode_cipher {
+        return None;
+    }
+    let mut found = args
+        .iter()
+        .skip(1)
+        .filter(|(arg, _)| other_fixed(arg))
+        .peekable();
+    found.peek()?;
+    // An iv/nonce-named argument says which one the IV is: the
+    // finding then sits where its value is introduced.
+    Some(
+        found
+            .find(|(arg, _)| tokenize(arg).iter().any(|t| t == "iv" || t == "nonce"))
+            .map(|(arg, _)| arg.clone()),
+    )
 }
 
 /// Split an assignment's text on the first top-level `=`: the left
@@ -1467,7 +1470,7 @@ fn split_assignment(raw: &str) -> Option<(String, String)> {
 /// True when the right side of an IV-named assignment is fixed: a
 /// literal, an array initializer, an alloc-like fill, a slice of a
 /// key, or a constant identifier resolving to a literal.
-fn is_weak_iv_value(right: &str, facts: &FileFacts) -> bool {
+fn is_weak_iv_value(right: &str, scope: Option<(&Fills, usize)>) -> bool {
     let trimmed = right.trim();
     // A direct literal: "abc", b"abc", 16.
     if is_literal_value(trimmed) {
@@ -1538,23 +1541,17 @@ fn is_weak_iv_value(right: &str, facts: &FileFacts) -> bool {
     {
         return true;
     }
-    // A constant identifier resolving to a literal in the file.
-    if let Some(identifier) = trimmed.split(['[', '(', '.', ':']).next() {
+    // A constant identifier resolving to a literal in its scope.
+    if let Some((fills, at)) = scope
+        && let Some(identifier) = trimmed.split(['[', '(', '.', ':']).next()
+    {
         let identifier = identifier.trim();
         if !identifier.is_empty()
             && identifier
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '_')
         {
-            let folded = fold(identifier);
-            for assign in &facts.assigns {
-                if let Some((left, right)) = split_assignment(&assign.text)
-                    && fold(left.trim()) == folded
-                    && is_literal_value(right.trim())
-                {
-                    return true;
-                }
-            }
+            return fills.resolve(identifier, at).is_some_and(is_literal_value);
         }
     }
     false

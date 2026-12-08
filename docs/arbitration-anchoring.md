@@ -306,7 +306,17 @@ against 2.77 s on `main`, 20,001 items down to 1.
   wanted, the constructor is the one to keep.
 - `c/crypto/box.c:23` is unlabeled for randomness.
 - `srand(MSEED)` through a `#define` stays on the call.
-- `RULES_VERSION` stays `2026-12.14`, unreleased: the change rides it.
+- `RULES_VERSION` stayed `2026-12.14` for this change; it is
+  `2026-12.15` since the pre-freeze fixes of 2026-12-08.
+- Not implemented: a fixed IV held in another file or another class of
+  constants (`new IvParameterSpec(Legacy.VENDOR_IV)`, a static import)
+  is not seen at all, neither on the use nor on the declaration. There
+  is no cross-file resolution in 0.1.0.
+- Names resolve by scope since 2026-12-08: a parameter, a local or a
+  destructured name no longer reads a same-named constant of another
+  scope, and a mode call on an iv/nonce-named constant anchors on its
+  declaration. Closure parameters outside the function kinds (Rust
+  `|iv|`, a Ruby block) are not read as shadowing.
 - `relatedLocations` for the uses of a reported declaration.
 - The `getInstance(..., PROVIDER)` false positive predates this change
   and is untouched.

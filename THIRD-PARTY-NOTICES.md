@@ -6,7 +6,6 @@ scancipher-rs itself is licensed under Apache-2.0 (owner decision at phase 8, re
 
 ## Planned borrowings, credited at actual use
 
-- gitleaks (MIT). Secret detection patterns will be ported to TOML in `crates/core/rules/` in phase 3. The full credit (repository, authors, license) will be added here on porting day, and the ported patterns will keep a trace of their origin in the rules file.
 - WebKitGTK (LGPL-2.1 and later). The Linux AppImage of the graphical interface, shipped in phase 6, will bundle WebKitGTK with assumed relinking. The LGPL mention and the way to obtain sources will be included in the package.
 - CBOMkit and its sonar-cryptography plugin (Apache-2.0, donated to PQCA by IBM Research). CBOM mapping reference only, no code copied. If code is ever copied, the entry becomes mandatory here.
 - testssl.sh (GPLv2). TLS enumeration method only, no line of code or suite table copied. This is what keeps the project license compatible with it: Apache-2.0 and GPLv2 are incompatible for code, so the boundary is the method, not the code.
@@ -33,7 +32,31 @@ Phase 1: `clap`, `serde`, `serde_json`, `thiserror` (MIT or Apache-2.0). Phase 5
 
 ## Method credits
 
-The hardcoded-secret rules follow the method of [gitleaks](https://github.com/gitleaks/gitleaks) (MIT): a named-assignment pattern combined with a randomness (entropy) check on the captured literal. No gitleaks pattern or code is redistributed; only the method is borrowed, and the credit is repeated in the specification.
+The hardcoded-secret rules follow the method of [gitleaks](https://github.com/gitleaks/gitleaks) (MIT): a named-assignment pattern combined with a randomness (entropy) check on the captured literal. The token-format rules of `crates/core/rules/secrets.toml` that name gitleaks in their source comment are adapted from its rule set at tag v8.28.0 (`config/gitleaks.toml`); no gitleaks code is redistributed. The credit is repeated in the specification.
+
+Gitleaks license, reproduced for the adapted patterns:
+
+> MIT License
+>
+> Copyright (c) 2019 Zachary Rice
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
 
 ## Policy
 

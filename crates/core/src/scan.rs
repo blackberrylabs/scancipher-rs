@@ -473,7 +473,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     #[cfg(feature = "tree")]
     let grammar = crate::tree::grammar_for(language, path.extension().and_then(|e| e.to_str()));
     #[cfg(feature = "tree")]
-    let (regex_gate, token_present) = engine.gates(language, &text);
+    let (regex_gate, parse_gate, token_present) = engine.gates(language, &text);
     #[cfg(feature = "tree")]
     let token_gate = grammar.is_some() && token_present;
     #[cfg(not(feature = "tree"))]
@@ -570,8 +570,9 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             rule.tree.is_some() || rule.prose_suppression() != (false, false)
         });
         let with_query = opted_in || token_gate || engine.has_tree_analyses(language);
-        let parsed =
-            grammar.and_then(|grammar| crate::tree::analyze_file_full(grammar, &text, with_query));
+        let parsed = grammar
+            .filter(|_| parse_gate || token_gate)
+            .and_then(|grammar| crate::tree::analyze_file_full(grammar, &text, with_query));
         let analysis = parsed.as_ref().and_then(|(_, analysis)| analysis.as_ref());
         let arbitrated = crate::tree::arbitrate(analysis, matched, &text);
         let mut arbitrated = crate::tree::compose(
@@ -1288,32 +1289,52 @@ fn hmac_sha256_fingerprint(salt: &str, message: &[u8]) -> String {
     format!("{outer:.24x}")
 }
 
-/// Size of the PEM block body: the lines between BEGIN and END,
-/// counted in characters. The evidence of versioned material
-/// describes the material, not the marker line that matched. A
-/// truncated block without an END marker consumes the rest of the
-/// file: acceptable, the whole tail is versioned material.
+/// Size of the PEM block body in characters. The evidence of versioned
+/// material describes the material, not the marker line that matched.
 fn material_length(text: &str, begin_line: usize) -> u32 {
-    let mut body = 0u32;
-    for line in text.lines().skip(begin_line + 1) {
-        if line.trim_start().starts_with("-----END") {
-            break;
-        }
-        body += line.trim().chars().count() as u32;
-    }
-    body
+    material_body(text, begin_line).chars().count() as u32
 }
 
-/// The trimmed body lines of a PEM block, concatenated: what a salted
-/// fingerprint digests. Held in memory only, dropped right after the
-/// HMAC; never serialized, never printed.
+/// The body of a PEM block: the trimmed lines between BEGIN and END,
+/// concatenated, plus what the BEGIN line itself carries when the block
+/// is written as one escaped string. A truncated block without an END
+/// marker consumes the rest of the file: acceptable, the whole tail is
+/// versioned material. A salted fingerprint digests it: held in memory
+/// only, never serialized, never printed.
 fn material_body(text: &str, begin_line: usize) -> String {
+    let mut lines = text.lines().skip(begin_line);
+    let first = lines.next().unwrap_or("");
+    let after = first
+        .split_once("-----BEGIN")
+        .and_then(|(_, rest)| rest.split_once("-----"))
+        .map_or("", |(_, rest)| rest);
+    let (inline, ended) = match after.split_once("-----END") {
+        Some((inline, _)) => (inline, true),
+        // Up to the closing quote of the string.
+        None => (after.split(['"', '\'']).next().unwrap_or(""), false),
+    };
     let mut body = String::new();
-    for line in text.lines().skip(begin_line + 1) {
-        if line.trim_start().starts_with("-----END") {
-            break;
+    if inline.contains('\\') {
+        let mut escaped = false;
+        for c in inline.chars() {
+            match c {
+                '\\' => escaped = true,
+                'n' | 'r' | 't' if escaped => escaped = false,
+                c if c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=') => {
+                    escaped = false;
+                    body.push(c);
+                }
+                _ => escaped = false,
+            }
         }
-        body.push_str(line.trim());
+    }
+    if !ended {
+        for line in lines {
+            if line.trim_start().starts_with("-----END") {
+                break;
+            }
+            body.push_str(line.trim());
+        }
     }
     body
 }

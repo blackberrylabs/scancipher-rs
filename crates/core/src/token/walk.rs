@@ -6,8 +6,9 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use tree_sitter::Tree;
+use tree_sitter::{Node, Tree};
 
+use super::fills::{last_word, split_declaration, top_level_args};
 use super::table::fold;
 use crate::tree::{Grammar, discriminate};
 
@@ -283,6 +284,195 @@ pub(crate) struct CallFact {
 pub(crate) struct AssignFact {
     pub(crate) span: Range<usize>,
     pub(crate) text: String,
+    /// The names the target binds, read from the tree where the text
+    /// alone does not say: a destructuring pattern, or Go's
+    /// name-before-type declarations. None for every other shape.
+    pub(crate) bound: Option<Vec<Bound>>,
+    /// True for an assignment to a name declared elsewhere, in a
+    /// language that declares its names.
+    pub(crate) rebinds: bool,
+}
+
+/// One name bound by an assignment read from the tree.
+pub(crate) struct Bound {
+    pub(crate) name: String,
+    /// What the name receives, when the right side says it: the whole
+    /// side for a single target, the matching element of a list.
+    pub(crate) value: Option<String>,
+    /// True for one name of a destructuring target.
+    pub(crate) part: bool,
+}
+
+/// The target kinds that bind several names at once.
+const PATTERNS: &[&str] = &[
+    "tuple_pattern",
+    "struct_pattern",
+    "tuple_struct_pattern",
+    "slice_pattern",
+    "reference_pattern",
+    "tuple_expression",
+    "pattern_list",
+    "list_pattern",
+    "array_pattern",
+    "object_pattern",
+    "multi_variable_declaration",
+    "list_literal",
+    "array_creation_expression",
+    "left_assignment_list",
+    "expression_list",
+];
+
+/// The names an assignment node binds, when its target is a pattern
+/// or it is a Go declaration spec.
+fn bound_names(grammar: Grammar, node: Node<'_>, text: &str) -> Option<Vec<Bound>> {
+    let raw = text.get(node.start_byte()..node.end_byte())?;
+    let value = split_declaration(raw)
+        .map(|(_, right)| right.trim().trim_end_matches(';').trim().to_string())
+        .filter(|right| !right.is_empty());
+    let spec = grammar == Grammar::Go && matches!(node.kind(), "var_spec" | "const_spec");
+    let mut names = Vec::new();
+    let target = if spec {
+        let mut cursor = node.walk();
+        for name in node.children_by_field_name("name", &mut cursor) {
+            pattern_names(name, text, &mut names);
+        }
+        None
+    } else {
+        let target = node
+            .child_by_field_name("pattern")
+            .or_else(|| node.child_by_field_name("left"))
+            .or_else(|| node.child_by_field_name("name"))
+            .or_else(|| {
+                // Kotlin's `val (a, b)` and C#'s `var (a, b)` carry
+                // the pattern in no field.
+                let mut cursor = node.walk();
+                node.named_children(&mut cursor)
+                    .find(|child| PATTERNS.contains(&child.kind()))
+            })?;
+        // The first element of `a, b` alone is no pattern.
+        let single = target.kind() == "expression_list" && target.named_child_count() < 2;
+        if !PATTERNS.contains(&target.kind()) || single {
+            return None;
+        }
+        pattern_names(target, text, &mut names);
+        Some(target)
+    };
+    if names.is_empty() {
+        return None;
+    }
+    let part = target.is_some() || names.len() > 1;
+    let values = match (&value, part) {
+        (Some(value), false) => vec![Some(value.clone())],
+        (Some(value), true) => paired(target, value, names.len()),
+        (None, _) => Vec::new(),
+    };
+    Some(
+        names
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| Bound {
+                name,
+                value: values.get(index).cloned().flatten(),
+                part,
+            })
+            .collect(),
+    )
+}
+
+/// The element of the right side each of `count` names receives, when
+/// both sides are plain lists of that length.
+fn paired(target: Option<Node<'_>>, value: &str, count: usize) -> Vec<Option<String>> {
+    if target.is_some_and(|t| matches!(t.kind(), "object_pattern" | "struct_pattern")) {
+        return Vec::new();
+    }
+    let inner = ['(', '[', '{']
+        .iter()
+        .zip([')', ']', '}'])
+        .find_map(|(&open, close)| value.strip_prefix(open)?.strip_suffix(close))
+        .unwrap_or(value);
+    let parts = top_level_args(inner);
+    if parts.len() != count
+        || parts
+            .iter()
+            .any(|p| p.starts_with('*') || p.starts_with("..."))
+    {
+        return Vec::new();
+    }
+    parts.iter().map(|p| Some((*p).to_string())).collect()
+}
+
+/// Collect the names a pattern binds, in order.
+fn pattern_names(node: Node<'_>, text: &str, out: &mut Vec<String>) {
+    let raw = text.get(node.start_byte()..node.end_byte()).unwrap_or("");
+    let leaf = |out: &mut Vec<String>| {
+        let name = last_word(raw);
+        if !name.is_empty() && name != "_" {
+            out.push(name.to_string());
+        }
+    };
+    match node.kind() {
+        "identifier"
+        | "shorthand_property_identifier_pattern"
+        | "shorthand_field_identifier"
+        | "constant"
+        | "instance_variable"
+        | "class_variable"
+        | "global_variable"
+        | "variable_name"
+        // A member target binds the member's name.
+        | "attribute"
+        | "member_expression"
+        | "member_access_expression"
+        | "member_access"
+        | "field_access"
+        | "field_expression"
+        | "selector_expression"
+        | "navigation_expression" => leaf(out),
+        // An element write binds no name.
+        "subscript" | "subscript_expression" | "index_expression" | "element_reference"
+        | "element_access_expression" => {}
+        "pair_pattern" => {
+            if let Some(value) = node.child_by_field_name("value") {
+                pattern_names(value, text, out);
+            }
+        }
+        "assignment_pattern" | "object_assignment_pattern" => {
+            if let Some(left) = node.child_by_field_name("left") {
+                pattern_names(left, text, out);
+            }
+        }
+        "field_pattern" => {
+            if let Some(inner) = node
+                .child_by_field_name("pattern")
+                .or_else(|| node.child_by_field_name("name"))
+            {
+                pattern_names(inner, text, out);
+            }
+        }
+        "declaration_expression" => {
+            if let Some(name) = node.child_by_field_name("name") {
+                pattern_names(name, text, out);
+            }
+        }
+        // Kotlin: the name, then its type.
+        "variable_declaration" => {
+            if let Some(name) = node.named_child(0) {
+                pattern_names(name, text, out);
+            }
+        }
+        _ => {
+            for index in 0..node.child_count() {
+                let Some(child) = node.child(index) else {
+                    continue;
+                };
+                if child.is_named()
+                    && !matches!(node.field_name_for_child(index), Some("type" | "key"))
+                {
+                    pattern_names(child, text, out);
+                }
+            }
+        }
+    }
 }
 
 /// One function definition fact: the node's span and the names of
@@ -323,22 +513,6 @@ pub(crate) struct FileFacts {
     /// Every code-position token of the file, for the file-level
     /// crypto-context signal.
     pub(crate) all_tokens: HashSet<String>,
-}
-
-impl FileFacts {
-    /// The empty fact set, for value predicates that resolve
-    /// constants through the caller's map instead.
-    pub(crate) fn empty() -> Self {
-        Self {
-            calls: Vec::new(),
-            assigns: Vec::new(),
-            functions: Vec::new(),
-            closures: Vec::new(),
-            branches: Vec::new(),
-            tokens: Vec::new(),
-            all_tokens: HashSet::new(),
-        }
-    }
 }
 
 /// Walk the parse tree and collect the facts. The call context
@@ -426,9 +600,17 @@ pub(crate) fn walk(
                 call_stack.push((span, facts.calls.len() - 1));
             }
         } else if kinds.assignments.contains(&node.kind()) {
+            // Python, Ruby and PHP bind a local on assignment.
+            let rebinds = !matches!(grammar, Grammar::Python | Grammar::Ruby | Grammar::Php)
+                && matches!(
+                    node.kind(),
+                    "assignment_expression" | "assignment_statement" | "assignment"
+                );
             facts.assigns.push(AssignFact {
                 span: span.clone(),
                 text: raw.to_string(),
+                bound: bound_names(grammar, node, text),
+                rebinds,
             });
         } else if kinds.functions.contains(&node.kind()) {
             // The function's parameter list, whatever the grammar
