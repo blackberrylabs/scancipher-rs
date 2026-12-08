@@ -20,6 +20,11 @@
 //!    green; that must not happen again. The script-invoking tests
 //!    run on unix (bash); the cryptographic tests run everywhere.
 
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -105,11 +110,9 @@ fn tampered_archive_fails_verification() {
 }
 
 /// Copy the committed fixture into a scratch directory, apply a
-/// mutation, and return the path.
-fn mutated(dir_name: &str, mutate: impl FnOnce(&Path)) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("scancipher-release-signing-{dir_name}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("scratch directory");
+/// mutation, and return the directory.
+fn mutated(dir_name: &str, mutate: impl FnOnce(&Path)) -> Scratch {
+    let dir = Scratch::new(&format!("scancipher-release-signing-{dir_name}"));
     for entry in std::fs::read_dir(fixture_dir()).expect("fixture readable") {
         let entry = entry.expect("entry");
         std::fs::copy(entry.path(), dir.join(entry.file_name())).expect("copy");

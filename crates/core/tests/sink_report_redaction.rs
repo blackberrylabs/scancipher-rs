@@ -9,7 +9,12 @@
 
 #![cfg(feature = "sink")]
 
-use std::path::PathBuf;
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
+use std::path::Path;
 
 use scancipher_core::export::{to_cbom, to_sarif};
 use scancipher_core::models::{Evidence, Location};
@@ -73,10 +78,8 @@ fn samples() -> Vec<Sample> {
 }
 
 /// A temporary corpus root holding the samples.
-fn corpus_root(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("scancipher-sink-redaction-{tag}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the temp corpus creates");
+fn corpus_root(tag: &str) -> Scratch {
+    let dir = Scratch::new(&format!("scancipher-sink-redaction-{tag}"));
     for sample in samples() {
         std::fs::write(dir.join(sample.name), sample.text).expect("the sample writes");
     }
@@ -97,7 +100,6 @@ fn no_report_surface_carries_a_sink_secret_literal() {
         },
     )
     .expect("the corpus scans");
-    let _ = std::fs::remove_dir_all(&root);
 
     // The layer detected every secret sample: the property runs
     // over real findings, not over an empty report.
@@ -170,7 +172,6 @@ fn no_report_surface_carries_a_sink_secret_literal() {
         },
     )
     .expect("the corpus scans again");
-    let _ = std::fs::remove_dir_all(&root);
     let first_ids: Vec<&str> = report.items.iter().map(|item| item.id.as_str()).collect();
     let second_ids: Vec<&str> = second.items.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(first_ids, second_ids, "the ids are stable across scans");
@@ -179,22 +180,18 @@ fn no_report_surface_carries_a_sink_secret_literal() {
 /// One scan of the given files, in a directory of its own under the
 /// target's temporary directory.
 fn scan_files(tag: &str, files: &[(String, String)]) -> scancipher_core::models::ScanReport {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(tag);
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the temp corpus creates");
+    let dir = Scratch::new_in(Path::new(env!("CARGO_TARGET_TMPDIR")), tag);
     for (name, text) in files {
         std::fs::write(dir.join(name), text).expect("the sample writes");
     }
-    let report = scan_repo(
+    scan_repo(
         &dir,
         &ScanOptions {
             jobs: 1,
             progress: None,
         },
     )
-    .expect("scans");
-    let _ = std::fs::remove_dir_all(&dir);
-    report
+    .expect("scans")
 }
 
 /// A neighboring finding quotes the same call or line as the secret:

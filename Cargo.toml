@@ -45,6 +45,8 @@ quick-xml = "0.41"
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws-lc-rs", "prefer-post-quantum"] }
 x509-parser = "0.17"
 webpki-roots = "0.26"
+# Test scratch directories, removed on drop. MIT or Apache-2.0.
+tempfile = "3"
 # Schema validation of the exported formats, in tests only.
 jsonschema = "0.30"
 # MCP server (phase 5). Default features are off on purpose: the

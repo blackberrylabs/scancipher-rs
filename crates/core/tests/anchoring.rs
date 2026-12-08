@@ -3,6 +3,11 @@
 
 #![cfg(feature = "tree")]
 
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
 use scancipher_core::models::{Location, Severity};
 use scancipher_core::scan::{ScanOptions, scan_repo};
 
@@ -14,19 +19,9 @@ fn lines_of(file: &str, text: &str, category: &str) -> Vec<u32> {
 
 /// The line and severity of each item of one category, in line order.
 fn items_of(file: &str, text: &str, category: &str) -> Vec<(u32, Severity)> {
-    let dir = std::env::temp_dir().join(format!(
-        "scancipher-anchoring-{}-{}",
-        std::process::id(),
-        std::thread::current()
-            .name()
-            .unwrap_or("t")
-            .replace(':', "-")
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the sample directory");
+    let dir = Scratch::new("scancipher-anchoring");
     std::fs::write(dir.join(file), text).expect("the sample");
     let report = scan_repo(&dir, &ScanOptions::default()).expect("the sample scans");
-    std::fs::remove_dir_all(&dir).expect("the sample directory goes");
     let mut found: Vec<(u32, Severity)> = report
         .items
         .iter()

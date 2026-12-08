@@ -1462,6 +1462,7 @@ fn alternative_of(spec: &AlternativeSpec) -> crate::models::Alternative {
 
 #[cfg(test)]
 mod tests {
+    use crate::scratch::Scratch;
     use std::path::Path;
 
     use super::{
@@ -1485,14 +1486,8 @@ mod tests {
     }
 
     /// A unique scratch directory per test run.
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "scancipher-scan-test-{}-{name}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> Scratch {
+        Scratch::new(&format!("scancipher-scan-test-{name}"))
     }
 
     /// A single file scans with the parent as root, one file scanned,

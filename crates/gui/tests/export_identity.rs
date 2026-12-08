@@ -56,13 +56,16 @@ fn export_report_writes_the_same_bytes() {
         (ExportFormat::Cbom, "cbom.json"),
         (ExportFormat::Sarif, "sarif.json"),
     ] {
-        let path = std::env::temp_dir().join(format!("scancipher-gui-{name}"));
+        let dir = tempfile::Builder::new()
+            .prefix("scancipher-gui-")
+            .tempdir()
+            .expect("the scratch directory creates");
+        let path = dir.path().join(name);
         let written = write_export(&report, format, &path.display().to_string())
             .expect("the export command writes");
         assert_eq!(written, path.display().to_string());
         let on_disk = std::fs::read_to_string(&path).expect("the file was written");
         assert_eq!(on_disk, render_export(&report, format).expect("renders"));
-        std::fs::remove_file(&path).ok();
     }
 }
 

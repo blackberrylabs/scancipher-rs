@@ -6,6 +6,11 @@
 //! suppressions behave as specified; the golden reports of the
 //! labeled corpus validate against the pinned schemas.
 
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -18,11 +23,8 @@ use scancipher_core::models::{
 use scancipher_core::scan::{ScanOptions, scan_repo};
 use serde_json::Value;
 
-fn scratch_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("scancipher-p3-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch_dir(name: &str) -> Scratch {
+    Scratch::new(&format!("scancipher-p3-{name}"))
 }
 
 fn scan(dir: &Path) -> ScanReport {

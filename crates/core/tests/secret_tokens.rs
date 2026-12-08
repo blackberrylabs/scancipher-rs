@@ -3,29 +3,24 @@
 //! `scan_repo`. Every token is assembled at run time: the repository
 //! holds no string of a live format.
 
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
 use scancipher_core::models::{CryptoItem, Evidence};
 use scancipher_core::scan::{ScanOptions, scan_repo};
 
 /// The items of one file, with the project salt when one is given,
 /// after asserting that no item carries any of `hidden`.
 fn items(file: &str, text: &str, salt: Option<&str>, hidden: &[&str]) -> Vec<CryptoItem> {
-    let dir = std::env::temp_dir().join(format!(
-        "scancipher-tokens-{}-{}",
-        std::process::id(),
-        std::thread::current()
-            .name()
-            .unwrap_or("t")
-            .replace(':', "-")
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the sample directory");
+    let dir = Scratch::new("scancipher-tokens");
     std::fs::write(dir.join(file), text).expect("the sample");
     if let Some(salt) = salt {
         let config = format!("[secrets]\nsalt = \"{salt}\"\n");
         std::fs::write(dir.join(".scancipher.toml"), config).expect("the configuration");
     }
     let report = scan_repo(&dir, &ScanOptions::default()).expect("the sample scans");
-    std::fs::remove_dir_all(&dir).expect("the sample directory goes");
     let json = serde_json::to_string(&report.items).expect("the items serialize");
     for value in hidden {
         assert!(!json.contains(value), "the report repeats a secret");

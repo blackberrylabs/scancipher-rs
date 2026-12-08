@@ -2,6 +2,8 @@
 //! output formats and the exit-code contract (specification 8.3).
 
 mod mcp;
+#[cfg(test)]
+mod scratch;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

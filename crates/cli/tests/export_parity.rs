@@ -23,7 +23,11 @@ fn binary() -> &'static str {
 /// parsed JSON. Exit code 1 is legitimate: the corpus findings
 /// reach the default fail threshold.
 fn binary_export(format: &str) -> serde_json::Value {
-    let out = std::env::temp_dir().join(format!("scancipher-cli-parity-{format}.json"));
+    let dir = tempfile::Builder::new()
+        .prefix("scancipher-cli-parity-")
+        .tempdir()
+        .expect("the scratch directory creates");
+    let out = dir.path().join(format!("{format}.json"));
     let status = Command::new(binary())
         .args([
             "--format",
@@ -41,7 +45,6 @@ fn binary_export(format: &str) -> serde_json::Value {
         status.code()
     );
     let raw = std::fs::read_to_string(&out).expect("the output file was written");
-    std::fs::remove_file(&out).ok();
     serde_json::from_str(&raw).expect("the output parses")
 }
 
@@ -118,7 +121,11 @@ fn committed_goldens_equal_the_cli_output_from_the_repository_root() {
         ("cbom", "labeled.cbom.json"),
         ("sarif", "labeled.sarif.json"),
     ] {
-        let out = std::env::temp_dir().join(format!("scancipher-golden-parity-{format}.json"));
+        let dir = tempfile::Builder::new()
+            .prefix("scancipher-golden-parity-")
+            .tempdir()
+            .expect("the scratch directory creates");
+        let out = dir.path().join(format!("{format}.json"));
         let status = Command::new(binary())
             .current_dir(&repo)
             .args([
@@ -136,7 +143,6 @@ fn committed_goldens_equal_the_cli_output_from_the_repository_root() {
             status.code()
         );
         let produced = std::fs::read_to_string(&out).expect("the output file was written");
-        std::fs::remove_file(&out).ok();
         let golden = std::fs::read_to_string(repo.join("corpus/expected").join(name))
             .unwrap_or_else(|e| panic!("the golden {name} reads from the repository: {e}"));
         assert_eq!(

@@ -324,16 +324,11 @@ fn host_target(host: &str, port: u16, raw: &str) -> Result<ScanTarget, PolicyErr
 #[cfg(test)]
 mod tests {
     use super::{DEFAULT_TLS_PORT, PathPolicy, PolicyError, ScanTarget};
+    use crate::scratch::Scratch;
     use std::path::{Path, PathBuf};
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "scancipher-policy-test-{}-{name}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> Scratch {
+        Scratch::new(&format!("scancipher-policy-test-{name}"))
     }
 
     fn write(dir: &Path, name: &str) -> PathBuf {
@@ -415,7 +410,7 @@ mod tests {
         let project = scratch("main-root");
         let extra = scratch("extra-root");
         let file = write(&extra, "weak.py");
-        let policy = PathPolicy::new(&project, [extra.clone()]);
+        let policy = PathPolicy::new(&project, [extra.to_path_buf()]);
         assert!(matches!(
             policy.resolve(file.to_str().unwrap()).unwrap(),
             ScanTarget::Path { is_file: true, .. }
@@ -611,7 +606,7 @@ mod tests {
         let project = scratch("matched-root");
         let extra = scratch("matched-root-extra");
         let file = write(&extra, "weak.py");
-        let policy = PathPolicy::new(&project, [extra.clone()]);
+        let policy = PathPolicy::new(&project, [extra.to_path_buf()]);
         assert_eq!(
             policy.resolve(file.to_str().unwrap()).unwrap(),
             ScanTarget::Path {

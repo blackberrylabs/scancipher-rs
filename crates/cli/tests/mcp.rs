@@ -12,6 +12,11 @@
 //! - `crypto_export_cbom` returns a path and a summary, never an
 //!   inline CBOM.
 
+#[path = "../src/scratch.rs"]
+mod scratch_guard;
+
+use scratch_guard::Scratch;
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -215,12 +220,8 @@ impl Drop for McpClient {
 }
 
 /// A scratch project the server accepts to scan.
-fn project(name: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("scancipher-mcp-test-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn project(name: &str) -> Scratch {
+    Scratch::new(&format!("scancipher-mcp-test-{name}"))
 }
 
 /// Write the standard fixtures: one file with a secret and an md5
