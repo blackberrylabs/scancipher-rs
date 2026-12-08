@@ -110,9 +110,9 @@ After a change of the table: run `python3 scripts/make_reference_alias_corpus.py
 
 ## The monthly refresh
 
-`.github/workflows/refresh-algorithms.yml` runs `scripts/refresh_algorithms.py` once a month and on demand. The script reads every `[sources]` URL with a plain GET (user agent `scancipher-refresh`, nothing about the project or its users) and compares it with the snapshot `crates/core/data/algorithms.sources.lock.json`: a SHA-256 per document, the names of the CycloneDX and IANA registries, and the status and date of four NIST pages (SP 800-131A Rev. 3 final, FIPS 206 draft and final, IR 8547 final). When something changed or could not be fetched, the workflow opens the issue "Algorithm reference: sources changed", or rewrites the body of the one it already opened. It never edits the table or the snapshot.
+`.github/workflows/refresh-algorithms.yml` runs `scripts/refresh_algorithms.py` once a month and on demand. The script reads every `[sources]` URL with a plain GET (user agent `scancipher-refresh`, nothing about the project or its users) and compares it with the snapshot `crates/core/data/algorithms.sources.lock.json`: a SHA-256 per document, the names of the CycloneDX and IANA registries, and the status and date of four NIST pages (SP 800-131A Rev. 3 final, FIPS 206 draft and final, IR 8547 final). When something changed, could not be fetched or has to be checked by hand, the workflow opens the issue "Algorithm reference: sources changed" with the label `algorithm-refresh`, or rewrites the body of the open one that has this label and title. The script stops fetching after 20 minutes (`--deadline`, in seconds) and reports the remaining sources as not fetched. It never edits the table or the snapshot.
 
-The hash of an HTML page covers its visible text only. A github.com source is read as its raw file, its README or, for a directory, the list of its file names; the lock records the URL actually read. The two ANSSI documents answer plain GETs with a bot challenge: the report lists them as not compared, and they must be checked by hand in a browser.
+The hash of an HTML page covers its visible text only. A github.com source is read as its raw file, its README or, for a directory, the list of its file names; the lock records the URL actually read. The two ANSSI documents answer plain GETs with a bot challenge: they have no stored hash, so every report lists them to be checked by hand in a browser, and the issue comes back each month.
 
 ```
 python3 scripts/refresh_algorithms.py                 # report on stdout; exit 0, 2 (read it) or 1 (error)
@@ -126,7 +126,8 @@ To act on a refresh issue:
 3. Changed documents: open the source and see whether a value the table takes from it moved. A documentation page often changes without consequence.
 4. Fetch failures: run the script again; if the address moved, update the `url` in `[sources]`.
 5. If the table changed: update `retrieved` and `version`, apply the coverage gate procedure above and regenerate the golden reports ([release.md](release.md)).
-6. Run `python3 scripts/refresh_algorithms.py --update-lock`, commit the snapshot with the changes and close the issue.
+6. Sources to check by hand: open each in a browser and compare it with what the table takes from it.
+7. Run `python3 scripts/refresh_algorithms.py --update-lock`, commit the snapshot with the changes and close the issue.
 
 ## Coverage comparison against the rules
 

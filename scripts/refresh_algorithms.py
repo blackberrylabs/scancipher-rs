@@ -19,11 +19,18 @@ What is hashed is not always the raw body at the source URL:
   sorted list of its file names (GitHub API);
 - the SSH names are read from the XML form of the IANA registry.
 
-Exit codes: 0 nothing changed, 2 changes or fetch failures to read in
-the report, 1 the comparison could not run (unreadable table or
-snapshot, or no source reachable).
+The run has a global deadline (--deadline, default 1200 s): the
+sources not fetched by then are reported as failures.
+
+A source that answers with a bot challenge and has no stored hash was
+never compared: the report lists it to be checked by hand.
+
+Exit codes: 0 nothing changed, 2 changes, fetch failures or sources to
+check by hand in the report, 1 the comparison could not run (unreadable
+table or snapshot, or no source reachable).
 
     python3 scripts/refresh_algorithms.py [--output FILE] [--update-lock]
+        [--deadline SECONDS]
 
 Python 3.11+, standard library only.
 """
@@ -36,6 +43,7 @@ import io
 import json
 import re
 import sys
+import threading
 import time
 import tomllib
 import urllib.error
@@ -50,6 +58,8 @@ LOCK = REPO / "crates/core/data/algorithms.sources.lock.json"
 
 USER_AGENT = "scancipher-refresh"
 TIMEOUT_SECONDS = 60
+# Budget of the whole run; the workflow's timeout-minutes stays above it.
+DEADLINE_SECONDS = 20 * 60
 MAX_BYTES = 30_000_000
 # GitHub refuses issue bodies above 65536 characters.
 MAX_REPORT_CHARS = 60_000
@@ -87,7 +97,37 @@ class FetchError(Exception):
     pass
 
 
+# time.monotonic() value after which nothing more is fetched.
+deadline = float("inf")
+
+
 def get(url: str) -> tuple[int, str, bytes]:
+    """request_url() within the global deadline. It runs in a daemon
+    thread because the socket timeout bounds each read, not the whole
+    transfer."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise FetchError("not fetched: the global deadline was reached")
+    outcome: list = []
+
+    def run() -> None:
+        try:
+            outcome.append((True, request_url(url)))
+        except BaseException as error:
+            outcome.append((False, error))
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(None if remaining == float("inf") else remaining)
+    if not outcome:
+        raise FetchError("not fetched: the global deadline was reached")
+    succeeded, value = outcome[0]
+    if not succeeded:
+        raise value
+    return value
+
+
+def request_url(url: str) -> tuple[int, str, bytes]:
     """One plain GET: status, content type, body. 404 is returned, every
     other failure raises after one retry."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -271,7 +311,7 @@ def refresh(table: dict, lock: dict, today: str) -> tuple[str, bool, dict]:
     watched: list[str] = []
     listing: list[str] = []
     failures: list[str] = []
-    refused: list[str] = []
+    manual: list[str] = []
     new_lock = {"sources": {}, "watch": {}}
     reached = 0
 
@@ -299,7 +339,7 @@ def refresh(table: dict, lock: dict, today: str) -> tuple[str, bool, dict]:
                 failures.append(f"{code(key)} {code(url)}: now answers with a bot challenge")
                 new_lock["sources"][key] = old
             else:
-                refused.append(f"{code(key)} {code(url)}")
+                manual.append(f"{code(key)} {code(url)}")
             continue
         if old is None:
             continue
@@ -339,7 +379,8 @@ def refresh(table: dict, lock: dict, today: str) -> tuple[str, bool, dict]:
     if not reached:
         raise FetchError("no source could be fetched")
 
-    parts = (
+    parts = section("Check by hand: never compared, the server refuses plain GETs", manual)
+    parts += (
         section("New names", new_names)
         + section("Removed names", removed_names)
         + section("NIST watch list", watched)
@@ -356,7 +397,6 @@ def refresh(table: dict, lock: dict, today: str) -> tuple[str, bool, dict]:
         )
     else:
         report += "No change since the snapshot.\n\n"
-    report += section("Not compared: the server refuses plain GETs", refused)
     if len(report) > MAX_REPORT_CHARS:
         report = report[:MAX_REPORT_CHARS] + "\n\nReport truncated: run the script locally.\n"
     return report, bool(parts), new_lock
@@ -367,7 +407,16 @@ def main() -> int:
     parser.add_argument("--output", type=Path, help="write the Markdown report to this file")
     parser.add_argument("--update-lock", action="store_true", help="rewrite the snapshot")
     parser.add_argument("--lock", type=Path, default=LOCK, help="snapshot file")
+    parser.add_argument(
+        "--deadline",
+        type=float,
+        default=DEADLINE_SECONDS,
+        metavar="SECONDS",
+        help="stop fetching after this long (default %(default)s)",
+    )
     args = parser.parse_args()
+    global deadline
+    deadline = time.monotonic() + args.deadline
 
     try:
         table = tomllib.loads(REFERENCE.read_text(encoding="utf-8"))

@@ -21,6 +21,8 @@ jobs:
   refresh:
     name: compare the sources with the snapshot
     runs-on: ubuntu-24.04
+    # Above the script's own deadline (20 minutes), so a slow run still
+    # ends with a report.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -42,14 +44,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TITLE: 'Algorithm reference: sources changed'
-        # Only an issue this workflow opened is updated.
+          LABEL: 'algorithm-refresh'
+        # Only an open issue with this label and this exact title is
+        # updated.
         run: |
           set -euo pipefail
-          numbers=$(gh issue list --state open --author 'app/github-actions' --limit 200 \
+          # Fails when the label already exists.
+          gh label create "$LABEL" --description 'Monthly algorithm reference refresh' || true
+          numbers=$(gh issue list --state open --label "$LABEL" --limit 200 \
             --json number,title --jq '.[] | select(.title == env.TITLE) | .number')
           number=$(printf '%s\n' "$numbers" | head -n 1)
           if [ -n "$number" ]; then
             gh issue edit "$number" --body-file "$RUNNER_TEMP/refresh.md"
           else
-            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/refresh.md"
+            gh issue create --title "$TITLE" --label "$LABEL" --body-file "$RUNNER_TEMP/refresh.md"
           fi
