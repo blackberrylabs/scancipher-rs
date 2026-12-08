@@ -552,9 +552,8 @@ Limits: the fill recognition needs the parse, so a
 `--no-default-features` build still reports a filled buffer; a fill
 through a project's own helper is not seen, and a name declared or
 filled more than 64 times in one file is not followed (its findings
-stand). A `SHA1PRNG` instance
-seeded before its first use is deterministic and is now silent like
-every other `SecureRandom`.
+stand). The silence of a seeded `SecureRandom` first covered
+`SHA1PRNG` too; section 12 corrects that.
 
 **Measurements, ffa4955 -> this change (`sink_measure`, the twelve
 development corpora; CUR is the default build's items).**
@@ -613,6 +612,33 @@ The overhead of the layer reproduces at `--jobs 1`: +12% to +13%
 +12%), just above of the 10% criterion of phase 2, which stays unmet.
 This change costs about 1% in either build on this corpus, which holds
 no weak-IV buffer.
+
+## 12. Third fixes (2026-12-08)
+
+| Finding | Fix | Tests |
+|---|---|---|
+| a constant key read as the IV (`createCipheriv(alg, KEY, randomBytes(16))`, default build) | the token layer judges only the IV argument of the APIs that take a key and an IV, at the position their signature gives; a named argument is judged by its name; elsewhere a `key`/`secret`-named argument is not an IV | `node_cipheriv_judges_the_iv_argument_only`, `java_parameter_specs_judge_the_iv_argument_only`, `python_ciphers_judge_the_iv_argument_only`, `go_block_modes_judge_the_iv_argument_only`, `csharp_encryptors_judge_the_iv_argument_only`, `php_openssl_judges_the_iv_argument_only`, `ruby_cipher_judges_the_iv_setter_only`, `openssl_evp_judges_the_iv_argument_only`, `options_object_and_slice_constructors_judge_the_iv_only` |
+| fixed IVs not reported in several of those APIs | a literal, or a constant whose name says nothing of an IV, is reported at the IV position; the prefilter opens files that only name these APIs; an `iv`/`nonce`-named constant stays reported at its declaration | the tests above, `an_iv_named_constant_is_reported_once_at_its_declaration` |
+| a `SHA1PRNG` seeded before its first output silenced with the other `SecureRandom` | `getInstance("SHA1PRNG")`, with no provider or `SUN`, seeded with a literal, a constant or the clock before any `next*`/`generateSeed` call on it, is reported by the token and sink layers | `a_fixed_seed_on_a_fresh_sha1prng_is_predictable_randomness`, `other_secure_random_seeding_stays_silent`, `sha1prng_seeded_before_use_is_a_sink_finding` |
+
+Limits: the line engine's `WEAK-IV-ARG` still reads any
+`Buffer.alloc(n, byte)` as an IV, a constant key included. The use of
+an `iv`/`nonce`-named constant is reported only where it already was,
+so a declaration no rule reads stays silent outside the sink layer. A
+slice of a fixed IV (`IV.subarray(0, 8)`) is not followed. The
+`SHA1PRNG` recognition reads the declaration the call sees: a field
+assigned in another method, or an algorithm name held in a constant,
+is not seen.
+
+**Measurements, afa419a -> this change (the twelve development
+corpora, default and `sink`).** No expect is gained or lost and no
+clean line changes. Four default items disappear, all
+`TOK-IV-WEAK-IV` on unlabeled lines: three ECB calls with no IV, where
+the key was read as one, and one `createCipheriv` whose IV is a slice
+of a constant (its declaration is still reported). `blind4` CUR items
+578 -> 577, `blind2` 450 -> 449, `holdout` 258 -> 256; every other
+count is unchanged. The goldens and `RULES_VERSION` (2026-12.14,
+never released) are unchanged. Perf was not re-measured.
 
 ## Appendix: commands run
 
