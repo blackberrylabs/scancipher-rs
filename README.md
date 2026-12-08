@@ -8,7 +8,7 @@ The same engine has four front doors: a command line for scripts and CI, an MCP 
 
 *The report view after dropping the blind5 evaluation corpus (30 source files in ten languages). The quantum block states the exposure of the target, the filter bar counts the findings per severity, and the table lists one row per finding with its rule, its algorithm and its file and line.*
 
-Status: phases 1 to 7 closed on external review, phase 8 on its own measurements ([docs/phase8-verification.md](docs/phase8-verification.md)). Phase 9, the owner's audit, has measured the engine it leaves behind: 70.4% recall on a blind corpus written for one measurement and run once, plus four public benchmarks ([Detection, measured](#detection-measured)). Next is the `v0.1.0` release.
+Status: `0.1.0`, released on 2026-12-08. Phases 1 to 7 closed on external review, phase 8 on its own measurements ([docs/phase8-verification.md](docs/phase8-verification.md)). Phase 9, the owner's audit, measured the engine this release ships: 70.4% recall on a blind corpus written for one measurement and run once, plus four public benchmarks ([Detection, measured](#detection-measured)).
 
 ## What it answers
 
@@ -66,7 +66,7 @@ The layer is on by default. A library build leaves it out with `cargo build -p s
 
 ## Install
 
-From a release archive (once a `v*` tag is published): download the archive from the GitHub release, then verify it against the committed public key before running anything.
+From a release archive: download the whole [GitHub release](https://github.com/blackberrylabs/scancipher-rs/releases/tag/v0.1.0) into an empty directory (`gh release download v0.1.0 --dir <download-dir>`), then verify it against the committed public key before running anything. The verifier checks the release as a set, so a directory holding one archive alone is refused.
 
 ```bash
 scripts/verify-release.sh <download-dir>
