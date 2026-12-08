@@ -27,11 +27,11 @@ ECB use. The aliases of an authenticated construction row (the
 `AES-CBC-HMAC` row, RFC 7366 encrypt-then-MAC) stay clean: the
 compound carries its own MAC.
 
-The corpus is a measurement, not a gate: an expect line an engine
-misses is a coverage datum (an ambiguous spelling without a crypto
-context is deliberately silent), so the test that runs the corpus
-prints the numbers and asserts only the corpus's structural
-integrity. Regenerate with:
+An expect line the engine misses is a coverage datum (an ambiguous
+spelling without a crypto context is deliberately silent):
+`reference_aliases.rs` prints the numbers per engine, and the gate
+`reference_coverage.rs` holds the misses to the allow list
+`crates/core/tests/reference_coverage_allow.toml`. Regenerate with:
 
     python3 scripts/make_reference_alias_corpus.py
 

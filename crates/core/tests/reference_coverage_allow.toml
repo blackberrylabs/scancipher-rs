@@ -1,0 +1,176 @@
+# Aliases of crates/core/data/algorithms.toml that the engine does not
+# report on their corpus/reference-aliases line, grouped by cause.
+# Read by crates/core/tests/reference_coverage.rs, which fails in both
+# directions: when an alias outside this list is no longer reported,
+# and when a listed one becomes reported (delete it, the list only
+# shrinks). Entries are "ecosystem:alias". Procedure:
+# docs/algorithm-reference.md.
+
+# Rows with expect lines of which none is reported.
+[unreached_rows]
+"Math.random" = "Only listed as a generic name, which the corpus generator writes into a Python file; JavaScript uses are reported by the RND-JS rule."
+"brainpoolP256r1" = "Category `ok` row: the token layer skips it and no rule matches the generated lines."
+"FRP256v1" = "Category `ok` row: the token layer skips it and no rule matches the generated lines."
+
+[[group]]
+reason = "Curve rows are category `ok` (only `pqc` marks them vulnerable): the token layer skips `ok` rows and no rule matches the generated line."
+aliases = [
+    "java:P-256",
+    "openssl:P-256",
+    "python:P256",
+    "node:P-256",
+    "rust:p256",
+    "jose:P-256",
+    "c:EVP_PKEY_EC",
+    "generic:NIST P-256",
+    "java:secp384r1",
+    "java:P-384",
+    "openssl:secp384r1",
+    "python:secp384r1",
+    "python:P384",
+    "rust:p384",
+    "jose:P-384",
+    "generic:secp384r1",
+    "generic:NIST P-384",
+    "generic:nistP384",
+    "java:secp521r1",
+    "java:P-521",
+    "openssl:secp521r1",
+    "python:secp521r1",
+    "python:P521",
+    "rust:p521",
+    "jose:P-521",
+    "generic:secp521r1",
+    "generic:NIST P-521",
+    "generic:nistP521",
+    "rust:k256",
+    "java:brainpoolP256r1",
+    "openssl:brainpoolP256r1",
+    "rust:bp256",
+    "generic:brainpoolP256r1",
+    "openssl:FRP256v1",
+    "generic:FRP256v1",
+]
+
+[[group]]
+reason = "CBC is on the token layer's stop list by design: CBC without a MAC is only reported by the CBC-NO-MAC hint, which these lines do not trigger."
+aliases = [
+    "python:modes.CBC",
+    "rust:cbc",
+    "dotnet:Mode.CBC",
+    "jose:A128CBC",
+    "jose:A256CBC",
+    "generic:CBC",
+]
+
+[[group]]
+reason = "The bare word or constructor sequence is on the token layer's stop list for precision (`cast`, `seed`, `crypt`, `rand`, `random`) and no rule matches the generated line."
+aliases = [
+    "python:CAST",
+    "python:CAST.new",
+    "openssl:seed",
+    "generic:SEED",
+    "php:crypt",
+    "generic:crypt(3)",
+    "c:rand",
+    "generic:rand",
+    "python:random",
+    "java:Random",
+    "generic:new Random()",
+    "generic:System.Random",
+]
+
+[[group]]
+reason = "Bare `rsa`, `ec` and `rc2` are ambiguous words that need a crypto signal in the same identifier or call, which the generated line does not carry."
+aliases = [
+    "java:RSA",
+    "openssl:RSA",
+    "python:RSA",
+    "rust:rsa",
+    "generic:RSA",
+    "generic:rsa",
+    "python:ec",
+    "node:generateKeyPairSync('ec')",
+    "generic:rc2",
+]
+
+[[group]]
+reason = "Known gap: the name splits into three or more tokens (or, for `A5/1`, reads as a path), so the token layer cannot match it, and no rule matches the generated line."
+aliases = [
+    "java:SHA-512/224",
+    "generic:SHA-512/224",
+    "generic:A5/1",
+    "generic:RSASSA-PKCS1-v1_5",
+    "generic:RSAES-PKCS1-v1_5",
+    "ssh:rsa-sha2-256",
+    "ssh:rsa-sha2-512",
+    "generic:Dual_EC_DRBG",
+    "generic:java.util.Random",
+    "generic:NIST P-192",
+    "generic:NIST P-224",
+    "c:Classic-McEliece",
+    "generic:Classic-McEliece",
+]
+
+[[group]]
+reason = "Corpus artifact: `NAME-WITH-HYPHENS.new(key)` is not valid Python, so the parser splits the name; the same name written as an algorithm string in a crypto call is reported."
+aliases = [
+    "generic:SHA-224",
+    "generic:SHA3-224",
+    "generic:HMAC-SHA1",
+    "generic:CAST-128",
+    "generic:RSASSA-PSS",
+    "generic:RSA-PSS",
+    "generic:RSAES-OAEP",
+    "generic:RSA-OAEP",
+    "generic:CML-DSA",
+    "generic:FN-DSA",
+]
+
+[[group]]
+reason = "Corpus artifact: the generator places the name in the wrong API or language (e.g. a Cipher name in `Signature.getInstance`, a JavaScript name in a Python file); the proper use is reported."
+aliases = [
+    "java:RSA/ECB/PKCS1Padding",
+    "java:EC",
+    "c:RSA_generate_key_ex",
+    "dotnet:RSA",
+    "dotnet:ECDsa.Create",
+    "generic:Math.random",
+]
+
+[[group]]
+reason = "Known gap: a Go import path alone is not reported (real `import` lines are silent too); calls into the package are."
+aliases = [
+    "go:crypto/md5",
+    "go:crypto/sha1",
+    "go:crypto/rsa",
+    "go:crypto/dsa",
+    "go:crypto/ed25519",
+]
+
+[[group]]
+reason = "Corpus artifact: the generated line references the Go function without calling it; the call is reported."
+aliases = [
+    "go:rsa.VerifyPKCS1v15",
+    "go:rsa.SignPSS",
+    "go:rsa.EncryptOAEP",
+]
+
+[[group]]
+reason = "Reported, but under the category of the inner algorithm (SHA-1, DES) instead of the category of this row."
+aliases = [
+    "ruby:OpenSSL::HMAC('SHA1')",
+    "openssl:DES-EDE-CBC",
+]
+
+[[group]]
+reason = "Silence is correct: `crypto.getRandomValues` is the secure generator, listed on the Math.random row of the reference."
+aliases = [
+    "generic:crypto.getRandomValues",
+]
+
+[[group]]
+reason = "A bare hash-format prefix with no letters: the token layer derives no spelling from digits and punctuation."
+aliases = [
+    "generic:$1$",
+]
