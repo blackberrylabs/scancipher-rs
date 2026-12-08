@@ -609,15 +609,23 @@ fn missing_paths_are_paths_and_hosts_report_unreachable() {
     let mut client = McpClient::start(&dir, &[]);
     client.initialize();
 
-    let missing = McpClient::refusal(&client.call_tool(
-        2,
-        "crypto_scan",
-        json!({ "target": "/definitely/not/here.py" }),
-    ));
+    let inside = dir.join("not/here.py");
+    let missing =
+        McpClient::refusal(&client.call_tool(2, "crypto_scan", json!({ "target": inside })));
     assert!(
         missing.contains("does not exist"),
         "a missing path with a separator is refused as a path: {missing}"
     );
+
+    // Outside the roots the policy speaks, not the disk.
+    for (id, target) in [(4, "/definitely/not/here.py"), (5, "../../../etc/passwd")] {
+        let refused =
+            McpClient::refusal(&client.call_tool(id, "crypto_scan", json!({ "target": target })));
+        assert!(
+            refused.contains("outside the allowed roots"),
+            "a path outside the roots gets the policy refusal: {refused}"
+        );
+    }
 
     let host =
         McpClient::refusal(&client.call_tool(3, "crypto_scan", json!({ "target": "127.0.0.1:9" })));
