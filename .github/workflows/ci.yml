@@ -53,12 +53,13 @@ jobs:
         run: cargo test --workspace --exclude scancipher-gui
       - name: Clippy (any warning fails)
         run: cargo clippy --workspace --all-targets --exclude scancipher-gui -- -D warnings
-      # The `sink` feature is off by default, so nothing above compiles
-      # it. Redundant once the feature is on by default.
-      - name: Tests and clippy with the sink layer
+      # The `sink` feature is on by default, so the steps above test
+      # it. The engine without it (tree and token layers only) is still
+      # a supported build: test and lint that configuration too.
+      - name: Tests and clippy without the sink layer
         run: |
-          cargo test -p scancipher-core --features sink
-          cargo clippy -p scancipher-core --all-targets --features sink -- -D warnings
+          cargo test -p scancipher-core --no-default-features --features network,tree
+          cargo clippy -p scancipher-core --all-targets --no-default-features --features network,tree -- -D warnings
       - name: Format
         run: cargo fmt --all -- --check
       # The fuzz crate is detached (nightly-only to run), but a

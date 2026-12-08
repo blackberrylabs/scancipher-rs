@@ -12,7 +12,7 @@ keywords = ["cryptography", "post-quantum", "cbom", "inventory", "scanner"]
 categories = ["cryptography", "development-tools", "security"]
 
 [features]
-default = ["network", "tree"]
+default = ["network", "tree", "sink"]
 # Network and TLS stack (phase 4). Code scanning does not need it.
 network = ["dep:rustls", "dep:x509-parser", "dep:webpki-roots"]
 # Syntax-tree confirmation and the algorithm-token semantic layer
@@ -22,9 +22,9 @@ network = ["dep:rustls", "dep:x509-parser", "dep:webpki-roots"]
 # same parse. Off, the engine is the regex-only line engine.
 # Sink-driven detection: parameter role x value provenance
 # (docs/arbitration-sink-provenance.md), renamed from `sink-proto`
-# after the 2026-12-07 review fixes. Non-default: promotion is
-# decided after a fresh independent review; the layer rides the
-# tree pass and the token walk.
+# after the 2026-12-07 review fixes. Default since 2026-12-08 (owner
+# decision, after three independent reviews): the layer rides the
+# tree pass and reuses the token walk (about +3% scan time).
 sink = ["tree"]
 tree = [
     "dep:tree-sitter",
