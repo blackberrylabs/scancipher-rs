@@ -316,6 +316,10 @@ fn complete_exchange_over_stdio() {
         "the secret and the md5 call are counted: {file_scan}"
     );
     assert_eq!(file_scan["returned_findings"], file_scan["total_findings"]);
+    assert_eq!(
+        file_scan["scanner"]["reference_version"],
+        scancipher_core::REFERENCE_VERSION
+    );
     assert_eq!(file_scan["truncated"], false);
     assert!(file_scan["files_scanned"] == 1, "one file was scanned");
 

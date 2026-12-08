@@ -1,7 +1,6 @@
 //! Algorithm reference table tests: `crates/core/data/algorithms.toml`
-//! parses, and is internally consistent. The table is data for a
-//! future consumer (CBOM taxonomy, rule generation); no engine code
-//! reads it yet, so these tests pin its invariants on their own:
+//! parses, and is internally consistent. The token layer reads it;
+//! these tests pin its invariants on their own:
 //! unique canonicals, one canonical per alias within an ecosystem,
 //! category values the scanner actually uses, enumerated state,
 //! quantum and PQC fields, and every cited source key resolvable.
@@ -268,6 +267,16 @@ fn algorithm_reference_parses_and_is_consistent() {
     assert_eq!(
         unverified_sources, 2,
         "expected the two ANSSI sources to be the only unverified ones"
+    );
+}
+
+/// The version the reports carry is the table's own.
+#[test]
+fn reference_version_constant_is_the_table_version() {
+    let table: toml::Table = toml::from_str(TABLE).expect("algorithms.toml parses");
+    assert_eq!(
+        table["version"].as_str(),
+        Some(scancipher_core::REFERENCE_VERSION)
     );
 }
 

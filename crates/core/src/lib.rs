@@ -35,3 +35,7 @@ pub mod sink;
 
 /// Schema version of the report, bumped on every incompatible change.
 pub const SCHEMA_VERSION: u32 = 1;
+
+/// Version of the algorithm reference (`data/algorithms.toml`) this
+/// build embeds, read from the table by the build script.
+pub const REFERENCE_VERSION: &str = env!("SCANCIPHER_REFERENCE_VERSION");

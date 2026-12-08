@@ -69,7 +69,7 @@ export interface ScanReport {
   id: string;
   timestamp: string;
   target: { type: "code" | "network"; root?: string; host?: string; port?: number };
-  scanner: { version: string; rules_version: string };
+  scanner: { version: string; rules_version: string; reference_version: string };
   files_scanned: number;
   files_skipped: number;
   items: CryptoItem[];

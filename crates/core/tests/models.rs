@@ -17,6 +17,7 @@ fn minimal_report() -> ScanReport {
         scanner: Scanner {
             version: "0.1.0".to_string(),
             rules_version: "2026-12".to_string(),
+            reference_version: "2026-12".to_string(),
         },
         files_scanned: 1,
         files_skipped: 0,
@@ -72,6 +73,19 @@ fn full_report_round_trips() {
     let json = serde_json::to_string(&report).unwrap();
     let read_back: ScanReport = serde_json::from_str(&json).unwrap();
     assert_eq!(read_back, report);
+}
+
+/// A report written before `reference_version` existed still reads:
+/// `--baseline` accepts an older report.
+#[test]
+fn report_without_reference_version_still_reads() {
+    let mut json = serde_json::to_value(minimal_report()).unwrap();
+    json["scanner"]
+        .as_object_mut()
+        .unwrap()
+        .remove("reference_version");
+    let read_back: ScanReport = serde_json::from_value(json).unwrap();
+    assert_eq!(read_back.scanner.reference_version, "");
 }
 
 #[test]

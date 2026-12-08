@@ -229,6 +229,10 @@ fn json_output_parses() {
     assert_eq!(report["schema_version"], 1);
     assert!(report["quantum"]["exposure"].is_string());
     assert!(report["scanner"]["rules_version"].is_string());
+    assert_eq!(
+        report["scanner"]["reference_version"],
+        scancipher_core::REFERENCE_VERSION
+    );
 }
 
 fn corpus_file(relative: &str) -> String {

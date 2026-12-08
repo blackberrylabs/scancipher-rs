@@ -286,6 +286,7 @@ mod tests {
             scanner: Scanner {
                 version: "0.1.0".to_string(),
                 rules_version: "2026-12".to_string(),
+                reference_version: "2026-12".to_string(),
             },
             files_scanned: 1,
             files_skipped: 0,

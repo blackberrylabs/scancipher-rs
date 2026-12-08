@@ -1,0 +1,61 @@
+name: Refresh algorithm reference
+
+# Once a month, re-read the sources of crates/core/data/algorithms.toml
+# (scripts/refresh_algorithms.py) and open, or update, one issue that
+# lists what changed. The workflow never edits the reference or its
+# snapshot: a person does (docs/algorithm-reference.md).
+
+on:
+  schedule:
+    - cron: '23 6 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: refresh-algorithms
+
+jobs:
+  refresh:
+    name: compare the sources with the snapshot
+    runs-on: ubuntu-24.04
+    # Above the script's own deadline (20 minutes), so a slow run still
+    # ends with a report.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Re-read the sources
+        id: refresh
+        # Exit 2 means there is something to read; any other non-zero
+        # code is an error and fails the job.
+        run: |
+          code=0
+          python3 scripts/refresh_algorithms.py --output "$RUNNER_TEMP/refresh.md" || code=$?
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
+          cat "$RUNNER_TEMP/refresh.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: Open or update the issue
+        if: steps.refresh.outputs.code == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: 'Algorithm reference: sources changed'
+          LABEL: 'algorithm-refresh'
+        # Only an open issue with this label and this exact title is
+        # updated.
+        run: |
+          set -euo pipefail
+          # Fails when the label already exists.
+          gh label create "$LABEL" --description 'Monthly algorithm reference refresh' || true
+          numbers=$(gh issue list --state open --label "$LABEL" --limit 200 \
+            --json number,title --jq '.[] | select(.title == env.TITLE) | .number')
+          number=$(printf '%s\n' "$numbers" | head -n 1)
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/refresh.md"
+          else
+            gh issue create --title "$TITLE" --label "$LABEL" --body-file "$RUNNER_TEMP/refresh.md"
+          fi

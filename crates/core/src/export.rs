@@ -152,7 +152,11 @@ pub fn to_cbom(report: &ScanReport) -> Value {
                 "components": [{
                     "type": "application",
                     "name": "scancipher-rs",
-                    "version": report.scanner.version
+                    "version": report.scanner.version,
+                    "properties": [{
+                        "name": "scancipher:reference-version",
+                        "value": report.scanner.reference_version
+                    }]
                 }]
             },
             "component": {
