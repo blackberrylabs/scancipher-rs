@@ -62,6 +62,7 @@ fn call_args(ecosystem: &str, args: &str) -> Vec<(String, usize)> {
 pub(crate) fn analyze(
     grammar: Grammar,
     facts: &FileFacts,
+    fills: &Fills,
     text: &str,
     discrimination: &Discrimination,
     table: &'static ApiTable,
@@ -69,7 +70,6 @@ pub(crate) fn analyze(
 ) -> Vec<TokenFinding> {
     let ecosystem = ecosystem_of(grammar);
     let starts = line_starts(text);
-    let fills = Fills::new(facts, text);
     let mut out: Vec<TokenFinding> = Vec::new();
     let mut seen: HashSet<(usize, String)> = HashSet::new();
     let mut registry = Registry::new(facts);
@@ -228,15 +228,10 @@ pub(crate) fn analyze(
     // The shared write recognition also covers the fill APIs the
     // shapes above do not spell (`getRandomValues`,
     // `randombytes_buf`).
-    for (name, offset) in fills.sites() {
-        let Some(scope) = registry.visible_scope(name, offset) else {
-            continue;
-        };
-        if let Some(decls) = registry.decls.get_mut(name) {
-            for decl in decls.iter_mut() {
-                if decl.span.start <= offset && decl.scope == scope && decl.prng_filled.is_none() {
-                    decl.secure_filled = true;
-                }
+    for (name, decls) in &mut registry.decls {
+        for decl in decls.iter_mut() {
+            if decl.prng_filled.is_none() && fills.overwrites_declaration(name, decl.span.start) {
+                decl.secure_filled = true;
             }
         }
     }
@@ -1219,8 +1214,9 @@ fn family_gate(family: &super::table::SecretFamily, literal: &str, decoded: bool
 /// True when a literal names something instead of being material: the
 /// engine's own reference shapes (URL, path, template, prose), or a
 /// text made of words, versions, years and dates - `seed-v2-beta`,
-/// `s3://bucket/archive`, `APP_SEED`, `org.example.seed2`. Material
-/// carries at least eight characters of segments that are none of
+/// `s3://bucket/archive`, `APP_SEED`, `org.example.seed2`. A label
+/// has structure: a long undelimited run of letters is material. Other
+/// material carries at least eight characters of segments that are none of
 /// those: an interleaved encoding, a generated digit run, symbols.
 pub(crate) fn is_label(value: &str) -> bool {
     if value.contains("://")
@@ -1233,6 +1229,11 @@ pub(crate) fn is_label(value: &str) -> bool {
         || value.contains(char::is_whitespace)
     {
         return true;
+    }
+    // An undelimited run of letters has no label structure: from
+    // twelve letters on it is a passphrase or a key, not a name.
+    if value.len() >= 12 && value.chars().all(|c| c.is_ascii_alphabetic()) {
+        return false;
     }
     let irregular: usize = value
         .split(['-', '_', '.', '/', ':'])

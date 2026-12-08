@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use scancipher_core::models::{CryptoItem, Location};
+use scancipher_core::models::{CryptoItem, Location, Severity};
 use scancipher_core::scan::{ScanOptions, scan_repo};
 
 /// Scan one file written under the target's temporary directory.
@@ -129,23 +129,18 @@ fn seed_material_is_still_reported_and_named_a_seed() {
 const JAVA_HEAD: &str = "import javax.crypto.Cipher;\nimport java.security.SecureRandom;\n";
 
 #[test]
-fn setseed_on_a_secure_generator_is_not_predictable_randomness() {
+fn setseed_on_a_secure_generator_is_at_most_a_low_finding() {
     let secure = [
         "class A {\n    void f() {\n        SecureRandom entropy = new SecureRandom();\n        entropy.setSeed(424242L);\n    }\n}\n",
         "class A {\n    private final SecureRandom random = new SecureRandom();\n    void f() {\n        random.setSeed(424242);\n    }\n}\n",
         "class A {\n    void f(SecureRandom random) {\n        random.setSeed(424242);\n    }\n}\n",
         "class A {\n    void f() throws Exception {\n        var rng = SecureRandom.getInstanceStrong();\n        rng.setSeed(424242);\n    }\n}\n",
         "class A {\n    void f() {\n        new SecureRandom().setSeed(424242);\n    }\n}\n",
-        // An object nothing identifies as a generator.
-        "class A {\n    void f() {\n        terrain.setSeed(7);\n    }\n}\n",
     ];
     for (index, body) in secure.iter().enumerate() {
-        silent(
-            &format!("setseed-{index}"),
-            "A.java",
-            &format!("{JAVA_HEAD}{body}"),
-            "insecure-randomness",
-        );
+        let text = format!("{JAVA_HEAD}{body}");
+        let found = seed_severities(&format!("setseed-{index}"), "A.java", &text);
+        assert_eq!(found, [Severity::Low], "{text}");
     }
     for (index, body) in [
         "fun f() {\n    val random = SecureRandom()\n    random.setSeed(424242L)\n}\n",
@@ -154,13 +149,20 @@ fn setseed_on_a_secure_generator_is_not_predictable_randomness() {
     .iter()
     .enumerate()
     {
-        silent(
-            &format!("setseed-kt-{index}"),
-            "A.kt",
-            &format!("import javax.crypto.Cipher\nimport java.security.SecureRandom\n\n{body}"),
-            "insecure-randomness",
-        );
+        let text =
+            format!("import javax.crypto.Cipher\nimport java.security.SecureRandom\n\n{body}");
+        let found = seed_severities(&format!("setseed-kt-{index}"), "A.kt", &text);
+        assert_eq!(found, [Severity::Low], "{text}");
     }
+    // An object nothing identifies as a generator.
+    silent(
+        "setseed-other",
+        "A.java",
+        &format!(
+            "{JAVA_HEAD}class A {{\n    void f() {{\n        terrain.setSeed(7);\n    }}\n}}\n"
+        ),
+        "insecure-randomness",
+    );
     silent(
         "setseed-py",
         "a.py",
@@ -595,14 +597,11 @@ fn a_fixed_seed_on_a_fresh_sha1prng_is_predictable_randomness() {
 }
 
 #[test]
-fn other_secure_random_seeding_stays_silent() {
+fn a_runtime_seed_stays_silent() {
     let bodies = [
-        "        SecureRandom d = new SecureRandom();\n        d.setSeed(987654321L);\n",
-        "        SecureRandom d = SecureRandom.getInstanceStrong();\n        d.setSeed(FIXED);\n",
-        "        SecureRandom d = SecureRandom.getInstance(\"NativePRNG\");\n        d.setSeed(987654321L);\n",
-        "        SecureRandom d = SecureRandom.getInstance(\"DRBG\");\n        d.setSeed(FIXED);\n",
-        // After an output the seed only adds to the state.
-        "        SecureRandom d = SecureRandom.getInstance(\"SHA1PRNG\");\n        d.nextBytes(out);\n        d.setSeed(987654321L);\n",
+        "        SecureRandom d = new SecureRandom();\n        d.setSeed(gathered);\n",
+        "        SecureRandom d = SecureRandom.getInstance(\"NativePRNG\");\n        d.setSeed(new SecureRandom().generateSeed(20));\n",
+        "        SecureRandom d = SecureRandom.getInstance(\"DRBG\");\n        d.setSeed(Runtime.getRuntime().freeMemory() ^ gathered[0]);\n",
         // Runtime entropy is no constant.
         "        SecureRandom d = SecureRandom.getInstance(\"SHA1PRNG\");\n        d.setSeed(gathered);\n",
         "        SecureRandom d = SecureRandom.getInstance(\"SHA1PRNG\");\n        d.setSeed(new SecureRandom().generateSeed(20));\n",
@@ -614,7 +613,265 @@ fn other_secure_random_seeding_stays_silent() {
     }
 }
 
+/// The shapes where a fill exists but does not dominate every use of
+/// the buffer: the declared value can still ship.
+#[test]
+fn a_fill_that_does_not_dominate_the_uses_keeps_the_weak_iv() {
+    let java = |body: &str| {
+        format!(
+            "import javax.crypto.spec.IvParameterSpec;\nimport java.security.SecureRandom;\nimport java.util.Random;\n\nclass A {{\n{body}}}\n"
+        )
+    };
+    for (index, body) in [
+        // A field used in one method and filled in another.
+        "    static final byte[] BLOCK_IV = new byte[16];\n    Object seal() {\n        return new IvParameterSpec(BLOCK_IV);\n    }\n    void renew(SecureRandom source) {\n        source.nextBytes(BLOCK_IV);\n    }\n",
+        "    private byte[] chainIv = new byte[16];\n    void renew(SecureRandom source) {\n        source.nextBytes(chainIv);\n    }\n    Object seal() {\n        return new IvParameterSpec(chainIv);\n    }\n",
+        // Used inside a lambda created before the fill.
+        "    void send(SecureRandom source) {\n        byte[] iv = new byte[16];\n        Runnable job = () -> post(new IvParameterSpec(iv));\n        job.run();\n        source.nextBytes(iv);\n    }\n",
+        // Filled only inside a closure.
+        "    Object send(SecureRandom source) {\n        byte[] iv = new byte[16];\n        Object spec = new IvParameterSpec(iv);\n        Runnable renew = () -> source.nextBytes(iv);\n        return spec;\n    }\n",
+        // Filled on one path only.
+        "    Object send(SecureRandom source, boolean fresh) {\n        byte[] iv = new byte[16];\n        if (fresh) {\n            source.nextBytes(iv);\n        }\n        return new IvParameterSpec(iv);\n    }\n",
+        // A copy of zeros writes nothing new.
+        "    static final byte[] BLANK = new byte[16];\n    Object send() {\n        byte[] iv = new byte[16];\n        System.arraycopy(BLANK, 0, iv, 0, 16);\n        return new IvParameterSpec(iv);\n    }\n",
+        "    Object send() {\n        byte[] iv = new byte[16];\n        System.arraycopy(new byte[16], 0, iv, 0, 16);\n        return new IvParameterSpec(iv);\n    }\n",
+        // A seeded java.util.Random under a reassuring name.
+        "    Object send() {\n        byte[] iv = new byte[16];\n        Random secureSource = new Random(11L);\n        secureSource.nextBytes(iv);\n        return new IvParameterSpec(iv);\n    }\n",
+        // A receiver nothing resolves.
+        "    Object send() {\n        byte[] iv = new byte[16];\n        cryptoHelper.nextBytes(iv);\n        return new IvParameterSpec(iv);\n    }\n",
+        // A SHA1PRNG with a fixed seed repeats its output.
+        "    Object send() throws Exception {\n        byte[] iv = new byte[16];\n        SecureRandom source = SecureRandom.getInstance(\"SHA1PRNG\");\n        source.setSeed(77L);\n        source.nextBytes(iv);\n        return new IvParameterSpec(iv);\n    }\n",
+    ]
+    .iter()
+    .enumerate()
+    {
+        reported(
+            &format!("dominate-java-{index}"),
+            "A.java",
+            &java(body),
+            "weak-iv",
+        );
+    }
+    for (index, body) in [
+        "const chainIv = Buffer.alloc(16);\nfunction seal(key) {\n  return crypto.createCipheriv('aes-128-cbc', key, chainIv);\n}\nfunction renew() {\n  crypto.randomFillSync(chainIv);\n}\n",
+        "const chainIv = Buffer.alloc(16);\nfunction renew() {\n  crypto.randomFillSync(chainIv);\n}\nfunction seal(key) {\n  return crypto.createCipheriv('aes-128-cbc', key, chainIv);\n}\n",
+        "function seal(key) {\n  const iv = Buffer.alloc(16);\n  const blank = Buffer.alloc(16);\n  blank.copy(iv);\n  Buffer.from(blank);\n  return crypto.createCipheriv('aes-128-cbc', key, iv);\n}\n",
+    ]
+    .iter()
+    .enumerate()
+    {
+        reported(
+            &format!("dominate-js-{index}"),
+            "a.js",
+            &format!("const crypto = require('crypto');\n{body}"),
+            "weak-iv",
+        );
+    }
+}
+
+#[test]
+fn a_fill_on_the_way_to_every_use_still_neutralizes() {
+    for (index, (name, text)) in [
+        (
+            "a.c",
+            "#include <openssl/rand.h>\nint a(void) {\n    unsigned char iv[16] = {0};\n    if (RAND_bytes(iv, sizeof(iv)) != 1) {\n        return -1;\n    }\n    return send(iv);\n}\n",
+        ),
+        (
+            "a.go",
+            "package a\n\nimport \"crypto/rand\"\n\nfunc a() []byte {\n\tiv := make([]byte, 16)\n\tif _, err := rand.Read(iv); err != nil {\n\t\treturn nil\n\t}\n\treturn iv\n}\n",
+        ),
+        (
+            "A.java",
+            "import java.security.SecureRandom;\nimport javax.crypto.spec.IvParameterSpec;\nclass A {\n    private final SecureRandom source = new SecureRandom();\n    void a(int n) {\n        for (int i = 0; i < n; i++) {\n            byte[] iv = new byte[16];\n            this.source.nextBytes(iv);\n            post(new IvParameterSpec(iv));\n        }\n    }\n}\n",
+        ),
+        (
+            "a.js",
+            "const crypto = require('crypto');\nconst iv = Buffer.alloc(16);\ncrypto.randomFillSync(iv);\nconst c = crypto.createCipheriv('aes-128-cbc', k, iv);\n",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        silent(&format!("dominated-{index}"), name, text, "weak-iv");
+    }
+}
+
+// ---- Zero IVs written another way. ----
+
+#[test]
+fn php_padded_and_named_zero_ivs_are_reported() {
+    reported(
+        "php-pad",
+        "a.php",
+        "<?php\nfunction f($d, $k) {\n    $iv = str_pad('', 16, \"\\0\");\n    return openssl_encrypt($d, 'aes-128-cbc', $k, 0, $iv);\n}\n",
+        "weak-iv",
+    );
+    reported(
+        "php-named",
+        "a.php",
+        "<?php\nfunction f($d, $k) {\n    $zed = 'p0p0p0p0p0p0p0p0';\n    return openssl_decrypt(data: $d, cipher_algo: 'aes-128-cbc', passphrase: $k, iv: $zed);\n}\n",
+        "weak-iv",
+    );
+    silent(
+        "php-named-random",
+        "a.php",
+        "<?php\nfunction f($d, $k) {\n    $zed = random_bytes(16);\n    return openssl_encrypt(data: $d, cipher_algo: 'aes-128-cbc', passphrase: $k, iv: $zed);\n}\n",
+        "weak-iv",
+    );
+}
+
+#[test]
+fn go_aead_seal_with_an_untouched_nonce_is_reported() {
+    let go = |body: &str| {
+        format!(
+            "package a\n\nimport (\n\t\"crypto/cipher\"\n\t\"crypto/rand\"\n)\n\nfunc f(aead cipher.AEAD, data []byte) []byte {{\n{body}}}\n"
+        )
+    };
+    reported(
+        "go-seal-zero",
+        "a.go",
+        &go(
+            "\tblank := make([]byte, aead.NonceSize())\n\treturn aead.Seal(nil, blank, data, nil)\n",
+        ),
+        "weak-iv",
+    );
+    for (index, body) in [
+        "\tfresh := make([]byte, aead.NonceSize())\n\trand.Read(fresh)\n\treturn aead.Seal(nil, fresh, data, nil)\n",
+        "\tfresh := make([]byte, 12)\n\tfill(fresh)\n\treturn aead.Seal(nil, fresh, data, nil)\n",
+        "\tfresh := make([]byte, 12)\n\tfresh[0] = data[0]\n\treturn aead.Seal(nil, fresh, data, nil)\n",
+    ]
+    .iter()
+    .enumerate()
+    {
+        silent(&format!("go-seal-{index}"), "a.go", &go(body), "weak-iv");
+    }
+}
+
+// ---- Constant seeds on a SecureRandom. ----
+
+fn seed_severities(tag: &str, name: &str, text: &str) -> Vec<Severity> {
+    let seeding: Vec<u32> = (1..)
+        .zip(text.lines())
+        .filter(|(_, line)| line.contains("setSeed"))
+        .map(|(number, _)| number)
+        .collect();
+    scan(tag, name, text)
+        .iter()
+        .filter(|item| item.category == "insecure-randomness")
+        .filter(
+            |item| matches!(&item.location, Location::Code { line, .. } if seeding.contains(line)),
+        )
+        .map(|item| item.severity)
+        .collect()
+}
+
+#[test]
+fn a_constant_seed_is_high_on_sha1prng_and_low_on_any_other_secure_random() {
+    for (index, (body, expected)) in [
+        (
+            "        SecureRandom d = SecureRandom.getInstance(\"SHA1PRNG\");\n        d.setSeed(55L);\n",
+            Severity::High,
+        ),
+        (
+            "        String kind = \"SHA1PRNG\";\n        SecureRandom d = SecureRandom.getInstance(kind);\n        d.setSeed(FIXED);\n",
+            Severity::High,
+        ),
+        (
+            "        SecureRandom d = new SecureRandom();\n        d.setSeed(55L);\n",
+            Severity::Low,
+        ),
+        (
+            "        SecureRandom d = SecureRandom.getInstanceStrong();\n        d.setSeed(FIXED);\n",
+            Severity::Low,
+        ),
+        (
+            "        new SecureRandom().setSeed(\"tide-table\".getBytes());\n",
+            Severity::Low,
+        ),
+        (
+            "        SecureRandom d = SecureRandom.getInstance(\"SHA1PRNG\");\n        d.nextBytes(out);\n        d.setSeed(55L);\n",
+            Severity::Low,
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let text = java_method(body);
+        let found = seed_severities(&format!("seed-level-{index}"), "A.java", &text);
+        assert_eq!(found, [*expected], "{text}");
+    }
+    for (index, (body, expected)) in [
+        (
+            "    val d = SecureRandom()\n    d.setSeed(55L)\n",
+            Severity::Low,
+        ),
+        (
+            "    val d = SecureRandom.getInstance(\"SHA1PRNG\")\n    d.setSeed(55L)\n",
+            Severity::High,
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let text = format!("import java.security.SecureRandom\n\nfun f() {{\n{body}}}\n");
+        let found = seed_severities(&format!("seed-level-kt-{index}"), "A.kt", &text);
+        assert_eq!(found, [*expected], "{text}");
+    }
+}
+
+#[test]
+fn a_sha1prng_name_is_not_labelled_java_util_random() {
+    let items = scan(
+        "sha1prng-name",
+        "A.java",
+        &java_method("        SecureRandom d = SecureRandom.getInstance(\"SHA1PRNG\");\n"),
+    );
+    let names: Vec<&str> = items
+        .iter()
+        .filter(|item| item.category == "insecure-randomness")
+        .map(|item| item.algorithm.as_str())
+        .collect();
+    assert_eq!(names, ["SHA1PRNG"]);
+}
+
+// ---- Seeds: a long run of letters is material. ----
+
+#[cfg(feature = "sink")]
+#[test]
+fn an_undelimited_run_of_letters_is_material() {
+    for (index, text) in [
+        "import hashlib\nSEED_ROOT = \"plumbwalrusfiddlecanyon\"\nh = hashlib.sha256(SEED_ROOT.encode())\n",
+        "DEVICE_SEED = \"zyxwvutsrqponm\"\n",
+    ]
+    .iter()
+    .enumerate()
+    {
+        reported(
+            &format!("letters-{index}"),
+            "s.py",
+            text,
+            "hardcoded-secret",
+        );
+    }
+}
+
 // ---- The arbitration document names real tests. ----
+
+/// True when `name` is a function carrying `#[test]`: its attribute
+/// and doc lines, read upwards, hold one.
+fn is_a_test(sources: &str, name: &str) -> bool {
+    let lines: Vec<&str> = sources.lines().collect();
+    let head = format!("fn {name}(");
+    lines.iter().enumerate().any(|(at, line)| {
+        line.trim_start().starts_with(&head)
+            && lines[..at]
+                .iter()
+                .rev()
+                .map(|above| above.trim())
+                .take_while(|above| above.starts_with("#[") || above.starts_with("//"))
+                .any(|above| above == "#[test]")
+    })
+}
 
 /// Every test name of the "Review fixes" tables of the sink
 /// arbitration exists in the sources.
@@ -660,7 +917,7 @@ fn the_review_fix_table_names_existing_tests() {
             // A fuzz target is a file, not a function.
             let fuzz = root.join(format!("../../fuzz/fuzz_targets/{name}.rs"));
             assert!(
-                fuzz.exists() || sources.contains(&format!("fn {name}(")),
+                fuzz.exists() || is_a_test(&sources, name),
                 "the table names `{name}`, which is no test of the sources"
             );
             checked += 1;

@@ -267,9 +267,17 @@ pub(crate) fn analyze(
             {
                 continue;
             }
-            let rule = rule_id(&spec.canonical, &spec.category);
-            let title = title(&spec.category, &spec.canonical);
-            push(
+            // `SHA1PRNG` is listed with `java.util.Random` in the
+            // reference; it is its own generator in a report.
+            let sha1prng_name = spelling.replace(' ', "").eq_ignore_ascii_case("sha1prng");
+            let name = if sha1prng_name {
+                "SHA1PRNG"
+            } else {
+                spec.canonical.as_str()
+            };
+            let rule = rule_id(name, &spec.category);
+            let title = title(&spec.category, name);
+            let pushed = push(
                 &mut out,
                 &mut seen,
                 line,
@@ -278,11 +286,18 @@ pub(crate) fn analyze(
                 &rule,
                 &title,
                 &spec.category,
-                &spec.canonical,
+                name,
                 spec.severity,
                 spec.category == "short-key",
                 token_span.span.clone(),
             );
+            if pushed
+                && sha1prng_name
+                && let Some(finding) = out.last_mut()
+            {
+                finding.recommendation = "SHA1PRNG is a legacy, provider-specific generator; use SecureRandom's default or a DRBG.".to_string();
+                finding.reference = None;
+            }
         }
     }
 
@@ -292,14 +307,28 @@ pub(crate) fn analyze(
 
     // (a) PRNG seeding.
     for call in &facts.calls {
-        let sha1prng = text
-            .get(call.span.clone())
-            .is_some_and(|raw| fills.fixes_a_sha1prng(raw, call.span.start));
-        let kind = if sha1prng {
-            Some("seeded SHA1PRNG")
+        let raw = text.get(call.span.clone()).unwrap_or("");
+        let sha1prng = fills.fixes_a_sha1prng(raw, call.span.start);
+        let fixed = !sha1prng && fills.seeds_a_secure_random(raw, call.span.start);
+        let (kind, severity, advice) = if sha1prng {
+            (
+                Some("seeded SHA1PRNG"),
+                Severity::High,
+                "A SHA1PRNG seeded before its first output is deterministic: the seed replaces its entropy. Never seed it with a fixed or clock-derived value.",
+            )
+        } else if fixed {
+            (
+                Some("constant-seeded SecureRandom"),
+                Severity::Low,
+                "A constant seed adds no entropy to a SecureRandom, and on SHA1PRNG-backed providers (the older Android default) it makes the output deterministic. Drop the setSeed call.",
+            )
         } else {
-            seed_kind(call, table)
-                .filter(|_| seed_argument(&call.args) && seeds_a_generator(call, fills))
+            (
+                seed_kind(call, table)
+                    .filter(|_| seed_argument(&call.args) && seeds_a_generator(call, fills)),
+                Severity::Medium,
+                "A PRNG seeded with a fixed or clock-derived value is predictable; use the platform's cryptographic generator.",
+            )
         };
         if let Some(kind) = kind {
             let line = line_index(&starts, call.span.start);
@@ -313,18 +342,18 @@ pub(crate) fn analyze(
                     span: call.span.clone(),
                     rule_id: rule,
                     title: title("insecure-randomness", ""),
-                    severity: Severity::Medium,
+                    severity,
                     category: "insecure-randomness".to_string(),
                     algorithm: "random".to_string(),
                     pqc: PqcState::Na,
-                    recommendation: "A PRNG seeded with a fixed or clock-derived value is predictable; use the platform's cryptographic generator.".to_string(),
+                    recommendation: advice.to_string(),
                     cwe: Some("CWE-338".to_string()),
                     referential: Some("NIST".to_string()),
                     migration: None,
                     breakable_today: false,
                     reference: None,
-            secret: None,
-            birth_line: None,
+                    secret: None,
+                    birth_line: None,
                 });
             }
         }
@@ -1183,6 +1212,20 @@ fn iv_call_binding(
         ((callee_iv || mode_cipher) && arg_fixed(arg))
             || ((says_iv || !declared_as_iv) && fixed(arg))
     };
+    // Go's AEAD `Seal(dst, nonce, plaintext, data)` with a nonce
+    // allocated and never touched: all zeros.
+    if let Some(invoked) = &invoked
+        && invoked.callee.ends_with(".Seal")
+        && facts.all_tokens.contains("cipher")
+    {
+        let args = top_level_args(invoked.args);
+        if args.len() == 4
+            && matches!(fills.binding(args[1], at), Binding::Value(v) if v.starts_with("make([]byte"))
+            && fills.untouched_before(args[1], at)
+        {
+            return true;
+        }
+    }
     if let Some(invoked) = &invoked
         && let Some(slot) = iv_slot(invoked.callee)
     {
@@ -1192,7 +1235,14 @@ fn iv_call_binding(
             .filter_map(|arg| named_argument(arg))
             .find(|(name, _)| names_an_iv(name));
         if let Some((_, value)) = named {
-            return literal(value);
+            // PHP 8 named arguments of openssl: a constant under a
+            // name that says nothing of an IV is judged here, where
+            // no declaration rule reads it.
+            let openssl = ["openssl_encrypt", "openssl_decrypt"]
+                .iter()
+                .any(|name| invoked.callee.ends_with(name));
+            let says_nothing = !tokenize(value).iter().any(|t| t == "iv" || t == "nonce");
+            return literal(value) || (openssl && says_nothing && fixed(value));
         }
         return match slot {
             IvSlot::Position(position) => args
@@ -1341,7 +1391,12 @@ fn is_weak_iv_value(right: &str, facts: &FileFacts) -> bool {
             || matches!(callee.as_slice(), [a, b, c] if a == "byte" && b == "array" && c == "of");
         let buffer_from = callee.iter().any(|t| t == "from")
             && callee.iter().any(|t| t == "buffer" || t == "bytes");
-        if (alloc_marker || exact_callee || buffer_from) && has_literal {
+        // PHP's `str_pad('', n, byte)`: n times the padding.
+        let padded_empty = matches!(callee.as_slice(), [a, b] if a == "str" && b == "pad")
+            && args
+                .first()
+                .is_some_and(|(arg, _)| matches!(arg.trim(), "''" | "\"\""));
+        if (alloc_marker || exact_callee || buffer_from || padded_empty) && has_literal {
             return true;
         }
         return false;

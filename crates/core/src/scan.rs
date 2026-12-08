@@ -572,7 +572,10 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         // default build agree on every line the regex flagged.
         let mut findings = Vec::new();
         if let (Some(grammar), Some((tree, Some(analysis)))) = (grammar, parsed.as_ref()) {
-            let (token, fills) =
+            // The walk and its writes serve the sink layer too: one
+            // pass over the tree per file.
+            #[cfg_attr(not(feature = "sink"), allow(unused_variables))]
+            let (token, facts, fills) =
                 crate::token::find(grammar, tree, &text, analysis, engine.profile());
             findings = token;
             // A weak-IV line match on a buffer that a random fill, a
@@ -601,9 +604,8 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             // the engine's.
             #[cfg(feature = "sink")]
             {
-                let walk = crate::token::walk::walk(grammar, tree, &text, analysis);
                 let mut sink_findings =
-                    crate::sink::find(grammar, &walk, &text, analysis, engine.profile());
+                    crate::sink::find(grammar, &facts, &fills, &text, analysis, engine.profile());
                 // A sink finding that anchors at the declaration of a
                 // value an engine or token finding already reports at
                 // the consuming line (or the other way around) is one

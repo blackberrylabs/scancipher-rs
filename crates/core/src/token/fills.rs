@@ -62,15 +62,19 @@ pub(crate) struct Fills {
     sites: HashMap<String, Vec<usize>>,
     declared: HashMap<String, Vec<Declared>>,
     scopes: Vec<(Range<usize>, Vec<String>)>,
-    /// Where each name is an argument of a call that is no write: a
-    /// buffer consumed before its fill still ships its initializer.
-    consumed: HashMap<String, Vec<usize>>,
+    branches: Vec<Range<usize>>,
+    /// Where each declared buffer name is read or passed on: a use
+    /// the fill does not dominate still ships the initializer.
+    uses: HashMap<String, Vec<usize>>,
     /// Where each receiver produces output, in file order.
     outputs: HashMap<String, Vec<usize>>,
     /// The declarations a write neutralizes: (line, name).
     neutralized: HashSet<(usize, String)>,
-    /// Names typed `SecureRandom` without an initializer.
+    /// Names typed `SecureRandom` (or another system generator), and
+    /// never a non-cryptographic one.
     secure_typed: HashSet<String>,
+    /// Where each name is a `SHA1PRNG` given a fixed seed.
+    fixed_seeds: HashMap<String, usize>,
     /// The names `math/rand` is imported under.
     math_rand: HashSet<String>,
 }
@@ -84,8 +88,11 @@ impl Fills {
                 .functions
                 .iter()
                 .map(|f| (f.span.clone(), f.params.clone()))
+                .chain(facts.closures.iter().map(|span| (span.clone(), Vec::new())))
                 .collect(),
-            consumed: HashMap::new(),
+            branches: facts.branches.clone(),
+            uses: HashMap::new(),
+            fixed_seeds: HashMap::new(),
             outputs: HashMap::new(),
             neutralized: HashSet::new(),
             secure_typed: secure_typed(text),
@@ -110,6 +117,7 @@ impl Fills {
                 .or_default()
                 .push(entry);
         }
+        fills.uses = fills.uses_of(facts, text);
         for call in &facts.calls {
             let Some(raw) = text.get(call.span.clone()) else {
                 continue;
@@ -128,36 +136,30 @@ impl Fills {
                         .push(invocation.offset);
                 }
             }
+            if fills.fixes_a_sha1prng(raw, call.span.start) {
+                let receiver = last_word(receiver_of(invocation.callee));
+                fills
+                    .fixed_seeds
+                    .entry(receiver.to_string())
+                    .or_insert(invocation.offset);
+            }
             let args = top_level_args(invocation.args);
             if args.iter().all(|arg| buffer_name(arg).is_none()) {
                 continue;
             }
-            match fills.written(&invocation, &args) {
-                Some(position) => {
-                    if let Some(name) = args.get(position).and_then(|arg| buffer_name(arg)) {
-                        fills
-                            .sites
-                            .entry(name.to_string())
-                            .or_default()
-                            .push(invocation.offset);
-                    }
-                }
-                None => {
-                    // A length read or a constant overwrite consumes
-                    // nothing.
-                    if !matches!(method.as_str(), "len" | "sizeof" | "memset" | "fill") {
-                        for name in args.iter().filter_map(|arg| buffer_name(arg)) {
-                            fills
-                                .consumed
-                                .entry(name.to_string())
-                                .or_default()
-                                .push(invocation.offset);
-                        }
-                    }
-                }
+            if let Some(position) = fills.written(&invocation, &args)
+                && let Some(name) = args.get(position).and_then(|arg| buffer_name(arg))
+            {
+                // Calls come in document order: the offsets stay
+                // sorted, and a copy below sees the fills above it.
+                fills
+                    .sites
+                    .entry(name.to_string())
+                    .or_default()
+                    .push(invocation.offset);
             }
         }
-        for offsets in fills.sites.values_mut().chain(fills.consumed.values_mut()) {
+        for offsets in fills.sites.values_mut() {
             offsets.sort_unstable();
         }
         let starts = line_starts(text);
@@ -173,12 +175,54 @@ impl Fills {
         fills
     }
 
-    /// The (name, offset) of every write, for the sink layer.
-    #[cfg_attr(not(feature = "sink"), allow(dead_code))]
-    pub(crate) fn sites(&self) -> impl Iterator<Item = (&str, usize)> {
-        self.sites
-            .iter()
-            .flat_map(|(name, offsets)| offsets.iter().map(move |at| (name.as_str(), *at)))
+    /// Where the declared names some call receives are used. A length
+    /// read, a constant overwrite and a member of another object are
+    /// no use of the buffer's content.
+    fn uses_of(&self, facts: &FileFacts, text: &str) -> HashMap<String, Vec<usize>> {
+        let mut uses: HashMap<String, Vec<usize>> = HashMap::new();
+        for call in &facts.calls {
+            // The final invocation of a chain, not the chain's text.
+            let Some(invoked) = text
+                .get(call.span.clone())
+                .and_then(|raw| invocation(raw, call.span.start))
+            else {
+                continue;
+            };
+            for arg in top_level_args(invoked.args) {
+                if let Some(name) = buffer_name(arg)
+                    && self.declared.contains_key(name)
+                {
+                    uses.entry(name.to_string()).or_default();
+                }
+            }
+        }
+        if uses.is_empty() {
+            return uses;
+        }
+        for token in facts.tokens.iter().filter(|token| !token.is_string) {
+            let Some(list) = text
+                .get(token.span.clone())
+                .and_then(|name| uses.get_mut(name))
+            else {
+                continue;
+            };
+            if reads_content(&text[..token.span.start], &text[token.span.end..]) {
+                list.push(token.span.start);
+            }
+        }
+        uses
+    }
+
+    /// True when the name at `offset` has no use, and no write, other
+    /// than its declaration before it.
+    pub(crate) fn untouched_before(&self, name: &str, offset: usize) -> bool {
+        let Some(d) = self.declaration_at(name, offset) else {
+            return false;
+        };
+        self.uses.get(name).is_some_and(|uses| {
+            let from = uses.partition_point(|&at| at < d.span.end);
+            uses.get(from).is_none_or(|&at| at >= offset)
+        })
     }
 
     /// True when the declaration or assignment starting at `offset`
@@ -197,17 +241,23 @@ impl Fills {
         let Some(name) = buffer_name(arg) else {
             return false;
         };
-        let scope = self.scope_of(offset);
         match self.declaration_at(name, offset) {
             Some(d) => self
                 .neutralizing_site(name, d)
-                .is_some_and(|site| site < offset || self.scope_of(site) != scope),
+                .is_some_and(|site| site < offset),
             // A parameter or an undeclared name: a write in the same
-            // function, before the use.
-            None => self
-                .writes(name)
-                .iter()
-                .any(|&at| at < offset && self.scope_of(at) == scope),
+            // function, before the use, on every path to it.
+            None => {
+                let scope = self.scope_of(offset);
+                self.writes(name).iter().any(|&at| {
+                    at < offset
+                        && self.scope_of(at) == scope
+                        && self
+                            .branches
+                            .iter()
+                            .all(|b| !b.contains(&at) || b.contains(&offset))
+                })
+            }
         }
     }
 
@@ -226,25 +276,43 @@ impl Fills {
         if receiver.is_empty() {
             return Generator::Unknown;
         }
-        let direct = classify(receiver);
-        if direct != Generator::Unknown {
-            return direct;
-        }
-        let name = last_word(receiver);
-        if name.is_empty() {
-            return Generator::Unknown;
+        let name = receiver
+            .strip_prefix("this.")
+            .or_else(|| receiver.strip_prefix("self."))
+            .or_else(|| receiver.strip_prefix('@'))
+            .unwrap_or(receiver);
+        // An expression speaks for itself; a name speaks through
+        // what it is bound to, never through its spelling.
+        if !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            return classify(receiver);
         }
         if let Some(d) = self.declaration_at(name, offset) {
             let class = classify(&d.value);
             if class != Generator::Unknown {
                 return class;
             }
+        } else if classify(name) != Generator::Unknown {
+            return classify(name);
         }
-        // A typed parameter or field without an initializer.
+        // A typed parameter, field or declaration.
         if self.secure_typed.contains(name) {
             return Generator::Secure;
         }
         Generator::Unknown
+    }
+
+    /// True when the receiver of a `setSeed` at `offset` is a
+    /// `SecureRandom`, whatever its algorithm.
+    pub(crate) fn is_secure_random(&self, receiver: &str, offset: usize) -> bool {
+        let receiver = receiver.trim();
+        let name = receiver.strip_prefix("this.").unwrap_or(receiver);
+        let spelled = |code: &str| words(code).any(|word| word == "SecureRandom");
+        spelled(receiver)
+            || (self.generator(receiver, offset) == Generator::Secure
+                && (self
+                    .declaration_at(name, offset)
+                    .is_some_and(|d| spelled(&d.value))
+                    || self.secure_typed.contains(name)))
     }
 
     /// What `name` is bound to for a use at `offset`.
@@ -282,17 +350,43 @@ impl Fills {
             && self.constant_seed(args[0], offset, 0)
     }
 
+    /// True when the call text `raw` at `offset` gives a
+    /// `SecureRandom` a seed written in the code (no clock).
+    pub(crate) fn seeds_a_secure_random(&self, raw: &str, offset: usize) -> bool {
+        if !raw.contains("setSeed") {
+            return false;
+        }
+        let Some(call) = invocation(raw, offset) else {
+            return false;
+        };
+        let args = top_level_args(call.args);
+        last_word(call.callee) == "setSeed"
+            && args.len() == 1
+            && self.is_secure_random(receiver_of(call.callee), offset)
+            && !is_clock(args[0])
+            && self.constant_seed(args[0], offset, 0)
+            && !self.binding_value(args[0], offset).is_some_and(is_clock)
+    }
+
+    fn binding_value(&self, arg: &str, offset: usize) -> Option<&str> {
+        let name = arg.trim().trim_start_matches("this.");
+        match self.binding(name, offset) {
+            Binding::Value(value) => Some(value),
+            _ => None,
+        }
+    }
+
     /// True when the receiver at `offset` is a `SHA1PRNG` instance
     /// with no output between its creation and this point.
     pub(crate) fn unused_sha1prng(&self, receiver: &str, offset: usize) -> bool {
-        if is_sha1prng(receiver) {
+        if self.is_sha1prng(receiver, offset) {
             return true;
         }
         let name = last_word(receiver);
         let Some(d) = self.declaration_at(name, offset) else {
             return false;
         };
-        if !is_sha1prng(&d.value) {
+        if !self.is_sha1prng(&d.value, d.span.start) {
             return false;
         }
         let scope = self.scope_of(offset);
@@ -303,6 +397,30 @@ impl Fills {
             .take_while(|&&at| at < offset)
             .take(MAX_PER_NAME)
             .any(|&at| self.scope_of(at) == scope)
+    }
+
+    /// True when the expression is
+    /// `SecureRandom.getInstance("SHA1PRNG")`, with no provider or
+    /// the `SUN` one, the name written or held in a constant.
+    fn is_sha1prng(&self, code: &str, offset: usize) -> bool {
+        let code = code.trim().trim_end_matches(';').trim_end();
+        if !code.contains("SecureRandom") || !code.ends_with(')') {
+            return false;
+        }
+        let Some(call) = invocation(code, 0) else {
+            return false;
+        };
+        let head: String = call.callee.split_whitespace().collect();
+        if !head.ends_with("SecureRandom.getInstance") {
+            return false;
+        }
+        let args = top_level_args(call.args);
+        let named = |arg: &str, name: &str| {
+            let value = self.binding_value(arg, offset).unwrap_or(arg);
+            value.trim().trim_matches('"').eq_ignore_ascii_case(name)
+        };
+        args.first().is_some_and(|a| named(a, "SHA1PRNG"))
+            && (args.len() == 1 || (args.len() == 2 && named(args[1], "SUN")))
     }
 
     /// True when a seed argument is fixed in the code or read from
@@ -327,29 +445,29 @@ impl Fills {
     fn written(&self, call: &Invocation<'_>, args: &[&str]) -> Option<usize> {
         let method = last_segment(call.callee);
         let receiver = receiver_of(call.callee);
-        let receiver_tokens = tokenize(receiver);
-        let has = |words: &[&str]| receiver_tokens.iter().any(|t| words.contains(&t.as_str()));
-        let random_receiver = || {
-            has(&[
-                "random",
-                "rng",
-                "rand",
-                "getrandom",
-                "reader",
-                "srng",
-                "csprng",
-            ]) || self.generator(receiver, call.offset) == Generator::Secure
+        // A random fill counts only from a generator known to be
+        // cryptographic: a name that merely says so is not one.
+        let secure = || {
+            !self.math_rand.contains(receiver.trim())
+                && self.generator(receiver, call.offset) == Generator::Secure
+                && self
+                    .fixed_seeds
+                    .get(last_word(receiver))
+                    .is_none_or(|&at| at > call.offset)
         };
-        // A non-cryptographic generator's output is no random fill:
-        // the buffer stays predictable and the finding stands.
+        // A read is runtime data unless the source is a
+        // non-cryptographic generator.
         let weak = || {
             self.generator(receiver, call.offset) == Generator::Weak
                 || self.math_rand.contains(receiver.trim())
         };
         let position = match method.as_str() {
-            "nextbytes" | "fillbytes" | "tryfillbytes" if !weak() => 0,
-            "getbytes" | "getnonzerobytes" if random_receiver() && !weak() => 0,
-            "fill" | "tryfill" if random_receiver() && !weak() => 0,
+            "nextbytes" | "fillbytes" | "tryfillbytes" | "getbytes" | "getnonzerobytes"
+            | "fill" | "tryfill"
+                if secure() =>
+            {
+                0
+            }
             "randomfill" | "randomfillsync" | "getrandomvalues" => 0,
             "randbytes" | "randprivbytes" | "randombytes" | "randombytesbuf" | "getrandom"
             | "arc4randombuf" => 0,
@@ -373,20 +491,15 @@ impl Fills {
 
     fn copy(&self, args: &[&str], source: usize, target: usize, offset: usize) -> Option<usize> {
         let from = args.get(source)?.trim();
-        let constant = |value: &str| {
-            let value = value.trim();
-            value.starts_with(['"', '\'', '{', '['])
-                || value.starts_with("b\"")
-                || value.contains("new byte[] {")
-                || value.contains("byte{")
-        };
-        if constant(from) {
+        if is_constant_source(from) {
             return None;
         }
+        // A constant allocation is runtime data once filled.
         if let Some(name) = buffer_name(from)
             && self
                 .declaration_at(name, offset)
-                .is_some_and(|d| constant(&d.value))
+                .is_some_and(|d| is_constant_source(&d.value))
+            && !self.filled_before(name, offset)
         {
             return None;
         }
@@ -409,30 +522,62 @@ impl Fills {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// The first write that overwrites a declaration's value: later in
-    /// the file, seeing this declaration, with no use of the name
-    /// between the two in the writing function.
+    /// The write that overwrites a declaration's value before every
+    /// use: the first later write seeing this declaration, in the
+    /// same function body, with no use of the name between the two and
+    /// none outside the paths the write is on. A buffer declared at
+    /// file or class level counts only when no function touches it.
     fn neutralizing_site(&self, name: &str, d: &Declared) -> Option<usize> {
-        let consumed = self.consumed.get(name).map_or(&[][..], Vec::as_slice);
-        self.writes(name).iter().copied().find(|&site| {
-            if site < d.span.end {
-                return false;
+        let writes = self.writes(name);
+        let site = *writes.get(writes.partition_point(|&at| at < d.span.end))?;
+        // A declaration statement and its declarator are two facts of
+        // one binding: any overlap is the same one.
+        if self
+            .declaration_at(name, site)
+            .is_none_or(|seen| seen.span.start >= d.span.end || d.span.start >= seen.span.end)
+            || self.scope_of(site) != d.scope
+        {
+            return None;
+        }
+        let uses = self.uses.get(name)?;
+        let from = uses.partition_point(|&at| at < d.span.end);
+        if uses.get(from).is_some_and(|&at| at < site) {
+            return None;
+        }
+        // The uses that see this declaration: up to the end of its
+        // function, or the next declaration of the name there.
+        let until = match d.scope {
+            Some(start) => {
+                let end = self
+                    .scopes
+                    .iter()
+                    .filter(|(span, _)| span.start == start)
+                    .map(|(span, _)| span.end)
+                    .min()?;
+                self.declarations(name)
+                    .iter()
+                    .filter(|next| next.scope == d.scope && next.span.start >= d.span.end)
+                    .map(|next| next.span.start)
+                    .fold(end, usize::min)
             }
-            // A declaration statement and its declarator are two
-            // facts of one binding: any overlap is the same one.
-            if self
-                .declaration_at(name, site)
-                .is_none_or(|seen| seen.span.start >= d.span.end || d.span.start >= seen.span.end)
-            {
-                return false;
+            None => {
+                if uses.len() > MAX_PER_NAME || uses.iter().any(|&at| self.scope_of(at).is_some()) {
+                    return None;
+                }
+                usize::MAX
             }
-            let scope = self.scope_of(site);
-            let from = consumed.partition_point(|&at| at < d.span.end);
-            !consumed[from..]
-                .iter()
-                .take_while(|&&at| at < site)
-                .any(|&at| self.scope_of(at) == scope)
-        })
+        };
+        let last = uses[..uses.partition_point(|&at| at < until)].last();
+        let conditional = self
+            .branches
+            .iter()
+            .filter(|b| b.contains(&site) && !b.contains(&d.span.start))
+            .map(|b| b.end)
+            .min();
+        match (conditional, last) {
+            (Some(end), Some(&last)) if last >= end => None,
+            _ => Some(site),
+        }
     }
 
     /// The declaration of `name` a use at `offset` sees: the nearest
@@ -476,26 +621,6 @@ impl Fills {
             .min_by_key(|(span, _)| span.end - span.start)
             .map(|(span, _)| span.start)
     }
-}
-
-/// True when the expression is `SecureRandom.getInstance("SHA1PRNG")`,
-/// with no provider or the `SUN` one.
-fn is_sha1prng(code: &str) -> bool {
-    let code = code.trim().trim_end_matches(';').trim_end();
-    if !code.contains("SecureRandom") || !code.ends_with(')') {
-        return false;
-    }
-    let Some(call) = invocation(code, 0) else {
-        return false;
-    };
-    let head: String = call.callee.split_whitespace().collect();
-    if !head.ends_with("SecureRandom.getInstance") {
-        return false;
-    }
-    let args = top_level_args(call.args);
-    let named = |arg: &&str, name: &str| arg.trim_matches('"').eq_ignore_ascii_case(name);
-    args.first().is_some_and(|a| named(a, "SHA1PRNG"))
-        && (args.len() == 1 || (args.len() == 2 && named(&args[1], "SUN")))
 }
 
 /// An integer literal, signed, with an optional `L` suffix.
@@ -542,30 +667,57 @@ fn is_literal_bytes(raw: &str) -> bool {
     })
 }
 
-/// The generator class a piece of code spells.
+/// The identifiers of a piece of code, as written.
+fn words(code: &str) -> impl Iterator<Item = &str> {
+    code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|word| !word.is_empty())
+}
+
+/// True when the text names a cryptographic or system generator type
+/// or constructor.
+fn is_secure_type(word: &str) -> bool {
+    matches!(
+        word,
+        "SecureRandom"
+            | "SystemRandom"
+            | "RandomNumberGenerator"
+            | "RNGCryptoServiceProvider"
+            | "OsRng"
+            | "ThreadRng"
+            | "thread_rng"
+    )
+}
+
+/// The generator class of an expression: the type or constructor it
+/// spells, or one of the platform's generator objects.
 fn classify(code: &str) -> Generator {
+    let required = code.trim().starts_with("require(") && code.contains("crypto");
     // The callee side only: arguments do not name the generator.
-    let tokens = tokenize(code.split(['"', '\'']).next().unwrap_or(""));
-    let joined = tokens.join("");
-    if tokens
-        .iter()
-        .any(|t| matches!(t.as_str(), "secure" | "secrets" | "crypto" | "csprng"))
-        || [
-            "systemrandom",
-            "osrng",
-            "randomnumbergenerator",
-            "rngcryptoserviceprovider",
-            "getinstancestrong",
-        ]
-        .iter()
-        .any(|name| joined.contains(name))
-    {
+    let code = code.split(['"', '\'']).next().unwrap_or("").trim();
+    let code = code.trim_end_matches(';').trim_end();
+    let constructed = code.contains('(') || code.starts_with("new ");
+    let head = code.split('(').next().unwrap_or("");
+    let secure = words(code).any(is_secure_type)
+        || matches!(
+            code,
+            "secrets"
+                | "crypto"
+                | "webcrypto"
+                | "window.crypto"
+                | "self.crypto"
+                | "globalThis.crypto"
+                | "crypto.webcrypto"
+                | "rand.Reader"
+                | "getrandom"
+        )
+        || head.trim_end() == "rand::rng"
+        || required;
+    if secure {
         return Generator::Secure;
     }
-    let code = code.trim();
-    let constructed = code.contains('(') || code.starts_with("new ");
-    let head = tokenize(code.split('(').next().unwrap_or(""));
-    let weak = (constructed && head.last().is_some_and(|last| last == "random"))
+    let tokens = tokenize(code);
+    let joined = tokens.join("");
+    let weak = (constructed && tokenize(head).last().is_some_and(|last| last == "random"))
         // The static non-cryptographic generators.
         || code == "Random"
         || [
@@ -584,28 +736,119 @@ fn classify(code: &str) -> Generator {
     }
 }
 
-/// The names typed `SecureRandom`: `SecureRandom rng`,
-/// `rng: SecureRandom`.
+/// The names typed with a system generator: `SecureRandom rng`,
+/// `rng: SecureRandom`, `rng: &mut OsRng`. A name also typed `Random`
+/// somewhere in the file is not one.
 fn secure_typed(text: &str) -> HashSet<String> {
-    let mut names = HashSet::new();
-    for (at, matched) in text.match_indices("SecureRandom") {
-        let after = text[at + matched.len()..].trim_start_matches([' ', '\t', '?']);
-        let name: String = after
-            .chars()
-            .take_while(|c| c.is_alphanumeric() || *c == '_')
-            .collect();
-        if !name.is_empty() {
-            names.insert(name);
-        }
-        let before = text[..at].trim_end_matches([' ', '\t']);
-        if let Some(head) = before.strip_suffix(':') {
-            let name = last_word(head);
-            if !name.is_empty() {
-                names.insert(name.to_string());
+    let names_of = |types: &[&str]| {
+        let mut names = HashSet::new();
+        for kind in types {
+            for (at, matched) in text.match_indices(kind) {
+                let before = &text[..at];
+                // A whole word only.
+                if before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let after = &text[at + matched.len()..];
+                if after.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let after = after.trim_start_matches([' ', '\t', '?']);
+                let name: String = after
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                if !name.is_empty() {
+                    names.insert(name);
+                }
+                let before = before.trim_end_matches([' ', '\t']);
+                let before = before.strip_suffix("mut").unwrap_or(before);
+                let before = before.trim_end_matches([' ', '\t', '&']);
+                if let Some(head) = before.strip_suffix(':') {
+                    let name = last_word(head);
+                    if !name.is_empty() {
+                        names.insert(name.to_string());
+                    }
+                }
             }
         }
+        names
+    };
+    let mut secure = names_of(&[
+        "SecureRandom",
+        "RandomNumberGenerator",
+        "OsRng",
+        "ThreadRng",
+    ]);
+    if !secure.is_empty() {
+        for name in names_of(&["Random"]) {
+            secure.remove(&name);
+        }
     }
-    names
+    secure
+}
+
+/// True when an occurrence of a buffer name, between `before` and
+/// `after`, reads or passes on its content.
+fn reads_content(before: &str, after: &str) -> bool {
+    let after = after.trim_start();
+    if let Some(member) = after.strip_prefix('.')
+        && ["length", "len", "size", "Length", "byteLength"].contains(
+            &member
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .next()
+                .unwrap_or(""),
+        )
+    {
+        return false;
+    }
+    let before = before.trim_end();
+    if before.ends_with('.') && !before.ends_with("this.") && !before.ends_with("self.") {
+        return false;
+    }
+    ![
+        "len(",
+        "sizeof(",
+        "sizeof",
+        "cap(",
+        "memset(",
+        "Arrays.fill(",
+    ]
+    .iter()
+    .any(|head| before.ends_with(head))
+}
+
+/// True when a copy source holds only what the code writes: a
+/// literal, or an allocation no one has written yet.
+fn is_constant_source(value: &str) -> bool {
+    let value = value.trim().trim_end_matches(';').trim_end();
+    if value.starts_with(['"', '\'', '{', '['])
+        || value.starts_with("b\"")
+        || value.starts_with("b'")
+        || value.contains("new byte[] {")
+        || value.contains("byte{")
+        || value.starts_with("new byte[")
+        || value.starts_with("new char[")
+        || value.starts_with("new Uint8Array(")
+        || value.starts_with("new Array(")
+        || value.starts_with("vec![")
+    {
+        return true;
+    }
+    let sized = |prefix: &str| value.starts_with(prefix) && value.ends_with(')');
+    [
+        "Buffer.alloc(",
+        "make([]byte",
+        "bytes(",
+        "bytearray(",
+        "ByteArray(",
+        "byteArrayOf(",
+        "Buffer.from('",
+        "Buffer.from(\"",
+        "Buffer.from([",
+    ]
+    .iter()
+    .any(|prefix| sized(prefix))
 }
 
 /// The names a Go file imports `math/rand` under.

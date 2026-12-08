@@ -173,6 +173,68 @@ fn kind_sets(grammar: Grammar) -> KindSets {
     }
 }
 
+/// The closure kinds outside the function kinds.
+fn closure_kinds(grammar: Grammar) -> &'static [&'static str] {
+    match grammar {
+        Grammar::Python => &["lambda"],
+        Grammar::Kotlin => &["lambda_literal", "anonymous_function"],
+        Grammar::Rust => &["closure_expression"],
+        Grammar::Php => &[
+            "function_definition",
+            "anonymous_function",
+            "anonymous_function_creation_expression",
+        ],
+        Grammar::Ruby => &["block", "do_block", "lambda"],
+        _ => &[],
+    }
+}
+
+/// Nodes whose bodies run only on some paths.
+const CONDITIONAL_PARENTS: &[&str] = &[
+    "if_statement",
+    "if_expression",
+    "if",
+    "unless",
+    "if_modifier",
+    "unless_modifier",
+    "for_statement",
+    "for_in_statement",
+    "for_expression",
+    "for_each_statement",
+    "foreach_statement",
+    "enhanced_for_statement",
+    "for_range_loop",
+    "for",
+    "while_statement",
+    "while_expression",
+    "while",
+    "ternary_expression",
+    "conditional_expression",
+];
+
+/// Nodes that are themselves one conditional path.
+const CONDITIONAL_NODES: &[&str] = &[
+    "else_clause",
+    "elif_clause",
+    "switch_case",
+    "switch_default",
+    "case_clause",
+    "case_statement",
+    "expression_case",
+    "type_case",
+    "default_case",
+    "communication_case",
+    "switch_block_statement_group",
+    "switch_rule",
+    "switch_section",
+    "match_arm",
+    "when_entry",
+    "catch_clause",
+    "catch_block",
+    "except_clause",
+    "rescue",
+];
+
 /// One call fact: the node's span, the callee text (from the node
 /// start to the first parenthesis) and the arguments text (from the
 /// first parenthesis to the node end).
@@ -231,6 +293,12 @@ pub(crate) struct FileFacts {
     pub(crate) calls: Vec<CallFact>,
     pub(crate) assigns: Vec<AssignFact>,
     pub(crate) functions: Vec<FunctionFact>,
+    /// Deferred bodies the function kinds do not list (a Kotlin or
+    /// Rust closure, a Ruby block): a write inside one may never run.
+    pub(crate) closures: Vec<Range<usize>>,
+    /// Code that runs only on some paths: a branch or loop body, a
+    /// case, a handler.
+    pub(crate) branches: Vec<Range<usize>>,
     pub(crate) tokens: Vec<TokenSpan>,
     /// Every code-position token of the file, for the file-level
     /// crypto-context signal.
@@ -245,6 +313,8 @@ impl FileFacts {
             calls: Vec::new(),
             assigns: Vec::new(),
             functions: Vec::new(),
+            closures: Vec::new(),
+            branches: Vec::new(),
             tokens: Vec::new(),
             all_tokens: HashSet::new(),
         }
@@ -267,9 +337,12 @@ pub(crate) fn walk(
         calls: Vec::new(),
         assigns: Vec::new(),
         functions: Vec::new(),
+        closures: Vec::new(),
+        branches: Vec::new(),
         tokens: Vec::new(),
         all_tokens: HashSet::new(),
     };
+    let deferred = closure_kinds(grammar);
     // The stack of enclosing call facts: (span of the call, index).
     let mut call_stack: Vec<(Range<usize>, usize)> = Vec::new();
     loop {
@@ -280,6 +353,39 @@ pub(crate) fn walk(
         };
         let raw = text.get(span.start..span.end).unwrap_or("");
         let enclosing = call_stack.last().map(|(_, index)| *index);
+        if node.is_named() {
+            if deferred.contains(&node.kind()) {
+                facts.closures.push(span.clone());
+            }
+            if CONDITIONAL_NODES.contains(&node.kind()) {
+                facts.branches.push(span.clone());
+            }
+            if CONDITIONAL_PARENTS.contains(&node.kind()) {
+                for index in 0..node.child_count() {
+                    let Some(child) = node.child(index) else {
+                        continue;
+                    };
+                    // The test and the initializer always run.
+                    if child.is_named()
+                        && !matches!(
+                            node.field_name_for_child(index),
+                            Some(
+                                "condition"
+                                    | "initializer"
+                                    | "init"
+                                    | "left"
+                                    | "right"
+                                    | "value"
+                                    | "type"
+                                    | "name"
+                            )
+                        )
+                    {
+                        facts.branches.push(child.start_byte()..child.end_byte());
+                    }
+                }
+            }
+        }
         if kinds.calls.contains(&node.kind()) {
             // The callee is the node text up to the first parenthesis;
             // the arguments are the rest, without the outer parens.

@@ -37,6 +37,7 @@ use crate::tree::{Grammar, discriminate::Discrimination};
 pub(crate) fn find(
     grammar: Grammar,
     facts: &crate::token::walk::FileFacts,
+    fills: &crate::token::fills::Fills,
     text: &str,
     discrimination: &Discrimination,
     profile: Profile,
@@ -44,6 +45,7 @@ pub(crate) fn find(
     analyze::analyze(
         grammar,
         facts,
+        fills,
         text,
         discrimination,
         ApiTable::shared(),
@@ -62,7 +64,8 @@ mod tests {
         let (tree, analysis) = crate::tree::analyze_file_full(grammar, text, true).expect("parses");
         let analysis = analysis.expect("analyzes");
         let facts = crate::token::walk::walk(grammar, &tree, text, &analysis);
-        find(grammar, &facts, text, &analysis, Profile::Default)
+        let fills = crate::token::fills::Fills::new(&facts, text);
+        find(grammar, &facts, &fills, text, &analysis, Profile::Default)
             .into_iter()
             .map(|finding| format!("{} [{}]", finding.line + 1, finding.rule_id))
             .collect()
@@ -74,7 +77,8 @@ mod tests {
         let (tree, analysis) = crate::tree::analyze_file_full(grammar, text, true).expect("parses");
         let analysis = analysis.expect("analyzes");
         let facts = crate::token::walk::walk(grammar, &tree, text, &analysis);
-        find(grammar, &facts, text, &analysis, Profile::Default)
+        let fills = crate::token::fills::Fills::new(&facts, text);
+        find(grammar, &facts, &fills, text, &analysis, Profile::Default)
             .into_iter()
             .map(|finding| (finding.line, finding.column, finding.rule_id))
             .collect()
@@ -534,7 +538,8 @@ mod tests {
             return;
         };
         let facts = crate::token::walk::walk(grammar, &tree, text, &analysis);
-        let _ = find(grammar, &facts, text, &analysis, Profile::Default);
+        let fills = crate::token::fills::Fills::new(&facts, text);
+        let _ = find(grammar, &facts, &fills, text, &analysis, Profile::Default);
     }
 
     /// No panic on arbitrary input: two hundred pseudo-random files

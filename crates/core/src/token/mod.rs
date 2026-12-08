@@ -159,11 +159,11 @@ pub(crate) fn find(
     text: &str,
     discrimination: &Discrimination,
     profile: Profile,
-) -> (Vec<TokenFinding>, fills::Fills) {
+) -> (Vec<TokenFinding>, walk::FileFacts, fills::Fills) {
     let facts = walk::walk(grammar, tree, text, discrimination);
     let fills = fills::Fills::new(&facts, text);
     let findings = analyze::analyze(&facts, &fills, text, TokenTable::shared(), profile);
-    (findings, fills)
+    (findings, facts, fills)
 }
 
 #[cfg(test)]
