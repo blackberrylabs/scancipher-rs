@@ -726,6 +726,10 @@ pub struct Rule {
     /// capture, not the whole match, is then the secret.
     #[serde(default)]
     pub validate: Option<Validator>,
+    /// True when the rule needs nothing but the line: its literals open
+    /// the line pass of a file and never the syntax-tree pass.
+    #[serde(default)]
+    pub line_only: bool,
     /// True when the finding is a cross-file hint that cannot be
     /// established by a pattern engine alone (CBC without MAC,
     /// reused IV): Low by default, raised to Medium by the strict
@@ -1313,15 +1317,20 @@ impl Engine {
 
     /// The union's whole-file gates from ONE literal scan: whether
     /// any rule of the bucket might match (the line engine's own
-    /// gate, the `may_match` verdict) and whether any token-layer
-    /// spelling is present (the token gate). The bucket automaton
+    /// gate, the `may_match` verdict), whether one of those rules
+    /// reads more than the line (the parser's gate), and whether any
+    /// token-layer spelling is present (the token gate). The bucket automaton
     /// carries both literal sets, so a file is read once whatever
     /// asks for it (docs/arbitration-token-semantics.md).
     #[cfg(feature = "tree")]
-    pub fn gates(&self, language: &str, text: &str) -> (bool, bool) {
+    pub fn gates(&self, language: &str, text: &str) -> (bool, bool, bool) {
         let filter = self.filter_for(language);
         let present = filter.scan(text);
-        (filter.any_candidate(&present), filter.token_hit(&present))
+        (
+            filter.any_candidate(&present),
+            filter.parse_candidate(&present),
+            filter.token_hit(&present),
+        )
     }
 
     /// Whole-file prefilter: true when any rule of the language
@@ -2149,6 +2158,15 @@ impl BucketFilter {
             .any(|id| present[(id / 64) as usize] & (1 << (id % 64)) != 0)
     }
 
+    /// The same, among the rules that read more than the line.
+    #[cfg(feature = "tree")]
+    fn parse_candidate(&self, present: &[u64]) -> bool {
+        self.rules
+            .iter()
+            .enumerate()
+            .any(|(index, rule)| !rule.rule.line_only && self.is_candidate(index, present))
+    }
+
     /// True when any rule of the filter is a candidate.
     fn any_candidate(&self, present: &[u64]) -> bool {
         self.clause_ids
@@ -2202,6 +2220,7 @@ mod tests {
             kind: None,
             min_entropy: None,
             validate: None,
+            line_only: false,
             to_confirm: false,
             profiles: Vec::new(),
             alternatives: Vec::new(),
@@ -2484,6 +2503,18 @@ replacement = "test"
         let branches = branches_of(pattern);
         assert_eq!(branches.len(), 1, "the pattern walks to one branch");
         branches.into_iter().next().unwrap()
+    }
+
+    /// A URL or the word `key` opens the line pass of a file for the
+    /// token rules, never the parser.
+    #[cfg(feature = "tree")]
+    #[test]
+    fn line_only_rules_never_open_the_parser() {
+        let engine = Engine::from_embedded().expect("the engine builds");
+        for text in ["u = \"https://docs.invalid/a\"\n", "c = {\"auth\": mode}\n"] {
+            let (line_gate, parse_gate, _) = engine.gates("py", text);
+            assert!(line_gate && !parse_gate, "{text}");
+        }
     }
 
     /// The extractor keeps only mandatory clauses: optional groups

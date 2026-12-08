@@ -52,8 +52,8 @@ fn token_families_with_a_fixed_format_are_found_and_redacted() {
             "SECRET-JWT",
             format!(
                 "{}.{}.{}",
-                ["ey", &body(MIXED, 24)].concat(),
-                ["ey", &body(MIXED, 24)].concat(),
+                ["ey", "J", &body(MIXED, 24)].concat(),
+                ["ey", "J", &body(MIXED, 24)].concat(),
                 body(MIXED, 43)
             ),
         ),

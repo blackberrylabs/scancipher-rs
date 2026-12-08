@@ -473,7 +473,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     #[cfg(feature = "tree")]
     let grammar = crate::tree::grammar_for(language, path.extension().and_then(|e| e.to_str()));
     #[cfg(feature = "tree")]
-    let (regex_gate, token_present) = engine.gates(language, &text);
+    let (regex_gate, parse_gate, token_present) = engine.gates(language, &text);
     #[cfg(feature = "tree")]
     let token_gate = grammar.is_some() && token_present;
     #[cfg(not(feature = "tree"))]
@@ -570,8 +570,9 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             rule.tree.is_some() || rule.prose_suppression() != (false, false)
         });
         let with_query = opted_in || token_gate || engine.has_tree_analyses(language);
-        let parsed =
-            grammar.and_then(|grammar| crate::tree::analyze_file_full(grammar, &text, with_query));
+        let parsed = grammar
+            .filter(|_| parse_gate || token_gate)
+            .and_then(|grammar| crate::tree::analyze_file_full(grammar, &text, with_query));
         let analysis = parsed.as_ref().and_then(|(_, analysis)| analysis.as_ref());
         let arbitrated = crate::tree::arbitrate(analysis, matched, &text);
         let mut arbitrated = crate::tree::compose(
