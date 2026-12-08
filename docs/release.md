@@ -101,8 +101,8 @@ The verification is complete or it fails: the manifest signature, the coverage (
 ## 5. crates.io (deferred)
 
 The crates.io publication is deferred until the owner's audit of
-the software is done. No version of the two crates exists on the
-registry before `0.1.0`. Two crates are published, in the order
+the software is done. Before `0.1.0`, the registry holds only the
+`0.1.0-alpha.1` placeholders published in phase 1, under MIT. Two crates are published, in the order
 the dependency graph forces: the CLI binary depends on
 `scancipher-core`. The MCP server is a module of the binary
 (decided December 2026: it is the protocol that plugs the scanner
