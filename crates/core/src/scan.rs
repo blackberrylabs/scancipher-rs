@@ -578,6 +578,14 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             let (token, facts, fills) =
                 crate::token::find(grammar, tree, &text, analysis, engine.profile());
             findings = token;
+            // The use sites of the findings anchored on a
+            // declaration: the sink collapse below counts them as
+            // reported, whatever becomes of the finding itself.
+            #[cfg(feature = "sink")]
+            let used: Vec<(usize, String)> = findings
+                .iter()
+                .filter_map(|finding| Some((finding.birth_line?, finding.category.clone())))
+                .collect();
             // A weak-IV line match on a buffer that a random fill, a
             // read or a runtime copy overwrites before its use is not
             // a constant IV: the one engine suppression that reads
@@ -615,6 +623,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                     .iter()
                     .map(|finding| (finding.line, finding.category.clone()))
                     .collect();
+                taken.extend(used);
                 taken.extend(
                     engine_slots
                         .iter()

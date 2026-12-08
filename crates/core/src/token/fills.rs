@@ -437,6 +437,54 @@ impl Fills {
                     || self.secure_typed.contains(name)))
     }
 
+    /// The declaration that introduced the value the expression `expr`
+    /// names at `offset`, through plain aliases: its span and its
+    /// right side. None for anything but one name, read whole, sliced
+    /// or converted; for a name saying key, which becomes an IV only
+    /// where it is used as one; for a parameter; and for a buffer a
+    /// write touches, which stays a matter of each use.
+    pub(crate) fn introduction(&self, expr: &str, offset: usize) -> Option<(Range<usize>, &str)> {
+        let mut name = named_value(expr).filter(|name| !says_key(name))?;
+        let mut at = offset;
+        let mut found = None;
+        // An alias of an alias ends where the value is written.
+        for _ in 0..4 {
+            let Some(d) = self.declaration_at(name, at) else {
+                break;
+            };
+            if d.span.contains(&at) {
+                break;
+            }
+            if self.written_to(name, &d.span) {
+                return None;
+            }
+            at = d.span.start;
+            found = Some((d.span.clone(), d.value.as_str()));
+            match named_value(&d.value) {
+                // An alias of a key is where the key becomes an IV.
+                Some(next) if next != name && !says_key(next) => name = next,
+                _ => break,
+            }
+        }
+        found
+    }
+
+    /// True when some write sees the declaration at `span`.
+    fn written_to(&self, name: &str, span: &Range<usize>) -> bool {
+        [&self.sites, &self.blanks]
+            .iter()
+            .filter_map(|all| all.get(name))
+            .any(|writes| {
+                writes.len() > MAX_PER_NAME
+                    || writes.iter().any(|write| {
+                        write
+                            .declared
+                            .as_ref()
+                            .is_some_and(|d| d.start < span.end && span.start < d.end)
+                    })
+            })
+    }
+
     /// What `name` is bound to for a use at `offset`.
     pub(crate) fn binding(&self, name: &str, offset: usize) -> Binding<'_> {
         if let Some(d) = self.declaration_at(name, offset) {
@@ -1087,6 +1135,68 @@ fn buffer_name(arg: &str) -> Option<&str> {
     let tail = tail.trim_start();
     (starts_a_name && (tail.is_empty() || tail.starts_with('[') || tail.starts_with(".as_mut")))
         .then_some(name)
+}
+
+/// True when the name says it holds a key or a password.
+fn says_key(name: &str) -> bool {
+    tokenize(name).iter().any(|t| {
+        matches!(
+            t.as_str(),
+            "key" | "secret" | "pwd" | "password" | "passphrase"
+        )
+    })
+}
+
+/// The one name an expression reads: `IV`, `&IV`, `self::IV`,
+/// `IV[:8]`, `IV.getBytes()`, `IV.copyOf(8)`.
+fn named_value(expr: &str) -> Option<&str> {
+    let mut rest = expr.trim().trim_end_matches(';');
+    while let Some(stripped) = [
+        "&", "*", "mut ", "this.", "this->", "$this->", "self.", "self::", "static::", "$", "@",
+    ]
+    .iter()
+    .find_map(|prefix| rest.strip_prefix(prefix))
+    {
+        rest = stripped.trim_start();
+    }
+    let end = rest
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(rest.len());
+    let (name, tail) = rest.split_at(end);
+    if !name
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_alphabetic() || c == '_')
+    {
+        return None;
+    }
+    let converted = tail.strip_prefix('.').is_some_and(|member| {
+        let method = member
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .next()
+            .unwrap_or("");
+        [
+            "as_bytes",
+            "as_ref",
+            "b",
+            "bytes",
+            "clone",
+            "copyOf",
+            "copyOfRange",
+            "data",
+            "encode",
+            "getBytes",
+            "into",
+            "slice",
+            "subarray",
+            "substring",
+            "toByteArray",
+            "toString",
+            "to_vec",
+        ]
+        .contains(&method)
+    });
+    (tail.is_empty() || tail.starts_with('[') || converted).then_some(name)
 }
 
 /// The method name of a callee, folded: lowercase, no underscores.

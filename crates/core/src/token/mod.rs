@@ -107,11 +107,10 @@ pub struct TokenFinding {
     /// token finding is never secret material. The kind names the
     /// material's role, the length is its byte count.
     pub secret: Option<SecretMaterial>,
-    /// The line the classified value is born on, when the finding
-    /// anchors elsewhere (a declaration-anchored finding whose value
-    /// flows through a name): the duplicate collapse of the scan
-    /// reads it, so a sink finding and an engine finding that name
-    /// the same declared value keep one item.
+    /// The line that consumes the value, when the finding sits on
+    /// another one (the declaration of a value that flows through a
+    /// name): the duplicate collapse of the scan reads it, so two
+    /// layers naming the same value keep one item.
     pub birth_line: Option<usize>,
 }
 
