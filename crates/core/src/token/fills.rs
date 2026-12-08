@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use super::analyze::is_clock;
 use super::walk::{FileFacts, line_index, line_starts, tokenize};
 
 /// What a receiver of a seeding or filling call is.
@@ -39,10 +40,20 @@ struct Declared {
 /// One call as its own invocation: the last argument list of the
 /// node's text, so a chain (`new SecureRandom().nextBytes(buf)`) reads
 /// as its final method with the whole chain before it as receiver.
-struct Invocation<'a> {
-    callee: &'a str,
-    args: &'a str,
+pub(crate) struct Invocation<'a> {
+    pub(crate) callee: &'a str,
+    pub(crate) args: &'a str,
     offset: usize,
+}
+
+/// What a name used at some offset is bound to.
+pub(crate) enum Binding<'a> {
+    /// The declaration the use sees.
+    Value(&'a str),
+    /// A parameter of an enclosing function.
+    Parameter,
+    /// No declaration the use is known to see.
+    Unseen,
 }
 
 /// The writes of one file.
@@ -54,6 +65,8 @@ pub(crate) struct Fills {
     /// Where each name is an argument of a call that is no write: a
     /// buffer consumed before its fill still ships its initializer.
     consumed: HashMap<String, Vec<usize>>,
+    /// Where each receiver produces output, in file order.
+    outputs: HashMap<String, Vec<usize>>,
     /// The declarations a write neutralizes: (line, name).
     neutralized: HashSet<(usize, String)>,
     /// Names typed `SecureRandom` without an initializer.
@@ -73,6 +86,7 @@ impl Fills {
                 .map(|f| (f.span.clone(), f.params.clone()))
                 .collect(),
             consumed: HashMap::new(),
+            outputs: HashMap::new(),
             neutralized: HashSet::new(),
             secure_typed: secure_typed(text),
             math_rand: math_rand_names(text),
@@ -103,6 +117,17 @@ impl Fills {
             let Some(invocation) = invocation(raw, call.span.start) else {
                 continue;
             };
+            let method = last_segment(invocation.callee);
+            if method.starts_with("next") || method == "generateseed" {
+                let receiver = last_word(receiver_of(invocation.callee));
+                if !receiver.is_empty() {
+                    fills
+                        .outputs
+                        .entry(receiver.to_string())
+                        .or_default()
+                        .push(invocation.offset);
+                }
+            }
             let args = top_level_args(invocation.args);
             if args.iter().all(|arg| buffer_name(arg).is_none()) {
                 continue;
@@ -118,7 +143,6 @@ impl Fills {
                     }
                 }
                 None => {
-                    let method = last_segment(invocation.callee);
                     // A length read or a constant overwrite consumes
                     // nothing.
                     if !matches!(method.as_str(), "len" | "sizeof" | "memset" | "fill") {
@@ -221,6 +245,82 @@ impl Fills {
             return Generator::Secure;
         }
         Generator::Unknown
+    }
+
+    /// What `name` is bound to for a use at `offset`.
+    pub(crate) fn binding(&self, name: &str, offset: usize) -> Binding<'_> {
+        if let Some(d) = self.declaration_at(name, offset) {
+            return Binding::Value(&d.value);
+        }
+        let parameter = self
+            .scopes
+            .iter()
+            .any(|(span, params)| span.contains(&offset) && params.iter().any(|p| p == name));
+        if parameter {
+            Binding::Parameter
+        } else {
+            Binding::Unseen
+        }
+    }
+
+    /// True when the call text `raw` at `offset` seeds, with a value
+    /// fixed in the code or read from the clock, a `SHA1PRNG`
+    /// instance that has produced nothing yet. The SUN implementation
+    /// then takes that seed as its whole seed, so the output repeats;
+    /// every other `SecureRandom` only mixes a seed in.
+    pub(crate) fn fixes_a_sha1prng(&self, raw: &str, offset: usize) -> bool {
+        if !raw.contains("setSeed") {
+            return false;
+        }
+        let Some(call) = invocation(raw, offset) else {
+            return false;
+        };
+        let args = top_level_args(call.args);
+        last_segment(call.callee) == "setseed"
+            && args.len() == 1
+            && self.unused_sha1prng(receiver_of(call.callee), offset)
+            && self.constant_seed(args[0], offset, 0)
+    }
+
+    /// True when the receiver at `offset` is a `SHA1PRNG` instance
+    /// with no output between its creation and this point.
+    pub(crate) fn unused_sha1prng(&self, receiver: &str, offset: usize) -> bool {
+        if is_sha1prng(receiver) {
+            return true;
+        }
+        let name = last_word(receiver);
+        let Some(d) = self.declaration_at(name, offset) else {
+            return false;
+        };
+        if !is_sha1prng(&d.value) {
+            return false;
+        }
+        let scope = self.scope_of(offset);
+        let outputs = self.outputs.get(name).map_or(&[][..], Vec::as_slice);
+        let from = outputs.partition_point(|&at| at < d.span.end);
+        !outputs[from..]
+            .iter()
+            .take_while(|&&at| at < offset)
+            .take(MAX_PER_NAME)
+            .any(|&at| self.scope_of(at) == scope)
+    }
+
+    /// True when a seed argument is fixed in the code or read from
+    /// the clock, directly or through one name.
+    fn constant_seed(&self, arg: &str, offset: usize, depth: usize) -> bool {
+        let arg = arg.trim().trim_end_matches(';').trim();
+        if is_integer(arg) || is_clock(arg) || is_literal_bytes(arg) {
+            return true;
+        }
+        let name = arg.strip_prefix("this.").unwrap_or(arg);
+        let plain = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+        if depth > 0 || !plain || self.filled_before(name, offset) {
+            return false;
+        }
+        match self.binding(name, offset) {
+            Binding::Value(value) => self.constant_seed(value, offset, depth + 1),
+            _ => false,
+        }
     }
 
     /// The destination argument of a writing invocation.
@@ -376,6 +476,70 @@ impl Fills {
             .min_by_key(|(span, _)| span.end - span.start)
             .map(|(span, _)| span.start)
     }
+}
+
+/// True when the expression is `SecureRandom.getInstance("SHA1PRNG")`,
+/// with no provider or the `SUN` one.
+fn is_sha1prng(code: &str) -> bool {
+    let code = code.trim().trim_end_matches(';').trim_end();
+    if !code.contains("SecureRandom") || !code.ends_with(')') {
+        return false;
+    }
+    let Some(call) = invocation(code, 0) else {
+        return false;
+    };
+    let head: String = call.callee.split_whitespace().collect();
+    if !head.ends_with("SecureRandom.getInstance") {
+        return false;
+    }
+    let args = top_level_args(call.args);
+    let named = |arg: &&str, name: &str| arg.trim_matches('"').eq_ignore_ascii_case(name);
+    args.first().is_some_and(|a| named(a, "SHA1PRNG"))
+        && (args.len() == 1 || (args.len() == 2 && named(&args[1], "SUN")))
+}
+
+/// An integer literal, signed, with an optional `L` suffix.
+fn is_integer(raw: &str) -> bool {
+    let raw = raw.trim().trim_start_matches('-').replace('_', "");
+    let raw = raw.strip_suffix(['L', 'l']).unwrap_or(&raw);
+    match raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X")) {
+        Some(hex) => !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()),
+        None => !raw.is_empty() && raw.chars().all(|c| c.is_ascii_digit()),
+    }
+}
+
+/// Bytes written out in the code: a string literal, alone or turned
+/// into bytes, or an array of literal elements.
+fn is_literal_bytes(raw: &str) -> bool {
+    if let Some(body) = raw.strip_prefix('"') {
+        let Some(close) = body.find('"') else {
+            return false;
+        };
+        let (content, rest) = (&body[..close], body[close + 1..].trim());
+        let converted = [".getBytes(", ".toByteArray(", ".encodeToByteArray("]
+            .iter()
+            .any(|suffix| rest.starts_with(suffix))
+            && rest.ends_with(')')
+            && !rest.contains('+');
+        return !content.contains('$') && (rest.is_empty() || converted);
+    }
+    let elements = if let Some(inner) = raw.strip_prefix("byteArrayOf(") {
+        inner.strip_suffix(')')
+    } else if raw.starts_with('{') || raw.starts_with("new byte[]") {
+        raw.split_once('{')
+            .and_then(|(_, inner)| inner.strip_suffix('}'))
+    } else {
+        None
+    };
+    elements.is_some_and(|list| {
+        let elements = top_level_args(list);
+        !elements.is_empty()
+            && elements.iter().all(|element| {
+                let element = element.trim_start_matches("(byte)").trim();
+                let element = element.strip_suffix(".toByte()").unwrap_or(element);
+                is_integer(element) || element.starts_with('\'')
+            })
+    })
 }
 
 /// The generator class a piece of code spells.
@@ -562,7 +726,7 @@ pub(crate) fn receiver_of(callee: &str) -> &str {
 }
 
 /// The final invocation of a call node's text.
-fn invocation(raw: &str, start: usize) -> Option<Invocation<'_>> {
+pub(crate) fn invocation(raw: &str, start: usize) -> Option<Invocation<'_>> {
     let mut open: Vec<usize> = Vec::new();
     let mut last: Option<(usize, usize)> = None;
     let mut quote: Option<char> = None;
@@ -595,7 +759,7 @@ fn invocation(raw: &str, start: usize) -> Option<Invocation<'_>> {
 }
 
 /// An argument list split on its top-level commas.
-fn top_level_args(args: &str) -> Vec<&str> {
+pub(crate) fn top_level_args(args: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut depth = 0i32;
     let mut quote: Option<char> = None;

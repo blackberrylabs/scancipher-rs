@@ -12,7 +12,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use super::fills::{Fills, Generator, receiver_of};
+use super::fills::{Binding, Fills, Generator, invocation, receiver_of, top_level_args};
 use super::table::{AlgorithmSpec, TokenTable, fold};
 use super::walk::{CallFact, FileFacts, TokenSpan, column_of, line_index, line_starts, tokenize};
 use super::{PqcState, Profile, Severity, TokenFinding};
@@ -292,10 +292,16 @@ pub(crate) fn analyze(
 
     // (a) PRNG seeding.
     for call in &facts.calls {
-        if let Some(kind) = seed_kind(call, table)
-            && seed_argument(&call.args)
-            && seeds_a_generator(call, fills)
-        {
+        let sha1prng = text
+            .get(call.span.clone())
+            .is_some_and(|raw| fills.fixes_a_sha1prng(raw, call.span.start));
+        let kind = if sha1prng {
+            Some("seeded SHA1PRNG")
+        } else {
+            seed_kind(call, table)
+                .filter(|_| seed_argument(&call.args) && seeds_a_generator(call, fills))
+        };
+        if let Some(kind) = kind {
             let line = line_index(&starts, call.span.start);
             let rule = rule_id("PRNG", "insecure-randomness");
             let key = format!("{rule}:{kind}");
@@ -389,9 +395,9 @@ pub(crate) fn analyze(
     }
     let weak_consts = weak_constants(facts);
     for call in &facts.calls {
-        if let Some(span) = iv_call_binding(call, &weak_consts, fills) {
+        let raw = text.get(call.span.clone()).unwrap_or("");
+        if iv_call_binding(call, raw, facts, &weak_consts, fills) {
             iv_lines.push((line_index(&starts, call.span.start), call.span.clone()));
-            let _ = span;
         }
     }
     iv_lines.sort_by_key(|(line, _)| *line);
@@ -943,48 +949,183 @@ fn weak_constants(facts: &FileFacts) -> HashMap<String, bool> {
     map
 }
 
-/// The IV fact of a call: an iv/nonce-named keyword argument bound
-/// to a literal (`iv=b"0011"`), an IV-named call receiving a fixed
-/// value (`IvParameterSpec(FIXED_IV)`, `createCipheriv(..., key,
-/// Buffer.alloc(12, 0x42))`), or a literal or constant argument in a
-/// call that names a cipher and a mode (`DES.new(key, MODE_CBC,
-/// b"0011")`, `openssl_encrypt($data, 'aes-128-cbc', $key, 0,
-/// 'fixediv123')`). Returns the span the finding anchors on.
-fn iv_call_binding(
-    call: &CallFact,
-    weak_consts: &HashMap<String, bool>,
-    fills: &Fills,
-) -> Option<Range<usize>> {
-    let args = split_args(&call.args);
-    if args.is_empty() {
-        return None;
+/// Where a call that takes a key and an IV takes the IV.
+#[derive(Clone, Copy)]
+enum IvSlot {
+    /// This positional argument, per the API's documented signature.
+    Position(usize),
+    /// The `iv` entry of an options object.
+    Option,
+}
+
+/// The IV slot of a known API, by the callee of its invocation.
+fn iv_slot(callee: &str) -> Option<IvSlot> {
+    let method = callee
+        .trim_end()
+        .rsplit(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .next()
+        .unwrap_or("");
+    let receiver = receiver_of(callee);
+    let owner = receiver
+        .rsplit(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .next()
+        .unwrap_or("");
+    let position = match method {
+        "IvParameterSpec" => 0,
+        "CBC" | "CFB" | "CFB8" | "OFB" | "CTR" | "GCM" if owner == "modes" => 0,
+        "GCMParameterSpec" | "CreateEncryptor" | "CreateDecryptor" | "new_from_slices" => 1,
+        "NewCBCEncrypter" | "NewCBCDecrypter" | "NewCFBEncrypter" | "NewCFBDecrypter"
+        | "NewOFB" | "NewCTR" => 1,
+        "createCipheriv" | "createDecipheriv" => 2,
+        "new" if matches!(owner, "AES" | "DES" | "DES3" | "Blowfish" | "CAST" | "ARC2") => 2,
+        "EVP_EncryptInit"
+        | "EVP_DecryptInit"
+        | "EVP_CipherInit"
+        | "EVP_EncryptInit_ex2"
+        | "EVP_DecryptInit_ex2"
+        | "EVP_CipherInit_ex2"
+        | "mbedtls_aes_crypt_cbc" => 3,
+        "EVP_EncryptInit_ex" | "EVP_DecryptInit_ex" | "EVP_CipherInit_ex" | "openssl_encrypt"
+        | "openssl_decrypt" | "AES_cbc_encrypt" => 4,
+        "encrypt" | "decrypt" if receiver.starts_with("CryptoJS.") => return Some(IvSlot::Option),
+        _ => return None,
+    };
+    Some(IvSlot::Position(position))
+}
+
+/// A named argument: `iv=x`, `iv: x`.
+fn named_argument(arg: &str) -> Option<(&str, &str)> {
+    let arg = arg.trim();
+    let end = arg.find(|c: char| !(c.is_alphanumeric() || c == '_'))?;
+    let (name, rest) = arg.split_at(end);
+    let rest = rest.trim_start();
+    let value = rest.strip_prefix('=').or_else(|| rest.strip_prefix(':'))?;
+    (!name.is_empty() && !value.starts_with(['=', ':'])).then(|| (name, value.trim()))
+}
+
+fn names_an_iv(name: &str) -> bool {
+    matches!(
+        fold(name).as_str(),
+        "iv" | "nonce" | "rgbiv" | "initialization_vector"
+    )
+}
+
+/// The expression behind C casts, a reference and Go's `[]byte(..)`.
+fn unwrapped(mut value: &str) -> &str {
+    loop {
+        value = value.trim().trim_end_matches(';').trim_start_matches('&');
+        if let Some(inner) = value
+            .strip_prefix("[]byte(")
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            value = inner;
+            continue;
+        }
+        if let Some((cast, rest)) = value.strip_prefix('(').and_then(|r| r.split_once(')'))
+            && !rest.trim().is_empty()
+            && cast
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '_' | ' ' | '*'))
+        {
+            value = rest;
+            continue;
+        }
+        return value;
     }
-    // An iv/nonce keyword argument bound to a literal.
-    for (arg, offset) in &args {
-        let trimmed = arg.trim();
-        let name_end = trimmed.find(['=', ':']).filter(|&index| {
-            let prefix = trimmed[..index].trim();
-            let folded = fold(prefix);
-            folded == "iv" || folded == "nonce"
-        });
-        if let Some(index) = name_end {
-            let value = trimmed[index + 1..].trim();
-            if is_weak_iv_value(value, &FileFacts::empty()) {
-                let lead = trimmed.len() - trimmed.trim_start().len();
-                return Some(arg_span(call, offset + lead, trimmed.len()));
-            }
+}
+
+/// True when the value mixes in something computed at run time: a
+/// concatenation with a non-literal part, or an interpolation.
+fn has_runtime_part(value: &str) -> bool {
+    let interpolated = (value.starts_with(['`', '"']) && value.contains("${"))
+        || ((value.starts_with("f\"") || value.starts_with("f'")) && value.contains('{'));
+    if interpolated {
+        return true;
+    }
+    let mut quote: Option<char> = None;
+    let mut depth = 0i32;
+    let mut parts = vec![0usize];
+    for (index, ch) in value.char_indices() {
+        match (quote, ch) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'' | '`') => quote = Some(ch),
+            (None, '(' | '[' | '{') => depth += 1,
+            (None, ')' | ']' | '}') => depth -= 1,
+            (None, '+') if depth == 0 => parts.push(index + 1),
+            _ => {}
         }
     }
-    // The iv/nonce name is the callee's (createCipheriv,
-    // IvParameterSpec); an argument merely carrying the token is not
-    // an IV-named call.
+    parts.len() > 1
+        && parts
+            .iter()
+            .any(|&at| !is_literal_value(value[at..].split('+').next().unwrap_or("")))
+}
+
+/// True when what sits in an IV position is fixed in the code: a
+/// literal, a constant allocation, or a name bound to one.
+fn fixed_iv(
+    arg: &str,
+    at: usize,
+    facts: &FileFacts,
+    weak_consts: &HashMap<String, bool>,
+    fills: &Fills,
+) -> bool {
+    let value = unwrapped(arg);
+    // A bare integer is a size or a null pointer, not IV bytes.
+    if value.is_empty() || fills.filled_before(value, at) || int_literal(value).is_some() {
+        return false;
+    }
+    if has_runtime_part(value) {
+        return false;
+    }
+    if is_weak_iv_value(value, &FileFacts::empty()) {
+        return true;
+    }
+    let name = ["$", "this.", "self."]
+        .iter()
+        .find_map(|prefix| value.strip_prefix(prefix))
+        .unwrap_or(value);
+    let name = name.rsplit("::").next().unwrap_or(name);
+    if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return false;
+    }
+    match fills.binding(name, at) {
+        Binding::Value(bound) => {
+            let bound = unwrapped(bound);
+            !has_runtime_part(bound) && is_weak_iv_value(bound, facts)
+        }
+        Binding::Parameter => false,
+        Binding::Unseen => weak_consts.get(&fold(name)).copied().unwrap_or(false),
+    }
+}
+
+/// The IV fact of a call. An API known to take a key and an IV is
+/// judged on its IV argument alone. Otherwise: an iv/nonce keyword
+/// argument bound to a literal (`iv=b"0011"`), an IV-named call
+/// receiving a fixed value, or a literal or constant argument in a
+/// call that names a cipher and a mode.
+fn iv_call_binding(
+    call: &CallFact,
+    raw: &str,
+    facts: &FileFacts,
+    weak_consts: &HashMap<String, bool>,
+    fills: &Fills,
+) -> bool {
+    let at = call.span.start;
+    let fixed = |arg: &str| fixed_iv(arg, at, facts, weak_consts, fills);
+    // A named argument speaks for itself only through a literal: a
+    // name there is reported where it is bound.
+    let literal = |value: &str| is_weak_iv_value(value, &FileFacts::empty());
+    // The iv/nonce name is the callee's; an argument merely carrying
+    // the token is not an IV-named call.
     let callee_iv = tokenize(&call.callee)
         .iter()
         .any(|t| t == "iv" || t == "nonce");
     let arg_fixed = |arg: &str| -> bool {
         let trimmed = arg.trim();
         // A buffer filled before this call is no fixed value.
-        if fills.filled_before(trimmed, call.span.start) {
+        if fills.filled_before(trimmed, at) {
             return false;
         }
         // A string naming a mode is the algorithm name argument
@@ -1005,25 +1146,13 @@ fn iv_call_binding(
             return true;
         }
         // An identifier resolving to a weak constant.
+        let identifier = trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
         let name = last_segment(trimmed);
-        !name.is_empty()
-            && trimmed
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
-            && weak_consts.get(&name).copied().unwrap_or(false)
+        identifier && !name.is_empty() && weak_consts.get(&name).copied().unwrap_or(false)
     };
-    // An IV-named call receiving a fixed value.
-    if callee_iv {
-        for (arg, offset) in args.iter() {
-            if arg_fixed(arg) {
-                let trimmed = arg.trim();
-                let lead = trimmed.len() - trimmed.trim_start().len();
-                return Some(arg_span(call, offset + lead, trimmed.len()));
-            }
-        }
-    }
-    // A mode-named cipher call with a fixed argument beyond the
-    // first (the first argument names the algorithm or the key).
+    // A call naming a cipher and a mode.
     let mode = ["cbc", "ecb", "cfb", "ofb", "gcm"]
         .iter()
         .any(|m| call.tokens.iter().any(|t| t == m));
@@ -1032,16 +1161,89 @@ fn iv_call_binding(
     ]
     .iter()
     .any(|m| call.tokens.iter().any(|t| t == m));
-    if mode && cipher && args.len() >= 2 {
-        for (arg, offset) in args.iter().skip(1) {
-            if arg_fixed(arg) {
-                let trimmed = arg.trim();
-                let lead = trimmed.len() - trimmed.trim_start().len();
-                return Some(arg_span(call, offset + lead, trimmed.len()));
-            }
+    let mode_cipher = mode && cipher;
+    let invoked = invocation(raw, at);
+    // `createCipheriv` splits into no `iv` token of its own.
+    let says_iv = callee_iv
+        || invoked.as_ref().is_some_and(|invoked| {
+            ["createCipheriv", "createDecipheriv"]
+                .iter()
+                .any(|name| invoked.callee.ends_with(name))
+        });
+    // On the IV argument of a known API: any fixed value when the
+    // API's own name says IV; elsewhere what the forms above report
+    // there, plus a literal or a constant under a name that says
+    // nothing of an IV, an iv/nonce-named constant being reported
+    // where it is declared.
+    let at_position = |arg: &str| {
+        let value = unwrapped(arg);
+        let declared_as_iv = !is_literal_value(value)
+            && !value.contains('(')
+            && tokenize(value).iter().any(|t| t == "iv" || t == "nonce");
+        ((callee_iv || mode_cipher) && arg_fixed(arg))
+            || ((says_iv || !declared_as_iv) && fixed(arg))
+    };
+    if let Some(invoked) = &invoked
+        && let Some(slot) = iv_slot(invoked.callee)
+    {
+        let args = top_level_args(invoked.args);
+        let named = args
+            .iter()
+            .filter_map(|arg| named_argument(arg))
+            .find(|(name, _)| names_an_iv(name));
+        if let Some((_, value)) = named {
+            return literal(value);
+        }
+        return match slot {
+            IvSlot::Position(position) => args
+                .get(position)
+                .is_some_and(|arg| named_argument(arg).is_none() && at_position(arg)),
+            IvSlot::Option => args.iter().skip(2).any(|options| {
+                let inner = options.trim_start_matches('{').trim_end_matches('}');
+                top_level_args(inner)
+                    .iter()
+                    .filter_map(|entry| named_argument(entry))
+                    .any(|(name, value)| names_an_iv(name) && literal(value))
+            }),
+        };
+    }
+    // The head of a chain on a known API: the invocation itself is a
+    // call of its own, and the text here is the rest of the chain.
+    if iv_slot(&call.callee).is_some() {
+        return false;
+    }
+    let args = split_args(&call.args);
+    if args.is_empty() {
+        return false;
+    }
+    // An iv/nonce keyword argument bound to a literal.
+    for (arg, _) in &args {
+        if let Some((name, value)) = named_argument(arg)
+            && matches!(fold(name).as_str(), "iv" | "nonce")
+            && literal(value)
+        {
+            return true;
         }
     }
-    None
+    // A name saying key is the key argument.
+    let key_named = |arg: &str| {
+        let arg = arg.trim();
+        let tokens = tokenize(arg);
+        arg.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+            && tokens
+                .iter()
+                .any(|t| matches!(t.as_str(), "key" | "secret"))
+            && !tokens.iter().any(|t| t == "iv" || t == "nonce")
+    };
+    let other_fixed = |arg: &str| !key_named(arg) && arg_fixed(arg);
+    // An IV-named call receiving a fixed value.
+    if callee_iv && args.iter().any(|(arg, _)| other_fixed(arg)) {
+        return true;
+    }
+    // A mode-named cipher call with a fixed argument beyond the
+    // first (the first argument names the algorithm or the key).
+    mode_cipher && args.iter().skip(1).any(|(arg, _)| other_fixed(arg))
 }
 
 /// Split an assignment's text on the first top-level `=`: the left

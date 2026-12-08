@@ -266,10 +266,12 @@ pub(crate) fn analyze(
                 continue;
             }
             // Seeding a cryptographic generator only supplements its
-            // entropy: nothing becomes predictable.
+            // entropy: nothing becomes predictable. A SHA1PRNG with
+            // no output yet is the exception: the seed replaces its.
             if row.args.iter().any(|role| role == "seed")
                 && fills.generator(method_receiver(&call.callee), call.span.start)
                     == Generator::Secure
+                && !fills.unused_sha1prng(method_receiver(&call.callee), call.span.start)
             {
                 continue;
             }

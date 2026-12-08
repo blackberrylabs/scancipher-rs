@@ -815,6 +815,20 @@ mod tests {
     }
 
     #[test]
+    fn sha1prng_seeded_before_use_is_a_sink_finding() {
+        let rules = rules_of(
+            Grammar::Java,
+            "class A {\n    void seed() throws Exception {\n        SecureRandom d = SecureRandom.getInstance(\"SHA1PRNG\");\n        d.setSeed(987654321L);\n    }\n}\n",
+        );
+        assert_has(&rules, "SINK-PRNG");
+        let used = rules_of(
+            Grammar::Java,
+            "class A {\n    void seed(byte[] out) throws Exception {\n        SecureRandom d = SecureRandom.getInstance(\"SHA1PRNG\");\n        d.nextBytes(out);\n        d.setSeed(987654321L);\n    }\n}\n",
+        );
+        assert_lacks(&used, "SINK-PRNG", "seeded after an output");
+    }
+
+    #[test]
     fn setseed_requires_a_prng_receiver() {
         let world = rules_of(
             Grammar::Java,
