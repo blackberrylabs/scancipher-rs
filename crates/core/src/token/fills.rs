@@ -37,6 +37,21 @@ struct Declared {
     value: String,
 }
 
+/// One call writing into a buffer.
+struct Write {
+    /// The span of the writing call.
+    span: Range<usize>,
+    /// Where the straight-line code after the write ends: the end of
+    /// the innermost branch, loop or function holding it.
+    until: usize,
+    /// True for a write outside every function (a static or
+    /// initializer block, module code) on every path: it runs before
+    /// any function reads the buffer.
+    initializer: bool,
+    /// The declaration the write sees.
+    declared: Option<Range<usize>>,
+}
+
 /// One call as its own invocation: the last argument list of the
 /// node's text, so a chain (`new SecureRandom().nextBytes(buf)`) reads
 /// as its final method with the whole chain before it as receiver.
@@ -58,13 +73,18 @@ pub(crate) enum Binding<'a> {
 
 /// The writes of one file.
 pub(crate) struct Fills {
-    /// Where each buffer name is written, in file order.
-    sites: HashMap<String, Vec<usize>>,
+    /// The calls writing runtime bytes into each buffer name, in file
+    /// order.
+    sites: HashMap<String, Vec<Write>>,
+    /// The calls writing bytes fixed in the code (zeros, a constant
+    /// copy), in file order: each one ends what an earlier fill did.
+    blanks: HashMap<String, Vec<Write>>,
     declared: HashMap<String, Vec<Declared>>,
     scopes: Vec<(Range<usize>, Vec<String>)>,
     branches: Vec<Range<usize>>,
-    /// Where each declared buffer name is read or passed on: a use
-    /// the fill does not dominate still ships the initializer.
+    /// Where each declared buffer name is read or passed on, the
+    /// destination of a write aside: a use no fill dominates still
+    /// ships the initializer.
     uses: HashMap<String, Vec<usize>>,
     /// Where each receiver produces output, in file order.
     outputs: HashMap<String, Vec<usize>>,
@@ -83,6 +103,7 @@ impl Fills {
     pub(crate) fn new(facts: &FileFacts, text: &str) -> Self {
         let mut fills = Fills {
             sites: HashMap::new(),
+            blanks: HashMap::new(),
             declared: HashMap::new(),
             scopes: facts
                 .functions
@@ -147,26 +168,38 @@ impl Fills {
             if args.iter().all(|arg| buffer_name(arg).is_none()) {
                 continue;
             }
-            if let Some(position) = fills.written(&invocation, &args)
+            if let Some((position, constant)) = fills.written(&invocation, &args)
                 && let Some(name) = args.get(position).and_then(|arg| buffer_name(arg))
             {
-                // Calls come in document order: the offsets stay
-                // sorted, and a copy below sees the fills above it.
-                fills
-                    .sites
-                    .entry(name.to_string())
-                    .or_default()
-                    .push(invocation.offset);
+                let all = if constant {
+                    &fills.blanks
+                } else {
+                    &fills.sites
+                };
+                // One past the bound says the name is not followed:
+                // no more is worth recording.
+                if all.get(name).is_some_and(|l| l.len() > MAX_PER_NAME) {
+                    continue;
+                }
+                let write = fills.write_of(name, call.span.clone());
+                let all = if constant {
+                    &mut fills.blanks
+                } else {
+                    &mut fills.sites
+                };
+                // Kept in file order: a copy below sees the fills
+                // above it.
+                let list = all.entry(name.to_string()).or_default();
+                let at = list.partition_point(|w| w.span.start <= write.span.start);
+                list.insert(at, write);
             }
         }
-        for offsets in fills.sites.values_mut() {
-            offsets.sort_unstable();
-        }
+        fills.drop_destinations();
         let starts = line_starts(text);
         let mut neutralized = HashSet::new();
         for name in fills.sites.keys() {
             for d in fills.declarations(name) {
-                if fills.neutralizing_site(name, d).is_some() {
+                if fills.neutralized_declaration(name, d) {
                     neutralized.insert((line_index(&starts, d.span.start), name.clone()));
                 }
             }
@@ -213,8 +246,9 @@ impl Fills {
         uses
     }
 
-    /// True when the name at `offset` has no use, and no write, other
-    /// than its declaration before it.
+    /// True when the name at `offset` has no use before it other than
+    /// its declaration, the destinations of the recognized writes
+    /// aside: those count only through [`Self::filled_before`].
     pub(crate) fn untouched_before(&self, name: &str, offset: usize) -> bool {
         let Some(d) = self.declaration_at(name, offset) else {
             return false;
@@ -225,40 +259,128 @@ impl Fills {
         })
     }
 
+    /// A write of `name` by the call spanning `span`.
+    fn write_of(&self, name: &str, span: Range<usize>) -> Write {
+        let at = span.start;
+        let scope = self.scope_of(at);
+        let branch = self
+            .branches
+            .iter()
+            .filter(|b| b.contains(&at))
+            .map(|b| b.end)
+            .min()
+            .unwrap_or(usize::MAX);
+        let function = self
+            .scopes
+            .iter()
+            .filter(|(span, _)| span.contains(&at))
+            .map(|(span, _)| span.end)
+            .min()
+            .unwrap_or(usize::MAX);
+        Write {
+            until: branch.min(function),
+            initializer: scope.is_none() && branch == usize::MAX,
+            declared: self.declaration_at(name, at).map(|d| d.span.clone()),
+            span,
+        }
+    }
+
+    /// Remove from the uses the destination argument of every write.
+    fn drop_destinations(&mut self) {
+        for (name, uses) in &mut self.uses {
+            let mut calls: Vec<Range<usize>> = [&self.sites, &self.blanks]
+                .iter()
+                .filter_map(|writes| writes.get(name))
+                .flatten()
+                .map(|write| write.span.clone())
+                .collect();
+            if calls.is_empty() {
+                continue;
+            }
+            calls.sort_by_key(|span| span.start);
+            let (mut next, mut end) = (0, 0);
+            // Both in file order.
+            uses.retain(|&at| {
+                while calls.get(next).is_some_and(|span| span.start <= at) {
+                    end = end.max(calls[next].end);
+                    next += 1;
+                }
+                at >= end
+            });
+        }
+    }
+
+    /// True when, for a use at `offset` of the buffer declared at
+    /// `declared`, a fill is on every path to it with no constant
+    /// write in between: a fill earlier in the straight-line code of
+    /// the same function, or one outside every function.
+    fn covered(&self, name: &str, declared: Option<&Range<usize>>, offset: usize) -> bool {
+        // A declaration statement and its declarator are two facts of
+        // one binding: any overlap is the same one.
+        let sees = |write: &&Write| match (&write.declared, declared) {
+            (Some(a), Some(b)) => a.start < b.end && b.start < a.end,
+            (None, None) => true,
+            _ => false,
+        };
+        let sites = self.writes(&self.sites, name);
+        let blanks = self.writes(&self.blanks, name);
+        if self
+            .blanks
+            .get(name)
+            .is_some_and(|all| all.len() > MAX_PER_NAME)
+        {
+            return false;
+        }
+        // The first constant write after `from` ends a fill's reach.
+        let blanked = |from: usize, to: usize| {
+            blanks
+                .iter()
+                .filter(&sees)
+                .any(|b| b.span.start > from && b.span.start < to)
+        };
+        sites.iter().filter(&sees).any(|fill| {
+            let at = fill.span.start;
+            if at < offset && offset < fill.until && !blanked(at, offset) {
+                return true;
+            }
+            let Some(start) = fill.initializer.then(|| self.scope_of(offset)).flatten() else {
+                return false;
+            };
+            // Nothing outside the functions undoes or precedes it,
+            // and nothing in this function undoes it.
+            let after = declared.map_or(0, |d| d.end);
+            !blanks
+                .iter()
+                .filter(&sees)
+                .any(|b| b.initializer && b.span.start > at)
+                && !blanked(start, offset)
+                && self.uses.get(name).is_some_and(|uses| {
+                    uses.len() <= MAX_PER_NAME
+                        && !uses
+                            .iter()
+                            .any(|&u| u >= after && u < at && self.scope_of(u).is_none())
+                })
+        })
+    }
+
     /// True when the declaration or assignment starting at `offset`
-    /// binds a name that a later write overwrites before any use.
+    /// binds a name every use of which a later write precedes.
     pub(crate) fn overwrites_declaration(&self, left: &str, offset: usize) -> bool {
         let name = declared_name(left);
         self.declarations(name)
             .iter()
             .filter(|d| d.span.start == offset)
-            .any(|d| self.neutralizing_site(name, d).is_some())
+            .any(|d| self.neutralized_declaration(name, d))
     }
 
     /// True when the argument `arg`, used at `offset`, is a buffer a
-    /// write filled before this use.
+    /// write filled on every path to this use.
     pub(crate) fn filled_before(&self, arg: &str, offset: usize) -> bool {
         let Some(name) = buffer_name(arg) else {
             return false;
         };
-        match self.declaration_at(name, offset) {
-            Some(d) => self
-                .neutralizing_site(name, d)
-                .is_some_and(|site| site < offset),
-            // A parameter or an undeclared name: a write in the same
-            // function, before the use, on every path to it.
-            None => {
-                let scope = self.scope_of(offset);
-                self.writes(name).iter().any(|&at| {
-                    at < offset
-                        && self.scope_of(at) == scope
-                        && self
-                            .branches
-                            .iter()
-                            .all(|b| !b.contains(&at) || b.contains(&offset))
-                })
-            }
-        }
+        let declared = self.declaration_at(name, offset).map(|d| &d.span);
+        self.covered(name, declared, offset)
     }
 
     /// True when a line match quoting `excerpt` on `line` (0-based)
@@ -441,8 +563,9 @@ impl Fills {
         }
     }
 
-    /// The destination argument of a writing invocation.
-    fn written(&self, call: &Invocation<'_>, args: &[&str]) -> Option<usize> {
+    /// The destination argument of a writing invocation, and whether
+    /// it writes only bytes fixed in the code.
+    fn written(&self, call: &Invocation<'_>, args: &[&str]) -> Option<(usize, bool)> {
         let method = last_segment(call.callee);
         let receiver = receiver_of(call.callee);
         // A random fill counts only from a generator known to be
@@ -462,6 +585,10 @@ impl Fills {
                 || self.math_rand.contains(receiver.trim())
         };
         let position = match method.as_str() {
+            "memset" | "bzero" | "explicitbzero" => return Some((0, true)),
+            "fill" | "clear" if receiver.ends_with("Arrays") || receiver.ends_with("Array") => {
+                return Some((0, true));
+            }
             "nextbytes" | "fillbytes" | "tryfillbytes" | "getbytes" | "getnonzerobytes"
             | "fill" | "tryfill"
                 if secure() =>
@@ -486,13 +613,19 @@ impl Fills {
             "memcpy" | "memmove" => return self.copy(args, 1, 0, call.offset),
             _ => return None,
         };
-        Some(position)
+        Some((position, false))
     }
 
-    fn copy(&self, args: &[&str], source: usize, target: usize, offset: usize) -> Option<usize> {
+    fn copy(
+        &self,
+        args: &[&str],
+        source: usize,
+        target: usize,
+        offset: usize,
+    ) -> Option<(usize, bool)> {
         let from = args.get(source)?.trim();
         if is_constant_source(from) {
-            return None;
+            return Some((target, true));
         }
         // A constant allocation is runtime data once filled.
         if let Some(name) = buffer_name(from)
@@ -501,9 +634,9 @@ impl Fills {
                 .is_some_and(|d| is_constant_source(&d.value))
             && !self.filled_before(name, offset)
         {
-            return None;
+            return Some((target, true));
         }
-        Some(target)
+        Some((target, false))
     }
 
     /// The declarations of a name, none past the per-name bound.
@@ -515,69 +648,76 @@ impl Fills {
     }
 
     /// The writes of a name, none past the per-name bound.
-    fn writes(&self, name: &str) -> &[usize] {
-        self.sites
-            .get(name)
+    fn writes<'a>(&self, all: &'a HashMap<String, Vec<Write>>, name: &str) -> &'a [Write] {
+        all.get(name)
             .filter(|list| list.len() <= MAX_PER_NAME)
             .map_or(&[], Vec::as_slice)
     }
 
-    /// The write that overwrites a declaration's value before every
-    /// use: the first later write seeing this declaration, in the
-    /// same function body, with no use of the name between the two and
-    /// none outside the paths the write is on. A buffer declared at
-    /// file or class level counts only when no function touches it.
-    fn neutralizing_site(&self, name: &str, d: &Declared) -> Option<usize> {
-        let writes = self.writes(name);
-        let site = *writes.get(writes.partition_point(|&at| at < d.span.end))?;
-        // A declaration statement and its declarator are two facts of
-        // one binding: any overlap is the same one.
-        if self
-            .declaration_at(name, site)
-            .is_none_or(|seen| seen.span.start >= d.span.end || d.span.start >= seen.span.end)
-            || self.scope_of(site) != d.scope
-        {
-            return None;
+    /// True when a declaration's value never ships: some write sees
+    /// it, and every use that sees it is dominated by a fill. With no
+    /// use at all, the write must be in the declaration's own body.
+    fn neutralized_declaration(&self, name: &str, d: &Declared) -> bool {
+        let sees = |write: &&Write| {
+            write
+                .declared
+                .as_ref()
+                .is_some_and(|seen| seen.start < d.span.end && d.span.start < seen.end)
+        };
+        let sites = self.writes(&self.sites, name);
+        if !sites.iter().any(|w| sees(&w)) {
+            return false;
         }
-        let uses = self.uses.get(name)?;
-        let from = uses.partition_point(|&at| at < d.span.end);
-        if uses.get(from).is_some_and(|&at| at < site) {
-            return None;
-        }
-        // The uses that see this declaration: up to the end of its
-        // function, or the next declaration of the name there.
-        let until = match d.scope {
+        let Some(uses) = self.uses.get(name) else {
+            return false;
+        };
+        let live: Vec<usize> = match d.scope {
+            // The uses up to the end of the function, or the next
+            // declaration of the name there.
             Some(start) => {
-                let end = self
+                let Some(end) = self
                     .scopes
                     .iter()
                     .filter(|(span, _)| span.start == start)
                     .map(|(span, _)| span.end)
-                    .min()?;
-                self.declarations(name)
+                    .min()
+                else {
+                    return false;
+                };
+                let until = self
+                    .declarations(name)
                     .iter()
                     .filter(|next| next.scope == d.scope && next.span.start >= d.span.end)
                     .map(|next| next.span.start)
-                    .fold(end, usize::min)
+                    .fold(end, usize::min);
+                let from = uses.partition_point(|&at| at < d.span.end);
+                let to = uses.partition_point(|&at| at < until);
+                uses[from..to.max(from)].to_vec()
             }
+            // A field or module buffer: every use that sees it,
+            // wherever the text puts it.
             None => {
-                if uses.len() > MAX_PER_NAME || uses.iter().any(|&at| self.scope_of(at).is_some()) {
-                    return None;
+                if uses.len() > MAX_PER_NAME {
+                    return false;
                 }
-                usize::MAX
+                uses.iter()
+                    .copied()
+                    .filter(|&at| !d.span.contains(&at))
+                    .filter(|&at| {
+                        self.declaration_at(name, at).is_some_and(|seen| {
+                            seen.span.start < d.span.end && d.span.start < seen.span.end
+                        })
+                    })
+                    .collect()
             }
         };
-        let last = uses[..uses.partition_point(|&at| at < until)].last();
-        let conditional = self
-            .branches
-            .iter()
-            .filter(|b| b.contains(&site) && !b.contains(&d.span.start))
-            .map(|b| b.end)
-            .min();
-        match (conditional, last) {
-            (Some(end), Some(&last)) if last >= end => None,
-            _ => Some(site),
+        if live.is_empty() {
+            return sites
+                .iter()
+                .filter(sees)
+                .any(|w| self.scope_of(w.span.start) == d.scope);
         }
+        live.iter().all(|&at| self.covered(name, Some(&d.span), at))
     }
 
     /// The declaration of `name` a use at `offset` sees: the nearest

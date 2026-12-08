@@ -1,6 +1,7 @@
 //! The CI gate of the recall measurements: the `recall_*` runs only
-//! print and are ignored, so this one holds the default engine to the
-//! numbers it reaches today on three development corpora. A change
+//! print and are ignored, so this one holds the engine to the numbers
+//! it reaches today on three development corpora, in the default build
+//! and with the `sink` layer. A change
 //! that loses an expected line or flags another clean line fails
 //! here; raise a bound when a change improves it.
 
@@ -20,7 +21,8 @@ struct Labels {
     clean: Vec<Clean>,
 }
 
-/// The labels name a category, or a rule.
+/// A label names a category, whatever rule reports it; the `labeled`
+/// corpus names a rule instead.
 #[derive(Deserialize)]
 struct Expect {
     file: String,
@@ -45,12 +47,13 @@ fn measure(corpus: &str) -> (usize, usize) {
         &std::fs::read_to_string(root.join("labels.toml")).expect("labels.toml reads"),
     )
     .expect("labels.toml parses");
-    let mut found: BTreeSet<(&str, u32, &str)> = BTreeSet::new();
+    let mut categories: BTreeSet<(&str, u32, &str)> = BTreeSet::new();
+    let mut rules: BTreeSet<(&str, u32, &str)> = BTreeSet::new();
     let mut lines: BTreeSet<(&str, u32)> = BTreeSet::new();
     for item in &report.items {
         if let Location::Code { file, line, .. } = &item.location {
-            found.insert((file, *line, &item.category));
-            found.insert((file, *line, &item.rule_id));
+            categories.insert((file, *line, &item.category));
+            rules.insert((file, *line, &item.rule_id));
             lines.insert((file, *line));
         }
     }
@@ -58,7 +61,10 @@ fn measure(corpus: &str) -> (usize, usize) {
         .expect
         .iter()
         .filter(|expect| {
-            let wanted = expect.category.as_ref().or(expect.rule.as_ref());
+            let (found, wanted) = match &expect.category {
+                Some(category) => (&categories, Some(category)),
+                None => (&rules, expect.rule.as_ref()),
+            };
             wanted.is_some_and(|wanted| found.contains(&(&expect.file, expect.line, wanted)))
         })
         .count();
@@ -70,10 +76,9 @@ fn measure(corpus: &str) -> (usize, usize) {
     (matched, flagged)
 }
 
-#[test]
-fn recall_and_clean_lines_do_not_regress() {
-    // (corpus, expected lines found, clean lines flagged).
-    for (corpus, found, flagged) in [("labeled", 32, 0), ("holdout", 129, 0), ("blind4", 301, 4)] {
+/// (corpus, expected lines found, clean lines flagged).
+fn hold(bounds: &[(&str, usize, usize)]) {
+    for &(corpus, found, flagged) in bounds {
         let (matched, noisy) = measure(corpus);
         assert!(
             matched >= found,
@@ -84,4 +89,16 @@ fn recall_and_clean_lines_do_not_regress() {
             "{corpus}: {noisy} clean lines flagged, {flagged} before"
         );
     }
+}
+
+#[cfg(not(feature = "sink"))]
+#[test]
+fn recall_and_clean_lines_do_not_regress() {
+    hold(&[("labeled", 32, 0), ("holdout", 129, 0), ("blind4", 301, 4)]);
+}
+
+#[cfg(feature = "sink")]
+#[test]
+fn recall_and_clean_lines_do_not_regress_with_the_sink_layer() {
+    hold(&[("labeled", 32, 0), ("holdout", 130, 0), ("blind4", 340, 4)]);
 }

@@ -834,25 +834,237 @@ fn a_sha1prng_name_is_not_labelled_java_util_random() {
     assert_eq!(names, ["SHA1PRNG"]);
 }
 
-// ---- Seeds: a long run of letters is material. ----
+// ---- Seeds: a long run of letters is material where it is used. ----
 
 #[cfg(feature = "sink")]
 #[test]
-fn an_undelimited_run_of_letters_is_material() {
-    for (index, text) in [
-        "import hashlib\nSEED_ROOT = \"plumbwalrusfiddlecanyon\"\nh = hashlib.sha256(SEED_ROOT.encode())\n",
-        "DEVICE_SEED = \"zyxwvutsrqponm\"\n",
+fn a_run_of_letters_reaching_a_crypto_sink_is_material() {
+    for (index, (name, text)) in [
+        (
+            "s.py",
+            "import hashlib\nSEED_ROOT = \"plumbwalrusfiddlecanyon\"\nh = hashlib.sha256(SEED_ROOT.encode())\n",
+        ),
+        (
+            "s.py",
+            "import hashlib\n\nSEED_ROOT = \"plumbwalrusfiddlecanyon\"\n\ndef f(extra):\n    material = SEED_ROOT.encode() + extra\n    return hashlib.sha256(material).digest()\n",
+        ),
+        (
+            "s.py",
+            "import random\n\nSEED_ROOT = \"plumbwalrusfiddlecanyon\"\nrandom.seed(SEED_ROOT)\n",
+        ),
+        (
+            "S.java",
+            "import java.security.MessageDigest;\n\nclass S {\n    static final String SEED_ROOT = \"plumbwalrusfiddlecanyon\";\n    byte[] f() throws Exception {\n        MessageDigest md = MessageDigest.getInstance(\"SHA-256\");\n        md.update(SEED_ROOT.getBytes());\n        return md.digest();\n    }\n}\n",
+        ),
     ]
     .iter()
     .enumerate()
     {
         reported(
             &format!("letters-{index}"),
-            "s.py",
+            name,
             text,
             "hardcoded-secret",
         );
     }
+}
+
+#[cfg(feature = "sink")]
+#[test]
+fn a_run_of_letters_that_reaches_no_sink_is_a_label() {
+    for (index, (name, text)) in [
+        (
+            "s.py",
+            "SEED_LAYOUT = \"columnmajorordering\"\nHMAC_STYLE = \"encryptthenauthenticate\"\n",
+        ),
+        (
+            "s.py",
+            "SEED_LAYOUT = \"columnmajorordering\"\nprint(SEED_LAYOUT)\nreport(layout=SEED_LAYOUT)\n",
+        ),
+        (
+            "A.kt",
+            "object A {\n    const val SEED_PURPOSE = \"warehousereplenishment\"\n}\n",
+        ),
+        (
+            "s.py",
+            "SEED_MAP = {\n    \"first\": \"columnmajorordering\",\n}\n",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        silent(
+            &format!("letters-label-{index}"),
+            name,
+            text,
+            "hardcoded-secret",
+        );
+    }
+}
+
+// ---- A field or module buffer is judged use by use. ----
+
+fn java_class(body: &str) -> String {
+    format!(
+        "import javax.crypto.spec.IvParameterSpec;\nimport java.security.SecureRandom;\n\nclass A {{\n{body}}}\n"
+    )
+}
+
+/// The weak-IV findings of a sample, as the text of their lines.
+fn weak_iv_lines(tag: &str, name: &str, text: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut numbers: Vec<u32> = found(&scan(tag, name, text), "weak-iv")
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    numbers
+        .into_iter()
+        .map(|line| lines[line as usize - 1].trim().to_string())
+        .collect()
+}
+
+#[test]
+fn a_field_filled_before_its_use_in_the_same_function_is_silent() {
+    let java = [
+        "    private byte[] chainIv = new byte[16];\n    Object seal(SecureRandom source) {\n        source.nextBytes(chainIv);\n        return new IvParameterSpec(chainIv);\n    }\n",
+        // The fill and the use in one lambda.
+        "    private byte[] chainIv = new byte[16];\n    void seal(SecureRandom source) {\n        Runnable job = () -> {\n            source.nextBytes(chainIv);\n            post(new IvParameterSpec(chainIv));\n        };\n        job.run();\n    }\n",
+        // A static block runs before any method.
+        "    static final byte[] BLOCK_IV = new byte[16];\n    static Object seal() {\n        return new IvParameterSpec(BLOCK_IV);\n    }\n    static {\n        new SecureRandom().nextBytes(BLOCK_IV);\n    }\n",
+        // Two methods, each filling first.
+        "    private byte[] chainIv = new byte[16];\n    Object one(SecureRandom source) {\n        source.nextBytes(chainIv);\n        return new IvParameterSpec(chainIv);\n    }\n    Object two(SecureRandom source) {\n        source.nextBytes(chainIv);\n        return new IvParameterSpec(chainIv);\n    }\n",
+    ];
+    for (index, body) in java.iter().enumerate() {
+        silent(
+            &format!("field-java-{index}"),
+            "A.java",
+            &java_class(body),
+            "weak-iv",
+        );
+    }
+    silent(
+        "field-cs",
+        "A.cs",
+        "using System.Security.Cryptography;\n\nclass A {\n    private byte[] chainIv = new byte[16];\n    void Seal(Aes aes) {\n        using (var source = RandomNumberGenerator.Create()) {\n            source.GetBytes(chainIv);\n        }\n        aes.IV = chainIv;\n    }\n}\n",
+        "weak-iv",
+    );
+    silent(
+        "field-js",
+        "a.js",
+        "const crypto = require('crypto');\nconst chainIv = Buffer.alloc(16);\nfunction seal(key) {\n  crypto.randomFillSync(chainIv);\n  return crypto.createCipheriv('aes-128-cbc', key, chainIv);\n}\n",
+        "weak-iv",
+    );
+}
+
+#[test]
+fn only_the_undominated_use_of_a_field_is_reported() {
+    let text = java_class(
+        "    private byte[] chainIv = new byte[16];\n    Object fresh(SecureRandom source) {\n        source.nextBytes(chainIv);\n        return new IvParameterSpec(chainIv); // filled\n    }\n    Object stale() {\n        return new IvParameterSpec(chainIv); // not filled\n    }\n",
+    );
+    let lines = weak_iv_lines("per-use", "A.java", &text);
+    assert_eq!(
+        lines,
+        [
+            "private byte[] chainIv = new byte[16];",
+            "return new IvParameterSpec(chainIv); // not filled",
+        ]
+    );
+}
+
+#[test]
+fn a_fill_in_a_body_called_elsewhere_is_not_an_initializer() {
+    for (index, (name, text)) in [
+        (
+            "A.cs",
+            "class A {\n    private byte[] chainIv = new byte[16];\n    private static readonly System.Security.Cryptography.RandomNumberGenerator Source = System.Security.Cryptography.RandomNumberGenerator.Create();\n    int Renew {\n        set { Source.GetBytes(chainIv); }\n    }\n    void Seal(System.Security.Cryptography.Aes aes) {\n        aes.IV = chainIv;\n    }\n}\n",
+        ),
+        (
+            "A.cs",
+            "class A {\n    private byte[] chainIv = new byte[16];\n    private static readonly System.Security.Cryptography.RandomNumberGenerator Source = System.Security.Cryptography.RandomNumberGenerator.Create();\n    object Renewed => Source.GetBytes(chainIv);\n    void Seal(System.Security.Cryptography.Aes aes) {\n        aes.IV = chainIv;\n    }\n}\n",
+        ),
+        (
+            "a.js",
+            "const crypto = require('crypto');\nconst chainIv = Buffer.alloc(16);\nfunction* renew() {\n  crypto.randomFillSync(chainIv);\n}\nfunction seal(key) {\n  return crypto.createCipheriv('aes-128-cbc', key, chainIv);\n}\n",
+        ),
+        (
+            "A.kt",
+            "import java.security.SecureRandom\nimport javax.crypto.spec.IvParameterSpec\n\nclass A {\n    private val chainIv = ByteArray(16)\n    constructor(source: SecureRandom) {\n        source.nextBytes(chainIv)\n    }\n    fun seal() = IvParameterSpec(chainIv)\n}\n",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        reported(&format!("deferred-{index}"), name, text, "weak-iv");
+    }
+}
+
+#[test]
+fn the_last_dominating_write_before_a_use_decides() {
+    let method = |body: &str| {
+        java_class(&format!(
+            "    static final byte[] BLANK = new byte[16];\n    Object send(SecureRandom source, boolean flag) {{\n        byte[] iv = new byte[16];\n{body}        return new IvParameterSpec(iv);\n    }}\n"
+        ))
+    };
+    silent(
+        "last-fill",
+        "A.java",
+        &method(
+            "        if (flag) {\n            System.arraycopy(BLANK, 0, iv, 0, 16);\n        }\n        source.nextBytes(iv);\n",
+        ),
+        "weak-iv",
+    );
+    silent(
+        "blank-then-fill",
+        "A.java",
+        &method("        Arrays.fill(iv, (byte) 0);\n        source.nextBytes(iv);\n"),
+        "weak-iv",
+    );
+    for (index, body) in [
+        "        source.nextBytes(iv);\n        System.arraycopy(BLANK, 0, iv, 0, 16);\n",
+        "        source.nextBytes(iv);\n        if (flag) {\n            System.arraycopy(BLANK, 0, iv, 0, 16);\n        }\n",
+        "        source.nextBytes(iv);\n        Arrays.fill(iv, (byte) 0);\n",
+    ]
+    .iter()
+    .enumerate()
+    {
+        reported(
+            &format!("reblank-{index}"),
+            "A.java",
+            &method(body),
+            "weak-iv",
+        );
+    }
+}
+
+#[test]
+fn go_aead_seal_after_a_conditional_fill_is_reported() {
+    let go = |body: &str| {
+        format!(
+            "package a\n\nimport (\n\t\"crypto/cipher\"\n\t\"crypto/rand\"\n)\n\nfunc f(aead cipher.AEAD, data []byte, flag bool) []byte {{\n\tfresh := make([]byte, aead.NonceSize())\n{body}\treturn aead.Seal(nil, fresh, data, nil)\n}}\n"
+        )
+    };
+    for (index, body) in [
+        "\tif flag {\n\t\trand.Read(fresh)\n\t}\n",
+        "\tdefer rand.Read(fresh)\n",
+    ]
+    .iter()
+    .enumerate()
+    {
+        reported(
+            &format!("go-seal-cond-{index}"),
+            "a.go",
+            &go(body),
+            "weak-iv",
+        );
+    }
+    silent(
+        "go-seal-checked",
+        "a.go",
+        &go("\tif _, err := rand.Read(fresh); err != nil {\n\t\treturn nil\n\t}\n"),
+        "weak-iv",
+    );
 }
 
 // ---- The arbitration document names real tests. ----

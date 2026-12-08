@@ -173,11 +173,29 @@ fn kind_sets(grammar: Grammar) -> KindSets {
     }
 }
 
-/// The closure kinds outside the function kinds.
+/// The closure kinds and other bodies outside the function kinds: a
+/// write inside one runs only when it is called.
 fn closure_kinds(grammar: Grammar) -> &'static [&'static str] {
     match grammar {
         Grammar::Python => &["lambda"],
-        Grammar::Kotlin => &["lambda_literal", "anonymous_function"],
+        Grammar::Javascript | Grammar::Typescript => {
+            &["generator_function", "generator_function_declaration"]
+        }
+        Grammar::Java => &["compact_constructor_declaration"],
+        Grammar::CSharp => &[
+            "accessor_declaration",
+            "operator_declaration",
+            "conversion_operator_declaration",
+            "destructor_declaration",
+            "arrow_expression_clause",
+        ],
+        Grammar::Kotlin => &[
+            "lambda_literal",
+            "anonymous_function",
+            "secondary_constructor",
+            "getter",
+            "setter",
+        ],
         Grammar::Rust => &["closure_expression"],
         Grammar::Php => &[
             "function_definition",
@@ -233,6 +251,8 @@ const CONDITIONAL_NODES: &[&str] = &[
     "catch_block",
     "except_clause",
     "rescue",
+    // Runs when the function returns, not here.
+    "defer_statement",
 ];
 
 /// One call fact: the node's span, the callee text (from the node

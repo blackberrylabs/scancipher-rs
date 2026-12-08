@@ -1214,7 +1214,8 @@ fn iv_call_binding(
             || ((says_iv || !declared_as_iv) && fixed(arg))
     };
     // Go's AEAD `Seal(dst, nonce, plaintext, data)` with a nonce
-    // allocated and never touched: all zeros.
+    // allocated, not filled on every path and touched by nothing else:
+    // all zeros.
     if let Some(invoked) = &invoked
         && invoked.callee.ends_with(".Seal")
         && facts.all_tokens.contains("cipher")
@@ -1222,6 +1223,7 @@ fn iv_call_binding(
         let args = top_level_args(invoked.args);
         if args.len() == 4
             && matches!(fills.binding(args[1], at), Binding::Value(v) if v.starts_with("make([]byte"))
+            && !fills.filled_before(args[1], at)
             && fills.untouched_before(args[1], at)
         {
             return true;

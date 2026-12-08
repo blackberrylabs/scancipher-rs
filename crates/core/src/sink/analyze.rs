@@ -425,6 +425,14 @@ pub(crate) fn analyze(
         }
     }
 
+    // The names whose content reaches a crypto call, computed once
+    // and only when a family asks.
+    let sunk: std::cell::OnceCell<HashSet<&str>> = std::cell::OnceCell::new();
+    let reaches_sink = |name: &str| {
+        sunk.get_or_init(|| sink_names(facts, registry, table, ecosystem, &alias_pairs))
+            .contains(name)
+    };
+
     // ---- Pass 3: the name roles at declarations, and the secret
     // families. Both read the same registry, and every declaration
     // of a name is evaluated on its own: a top-level secret is not
@@ -514,7 +522,7 @@ pub(crate) fn analyze(
                     let trimmed = decl.value.trim();
                     if trimmed.starts_with(['{', '[']) {
                         for (literal, offset) in map_entries(&decl.value) {
-                            if !family_gate(family, &literal, false) {
+                            if !family_gate(family, &literal, false, || reaches_sink(name)) {
                                 continue;
                             }
                             let at = decl.span.start + decl.value_offset + offset;
@@ -540,7 +548,9 @@ pub(crate) fn analyze(
                 }
                 let passes = match &value.literal {
                     Some(literal) => {
-                        family_gate(family, literal, value.kind == Kind::DecodedLiteral)
+                        family_gate(family, literal, value.kind == Kind::DecodedLiteral, || {
+                            reaches_sink(name)
+                        })
                     }
                     None => value.kind == Kind::ByteArray && value.length >= family.min_length,
                 };
@@ -1189,14 +1199,76 @@ fn role_subject(role: &str) -> String {
     }
 }
 
+/// The callee words of the hash, MAC, derivation and seeding calls
+/// the signature table gives no key, salt or seed position for.
+const SINK_WORDS: &[&str] = &[
+    "argon2", "blake2b", "blake2s", "blake3", "derive", "digest", "hash", "hashlib", "hkdf",
+    "hmac", "kdf", "md5", "pbkdf2", "scrypt", "seed", "sha1", "sha224", "sha256", "sha3", "sha384",
+    "sha512", "srand", "sum256", "sum512",
+];
+
+/// The names whose content reaches a crypto call: those in the
+/// arguments of a hash, MAC, derivation or seeding call or of a key,
+/// salt or seed position, and those an assignment feeds into one.
+/// Names are matched by spelling, within the file.
+fn sink_names<'a>(
+    facts: &'a FileFacts,
+    registry: &Registry,
+    table: &ApiTable,
+    ecosystem: &str,
+    alias_pairs: &[(Range<usize>, String)],
+) -> HashSet<&'a str> {
+    fn words(code: &str) -> impl Iterator<Item = &str> {
+        code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .filter(|word| !word.is_empty())
+    }
+    let mut names = HashSet::new();
+    for call in &facts.calls {
+        let callee_set = call_token_set(&call.callee, &call.span, call.open, alias_pairs);
+        let mut tokens = callee_set.clone();
+        // `md.update(..)`: the receiver's declaration names the hash.
+        if let Some(decl) = registry.get_at(&receiver_of(&call.callee), call.span.start) {
+            tokens.extend(tokenize(&decl.value));
+        }
+        let keyed = table.calls.iter().any(|row| {
+            row.ecosystems.iter().any(|e| e == ecosystem)
+                && covers(&row.callee, &callee_set)
+                && row
+                    .args
+                    .iter()
+                    .any(|role| matches!(role.as_str(), "key" | "salt" | "seed"))
+        });
+        if keyed || tokens.iter().any(|t| SINK_WORDS.contains(&t.as_str())) {
+            names.extend(words(&call.args));
+        }
+    }
+    // Backwards, so a chain of assignments is followed to its start.
+    for assign in facts.assigns.iter().rev() {
+        if let Some((left, right)) = assign.text.split_once('=')
+            && words(left).any(|word| names.contains(word))
+        {
+            names.extend(words(right));
+        }
+    }
+    names
+}
+
 /// The family value gate: length, label shapes and the shape
 /// requirement. `decoded` is true when the code decodes the literal
-/// (base64, hex, base32): the encoding itself says it is material.
-fn family_gate(family: &super::table::SecretFamily, literal: &str, decoded: bool) -> bool {
+/// (base64, hex, base32): the encoding itself says it is material. A
+/// long run of letters has a label's shape, so only its use tells:
+/// `reaches_sink` says whether it feeds a crypto call.
+fn family_gate(
+    family: &super::table::SecretFamily,
+    literal: &str,
+    decoded: bool,
+    reaches_sink: impl FnOnce() -> bool,
+) -> bool {
     if literal.chars().count() < family.min_length as usize {
         return false;
     }
-    if !family.accept_word_chains && !decoded && is_label(literal) {
+    let label = !family.accept_word_chains && !decoded && is_label(literal);
+    if label && !(is_letter_run(literal) && reaches_sink()) {
         return false;
     }
     match family.require.as_deref() {
@@ -1214,10 +1286,9 @@ fn family_gate(family: &super::table::SecretFamily, literal: &str, decoded: bool
 /// True when a literal names something instead of being material: the
 /// engine's own reference shapes (URL, path, template, prose), or a
 /// text made of words, versions, years and dates - `seed-v2-beta`,
-/// `s3://bucket/archive`, `APP_SEED`, `org.example.seed2`. A label
-/// has structure: a long undelimited run of letters is material. Other
-/// material carries at least eight characters of segments that are none of
-/// those: an interleaved encoding, a generated digit run, symbols.
+/// `s3://bucket/archive`, `APP_SEED`, `org.example.seed2`.
+/// Material carries at least eight characters of segments that are none
+/// of those: an interleaved encoding, a generated digit run, symbols.
 pub(crate) fn is_label(value: &str) -> bool {
     if value.contains("://")
         || value.contains(['<', '>', '{', '}', '(', ')', '[', ']'])
@@ -1230,17 +1301,18 @@ pub(crate) fn is_label(value: &str) -> bool {
     {
         return true;
     }
-    // An undelimited run of letters has no label structure: from
-    // twelve letters on it is a passphrase or a key, not a name.
-    if value.len() >= 12 && value.chars().all(|c| c.is_ascii_alphabetic()) {
-        return false;
-    }
     let irregular: usize = value
         .split(['-', '_', '.', '/', ':'])
         .filter(|segment| !is_word_segment(segment))
         .map(|segment| segment.chars().count())
         .sum();
     irregular < 8
+}
+
+/// Twelve letters or more with nothing between them: a passphrase and
+/// a glued label look alike.
+fn is_letter_run(value: &str) -> bool {
+    value.len() >= 12 && value.chars().all(|c| c.is_ascii_alphabetic())
 }
 
 /// A word, a number or a versioned word: letters in a word casing
