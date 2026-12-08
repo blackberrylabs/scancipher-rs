@@ -38,7 +38,8 @@
 //!    declaration already detected the canonical collapses (F3).
 //! 2. Generic semantic facts: PRNG seeding (a seeding call or a
 //!    non-crypto generator constructor with a literal or clock
-//!    argument), key size (an integer literal at a key-generation
+//!    argument, or a name this file binds to one, reported on that
+//!    declaration), key size (an integer literal at a key-generation
 //!    call for a named algorithm, below or above the profile
 //!    threshold), IV binding (an iv/nonce-named target bound to a
 //!    literal, a constant, an alloc-like fill or a slice of the
@@ -164,6 +165,8 @@ pub(crate) fn find(
     let findings = analyze::analyze(&facts, &fills, text, TokenTable::shared(), profile);
     (findings, facts, fills)
 }
+
+pub(crate) use analyze::{UseSite, use_sites};
 
 #[cfg(test)]
 mod tests {

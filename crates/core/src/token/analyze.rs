@@ -325,22 +325,31 @@ pub(crate) fn analyze(
             )
         } else {
             (
-                seed_kind(call, table)
-                    .filter(|_| seed_argument(&call.args) && seeds_a_generator(call, fills)),
+                seed_kind(call, table).filter(|_| {
+                    (seed_argument(&call.args) || named_seed(call, text, fills).is_some())
+                        && seeds_a_generator(call, fills)
+                }),
                 Severity::Medium,
                 "A PRNG seeded with a fixed or clock-derived value is predictable; use the platform's cryptographic generator.",
             )
         };
         if let Some(kind) = kind {
-            let line = line_index(&starts, call.span.start);
+            // A named seed is reported where it is declared, once,
+            // whatever seeds from it.
+            let span = named_seed(call, text, fills).unwrap_or_else(|| call.span.clone());
+            let line = line_index(&starts, span.start);
+            let used = Some(line_index(&starts, call.span.start)).filter(|used| *used != line);
             let rule = rule_id("PRNG", "insecure-randomness");
-            let key = format!("{rule}:{kind}");
+            let key = match used {
+                Some(_) => rule.clone(),
+                None => format!("{rule}:{kind}"),
+            };
             if seen.insert((line, key)) {
                 fact_slots.push((line, "insecure-randomness".to_string()));
                 fact_findings.push(TokenFinding {
                     line,
-                    column: column_of(text, &starts, call.span.start),
-                    span: call.span.clone(),
+                    column: column_of(text, &starts, span.start),
+                    span,
                     rule_id: rule,
                     title: title("insecure-randomness", ""),
                     severity,
@@ -354,8 +363,19 @@ pub(crate) fn analyze(
                     breakable_today: false,
                     reference: None,
                     secret: None,
-                    birth_line: None,
+                    birth_line: used,
                 });
+            } else if let Some(used) = used
+                && let Some(finding) = fact_findings.iter_mut().find(|finding| {
+                    finding.line == line && finding.category == "insecure-randomness"
+                })
+            {
+                finding.birth_line.get_or_insert(used);
+                // One item for every use: the worst of them speaks.
+                if severity > finding.severity {
+                    finding.severity = severity;
+                    finding.recommendation = advice.to_string();
+                }
             }
         }
     }
@@ -622,6 +642,81 @@ fn seeds_a_generator(call: &CallFact, fills: &Fills) -> bool {
                 })
         }
     }
+}
+
+/// Where the seed a seeding call names was declared: its first
+/// argument, bound in this file to a fixed or clock-derived value. A
+/// named clock reading moves only off a call that does nothing but
+/// seed: a generator built from it is reported where it is built.
+fn named_seed(call: &CallFact, text: &str, fills: &Fills) -> Option<Range<usize>> {
+    // A chain (`new SecureRandom().setSeed(SEED)`) seeds in its last
+    // call, not in the one its fact names first.
+    let chained = text
+        .get(call.span.clone())
+        .filter(|raw| raw.contains(").setSeed("))
+        .and_then(|raw| invocation(raw, call.span.start))
+        .filter(|last| last.callee.ends_with("setSeed"));
+    let args = split_args(chained.as_ref().map_or(&call.args, |last| last.args));
+    // `setSeed` says what its argument is, whatever the name; another
+    // `seed(x)` may be any function of the file.
+    let method = fold(call.callee.rsplit(['.', ':', '>']).next().unwrap_or(""));
+    let set_seed = chained.is_some() || method == "setseed";
+    let (span, clock) =
+        fills.seed_introduction(args.first()?.0.trim(), call.span.start, set_seed)?;
+    (!clock || chained.is_some() || only_seeds(call)).then_some(span)
+}
+
+/// True for `srand(x)`, `random.seed(x)`, `rng.setSeed(x)`.
+fn only_seeds(call: &CallFact) -> bool {
+    let method = fold(call.callee.rsplit(['.', ':', '>']).next().unwrap_or(""));
+    matches!(method.as_str(), "srand" | "srandom" | "seed" | "setseed")
+}
+
+/// A line whose randomness was introduced on another one: a call that
+/// only seeds from a named value, or a call on a generator object.
+pub(crate) struct UseSite {
+    /// The 0-based line of the call.
+    pub line: usize,
+    /// What the line says of that value or object.
+    pub mask: String,
+    /// The generator's declaration line, which must hold a finding
+    /// before the use gives its own up. None for a seeding call, whose
+    /// finding is the seed's.
+    pub declared: Option<usize>,
+}
+
+pub(crate) fn use_sites(facts: &FileFacts, text: &str, fills: &Fills) -> Vec<UseSite> {
+    let starts = line_starts(text);
+    let mut out = Vec::new();
+    for call in &facts.calls {
+        let at = call.span.start;
+        let line = line_index(&starts, at);
+        if only_seeds(call) {
+            if named_seed(call, text, fills)
+                .is_some_and(|span| line_index(&starts, span.start) != line)
+                && let Some(raw) = text.get(call.span.clone())
+            {
+                out.push(UseSite {
+                    line,
+                    mask: raw.lines().next().unwrap_or("").to_string(),
+                    declared: None,
+                });
+            }
+            continue;
+        }
+        let receiver = receiver_of(&call.callee);
+        if let Some(span) = fills.weak_generator(receiver, at) {
+            let declared = line_index(&starts, span.start);
+            if declared != line {
+                out.push(UseSite {
+                    line,
+                    mask: receiver.to_string(),
+                    declared: Some(declared),
+                });
+            }
+        }
+    }
+    out
 }
 
 /// True when the call's argument list holds a seeding argument: an

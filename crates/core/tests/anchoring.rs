@@ -3,11 +3,17 @@
 
 #![cfg(feature = "tree")]
 
-use scancipher_core::models::Location;
+use scancipher_core::models::{Location, Severity};
 use scancipher_core::scan::{ScanOptions, scan_repo};
 
 /// The lines of one category reported on one file.
 fn lines_of(file: &str, text: &str, category: &str) -> Vec<u32> {
+    let found = items_of(file, text, category);
+    found.into_iter().map(|(line, _)| line).collect()
+}
+
+/// The line and severity of each item of one category, in line order.
+fn items_of(file: &str, text: &str, category: &str) -> Vec<(u32, Severity)> {
     let dir = std::env::temp_dir().join(format!(
         "scancipher-anchoring-{}-{}",
         std::process::id(),
@@ -21,17 +27,17 @@ fn lines_of(file: &str, text: &str, category: &str) -> Vec<u32> {
     std::fs::write(dir.join(file), text).expect("the sample");
     let report = scan_repo(&dir, &ScanOptions::default()).expect("the sample scans");
     std::fs::remove_dir_all(&dir).expect("the sample directory goes");
-    let mut lines: Vec<u32> = report
+    let mut found: Vec<(u32, Severity)> = report
         .items
         .iter()
         .filter(|item| item.category == category)
         .filter_map(|item| match &item.location {
-            Location::Code { line, .. } => Some(*line),
+            Location::Code { line, .. } => Some((*line, item.severity)),
             _ => None,
         })
         .collect();
-    lines.sort_unstable();
-    lines
+    found.sort_by_key(|(line, _)| *line);
+    found
 }
 
 #[test]
@@ -72,15 +78,119 @@ fn csharp_iv_setter_of_a_constant_sits_on_the_constant() {
     assert_eq!(lines_of("A.cs", text, "weak-iv"), [4]);
 }
 
-/// The seed constant is no weakness until something is seeded with it:
-/// the finding stays on the seeding call. Only the sink layer reads a
-/// seed through a name.
-#[cfg(feature = "sink")]
+// Seeds and generator objects: the finding sits on the line that
+// introduces the weakness, once. These hold with and without `sink`.
+
+const RND: &str = "insecure-randomness";
+
 #[test]
-fn python_fixed_seed_constant_stays_on_the_seeding_call() {
-    let text = "import random\n\nSAMPLE_SEED = 20180417\n\ndef draw():\n    random.seed(SAMPLE_SEED)\n    return random.random()\n";
-    assert!(lines_of("a.py", text, "insecure-randomness").contains(&6));
-    assert!(!lines_of("a.py", text, "insecure-randomness").contains(&3));
+fn python_named_seed_sits_on_the_constant() {
+    let text = "import random\n\nSAMPLE_SEED = 20180417\n\ndef draw():\n    random.seed(SAMPLE_SEED)\n\ndef again():\n    random.seed(SAMPLE_SEED)\n";
+    assert_eq!(lines_of("a.py", text, RND), [3]);
+}
+
+#[test]
+fn java_set_seed_of_a_constant_sits_on_the_constant() {
+    let text = "import java.security.SecureRandom;\n\nclass A {\n    private static final long SEED = 42L;\n\n    void f(SecureRandom rng) {\n        SecureRandom r = new SecureRandom();\n        r.setSeed(SEED);\n    }\n}\n";
+    assert_eq!(lines_of("A.java", text, RND), [4]);
+}
+
+#[test]
+fn java_set_seed_takes_a_named_byte_array_whatever_its_name() {
+    let text = "import java.security.SecureRandom;\n\nclass A {\n    static final byte[] FIXED = { 4, 8, 15, 16 };\n\n    void f() throws Exception {\n        SecureRandom d = SecureRandom.getInstance(\"NativePRNG\");\n        d.setSeed(FIXED);\n    }\n}\n";
+    assert_eq!(lines_of("A.java", text, RND), [4]);
+}
+
+/// One item for a constant, at the severity of its worst use.
+#[test]
+fn java_a_constant_keeps_the_severity_of_its_worst_use() {
+    let text = "import java.security.SecureRandom;\n\nclass A {\n    static final long SEED = 42L;\n\n    void f() throws Exception {\n        new SecureRandom().setSeed(SEED);\n        SecureRandom d = SecureRandom.getInstance(\"SHA1PRNG\");\n        d.setSeed(SEED);\n    }\n}\n";
+    let found: Vec<(u32, Severity)> = items_of("A.java", text, RND)
+        .into_iter()
+        .filter(|(line, _)| *line != 8)
+        .collect();
+    assert_eq!(found, [(4, Severity::High)]);
+}
+
+/// The generator is weak whatever its seed: the constructor keeps its
+/// own finding, the seed's sits on the constant.
+#[test]
+fn java_new_random_of_a_constant_names_the_seed_and_the_constructor() {
+    let text = "import java.util.Random;\n\nclass A {\n    private static final long SEED = 42L;\n\n    Random f() {\n        return new Random(SEED);\n    }\n}\n";
+    assert_eq!(lines_of("A.java", text, RND), [4, 7]);
+}
+
+#[test]
+fn c_srand_of_a_constant_sits_on_the_constant() {
+    let text = "#include <stdlib.h>\n\nstatic const unsigned int SEED = 42;\n\nvoid f(void) {\n    srand(SEED);\n}\n";
+    assert_eq!(lines_of("a.c", text, RND), [3]);
+}
+
+#[test]
+fn go_new_source_of_a_constant_names_the_seed_and_the_constructor() {
+    let text = "package main\n\nimport \"math/rand\"\n\nconst Seed = 42\n\nfunc f() int {\n\tr := rand.New(rand.NewSource(Seed))\n\treturn r.Intn(10)\n}\n";
+    assert_eq!(lines_of("a.go", text, RND), [5, 8]);
+}
+
+#[test]
+fn go_clock_seed_sits_where_the_clock_is_read() {
+    let text = "package main\n\nimport (\n\tmrand \"math/rand\"\n\t\"time\"\n)\n\nfunc f() {\n\tseed := time.Now().Unix()\n\tmrand.Seed(seed)\n}\n";
+    assert_eq!(lines_of("a.go", text, RND), [9]);
+}
+
+#[test]
+fn csharp_new_random_of_a_constant_names_the_seed_and_the_constructor() {
+    let text = "using System;\n\nclass A {\n    private const int Seed = 42;\n\n    Random F() {\n        return new Random(Seed);\n    }\n}\n";
+    assert_eq!(lines_of("A.cs", text, RND), [4, 7]);
+}
+
+#[test]
+fn js_seedrandom_of_a_constant_names_the_seed_and_the_constructor() {
+    let text = "const seedrandom = require('seedrandom');\nconst SEED = 'abc123';\n\nfunction f() {\n  const rng = seedrandom(SEED);\n  return rng();\n}\n";
+    assert_eq!(lines_of("a.js", text, RND), [2, 5]);
+}
+
+#[test]
+fn java_a_generator_object_is_reported_at_its_constructor() {
+    let text = "import java.util.Random;\n\nclass A {\n    private static final Random WEAK_RANDOM = new Random();\n\n    int f() {\n        return WEAK_RANDOM.nextInt(9);\n    }\n}\n";
+    assert_eq!(lines_of("A.java", text, RND), [4]);
+}
+
+#[test]
+fn csharp_a_generator_object_is_reported_at_its_constructor() {
+    let text = "using System;\n\nclass A {\n    private static readonly Random WeakRandom = new Random();\n\n    int F() {\n        return WeakRandom.Next(9);\n    }\n}\n";
+    assert_eq!(lines_of("A.cs", text, RND), [4]);
+}
+
+/// Another source of randomness on the use line keeps its finding, and
+/// so does a generator the file does not construct.
+#[test]
+fn java_a_use_line_with_its_own_randomness_keeps_it() {
+    let text = "import java.util.Random;\n\nclass A {\n    private static final Random WEAK_RANDOM = new Random();\n\n    double f() {\n        return WEAK_RANDOM.nextInt(9) + Math.random();\n    }\n}\n";
+    assert_eq!(lines_of("A.java", text, RND), [4, 7]);
+    let injected = "import java.util.Random;\n\nclass A {\n    int f(Random RANDOM) {\n        return RANDOM.nextInt(9);\n    }\n}\n";
+    assert_eq!(lines_of("A.java", injected, RND), [5]);
+}
+
+#[test]
+fn a_constant_never_used_as_a_seed_stays_silent() {
+    let python =
+        "import random\n\nSAMPLE_SEED = 20180417\n\ndef draw():\n    return SAMPLE_SEED + 1\n";
+    assert!(lines_of("a.py", python, RND).is_empty());
+    let java = "class A {\n    private static final long SEED = 42L;\n\n    long f() {\n        return SEED * 2;\n    }\n}\n";
+    assert!(lines_of("A.java", java, RND).is_empty());
+    let c = "#include <stdlib.h>\n\nstatic const unsigned int SEED = 42;\n\nunsigned f(void) {\n    return SEED;\n}\n";
+    assert!(lines_of("a.c", c, RND).is_empty());
+}
+
+/// A seed from a parameter or a secure source is not a named constant.
+#[test]
+fn a_runtime_seed_stays_silent() {
+    let text = "#include <stdlib.h>\n\nvoid f(unsigned int seed) {\n    srand48(seed);\n}\n";
+    assert!(!lines_of("a.c", text, RND).contains(&3));
+    let python =
+        "import os\nimport random\n\nSEED = os.urandom(16)\n\ndef f():\n    random.seed(SEED)\n";
+    assert!(lines_of("a.py", python, RND).is_empty());
 }
 
 #[test]

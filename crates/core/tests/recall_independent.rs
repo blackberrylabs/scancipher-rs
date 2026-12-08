@@ -38,22 +38,15 @@ const CLEAN_FLAGGED_MAX: usize = 2;
 /// The low-entropy secret literals this list once carried were
 /// closed by the secret-binding analysis of the tree pass (a
 /// strong name bound to a human-readable literal is a finding
-/// whatever its entropy) and left the list; what remains are the
-/// two properties that analysis cannot establish either: which
-/// import a bare name binds to, and the type of a generator behind
-/// a use site.
-const OUT_OF_SCOPE: &[(&str, u32, &str)] = &[
-    (
-        "go/tokens.go",
-        11,
-        "rand.Read is crypto/rand's API too: which import the name binds to is invisible to a line engine, and flagging every rand.Read would fire on the CSPRNG call sites",
-    ),
-    (
-        "c/kdf.cpp",
-        21,
-        "the mt19937 generator type lives on the declaration line; the use site names only the variable, and flagging every generator() call is not a rule",
-    ),
-];
+/// whatever its entropy) and left the list; what remains is the one
+/// property that analysis cannot establish either: which import a
+/// bare name binds to. The use of a generator object left it on
+/// 2026-12-08: a use is labeled on the generator's declaration.
+const OUT_OF_SCOPE: &[(&str, u32, &str)] = &[(
+    "go/tokens.go",
+    11,
+    "rand.Read is crypto/rand's API too: which import the name binds to is invisible to a line engine, and flagging every rand.Read would fire on the CSPRNG call sites",
+)];
 
 /// Labels only the syntax-tree pass reaches: a strong name bound to
 /// a human-readable literal is a finding whatever its entropy, so

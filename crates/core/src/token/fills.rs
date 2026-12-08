@@ -469,6 +469,45 @@ impl Fills {
         found
     }
 
+    /// The declaration that introduced the seed the expression `expr`
+    /// names at `offset`, through plain aliases, when it holds a value
+    /// fixed in the code or read from the clock; true for the clock.
+    /// A text value counts under a name saying seed, or anywhere with
+    /// `any_text`.
+    pub(crate) fn seed_introduction(
+        &self,
+        expr: &str,
+        offset: usize,
+        any_text: bool,
+    ) -> Option<(Range<usize>, bool)> {
+        let mut name = named_value(expr)?;
+        let mut at = offset;
+        for _ in 0..4 {
+            let d = self.declaration_at(name, at)?;
+            if d.span.contains(&at) {
+                return None;
+            }
+            let value = d.value.trim().trim_end_matches(';').trim();
+            let clock = is_clock(value);
+            let text = is_literal_bytes(value) || is_quoted(value);
+            let seed = || any_text || tokenize(name).iter().any(|t| t == "seed");
+            if clock || is_integer(value) || (text && seed()) {
+                return Some((d.span.clone(), clock));
+            }
+            name = named_value(value).filter(|next| *next != name)?;
+            at = d.span.start;
+        }
+        None
+    }
+
+    /// The declaration binding the name `receiver` at `offset` to a
+    /// non-cryptographic generator it constructs.
+    pub(crate) fn weak_generator(&self, receiver: &str, offset: usize) -> Option<Range<usize>> {
+        let name = named_value(receiver)?;
+        let d = self.declaration_at(name, offset)?;
+        (d.value.contains('(') && classify(&d.value) == Generator::Weak).then(|| d.span.clone())
+    }
+
     /// True when some write sees the declaration at `span`.
     fn written_to(&self, name: &str, span: &Range<usize>) -> bool {
         [&self.sites, &self.blanks]
@@ -819,6 +858,17 @@ fn is_integer(raw: &str) -> bool {
         Some(hex) => !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()),
         None => !raw.is_empty() && raw.chars().all(|c| c.is_ascii_digit()),
     }
+}
+
+/// One string literal and nothing else, in any quoting.
+fn is_quoted(raw: &str) -> bool {
+    let body = raw.trim_start_matches(['b', 'r']);
+    ['"', '\''].iter().any(|&q| {
+        body.len() > 2
+            && body.starts_with(q)
+            && body.ends_with(q)
+            && !body[1..body.len() - 1].contains([q, '$'])
+    })
 }
 
 /// Bytes written out in the code: a string literal, alone or turned

@@ -409,6 +409,29 @@ enum FileOutcome {
     Skipped,
 }
 
+/// What still speaks of randomness on a use line once the value or the
+/// object it names is masked: the ids of the matching rules, and a
+/// bare `rand(` call.
+#[cfg(feature = "tree")]
+fn speaks_besides<'a>(
+    engine: &'a Engine,
+    language: &str,
+    line: &str,
+    site: &crate::token::UseSite,
+) -> Vec<&'a str> {
+    let masked = line.replace(&site.mask, if site.declared.is_some() { "x" } else { "" });
+    let mut left: Vec<&str> = engine
+        .scan_line(language, &masked)
+        .iter()
+        .filter(|m| m.rule.rule.category == "insecure-randomness")
+        .map(|m| m.rule.rule.id.as_str())
+        .collect();
+    if masked.to_ascii_lowercase().contains("rand(") {
+        left.push("rand(");
+    }
+    left
+}
+
 /// Scan one file.
 fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> FileOutcome {
     let profile = engine.profile();
@@ -594,6 +617,57 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                 line_match.rule.rule.category != "weak-iv"
                     || !fills.overwrites_on_line(*index, &line_match.excerpt)
             });
+            // A value is reported where it is introduced, once
+            // (docs/arbitration-anchoring.md): a call that only seeds
+            // from a named value, or draws from a generator object
+            // built on another line, gives its item up when nothing
+            // else on the line speaks of randomness.
+            // Only a file with such an item has anything to give up.
+            let reported: std::collections::HashSet<usize> = arbitrated
+                .iter()
+                .filter(|(_, m)| m.rule.rule.category == "insecure-randomness")
+                .map(|(line, _)| *line)
+                .chain(
+                    findings
+                        .iter()
+                        .filter(|f| f.category == "insecure-randomness")
+                        .map(|f| f.line),
+                )
+                .collect();
+            let uses = if reported.is_empty() {
+                Vec::new()
+            } else {
+                crate::token::use_sites(&facts, &text, &fills)
+            };
+            // What is left to say on each use line.
+            let mut sites: std::collections::HashMap<usize, Vec<&str>> =
+                std::collections::HashMap::new();
+            for site in uses {
+                // A use gives nothing up to a declaration that holds no
+                // finding.
+                if site.declared.is_some_and(|line| !reported.contains(&line))
+                    || sites.contains_key(&site.line)
+                {
+                    continue;
+                }
+                if let Some(line) = lines.get(site.line) {
+                    sites.insert(site.line, speaks_besides(engine, language, line, &site));
+                }
+            }
+            // Whether a use line gives up an item: an engine item when
+            // its rule no longer matches the masked line, a token or
+            // sink item when no randomness at all is left there.
+            let given_up = |line: usize, category: &str, rule: Option<&str>| {
+                category == "insecure-randomness"
+                    && sites.get(&line).is_some_and(|left| {
+                        rule.map_or(left.is_empty(), |rule| !left.contains(&rule))
+                    })
+            };
+            arbitrated.retain(|(index, line_match)| {
+                let rule = &line_match.rule.rule;
+                !given_up(*index, &rule.category, Some(&rule.id))
+            });
+            findings.retain(|finding| !given_up(finding.line, &finding.category, None));
             let engine_slots: Vec<(usize, &str)> = arbitrated
                 .iter()
                 .map(|(index, line_match)| (*index, line_match.rule.rule.category.as_str()))
@@ -649,9 +723,10 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                 }
                 sink_findings.retain(|finding| {
                     let key = (finding.line, finding.category.clone());
-                    !std::iter::once(&finding.line)
-                        .chain(consumed.get(&key).into_iter().flatten())
-                        .any(|line| taken.contains(&(*line, finding.category.clone())))
+                    !given_up(finding.line, &finding.category, None)
+                        && !std::iter::once(&finding.line)
+                            .chain(consumed.get(&key).into_iter().flatten())
+                            .any(|line| taken.contains(&(*line, finding.category.clone())))
                 });
                 // Two passes of the layer can name the same fact
                 // under different rule ids (a secret family and a key

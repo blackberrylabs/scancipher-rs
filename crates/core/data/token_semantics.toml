@@ -224,6 +224,10 @@ none_of = ["secure", "number", "bytes", "urandom", "getrandom", "system", "threa
 constructor = true
 
 [[seed_call]]
+# seedrandom(seed): the JavaScript library's seeded generator.
+all_of = ["seedrandom"]
+
+[[seed_call]]
 # rand.NewSource(n) / NewSource(n): math/rand's source, seeded.
 # crypto/rand exposes no NewSource, so the shape is unambiguous.
 all_of = ["new", "source"]
