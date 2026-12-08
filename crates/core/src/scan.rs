@@ -551,7 +551,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             grammar.and_then(|grammar| crate::tree::analyze_file_full(grammar, &text, with_query));
         let analysis = parsed.as_ref().and_then(|(_, analysis)| analysis.as_ref());
         let arbitrated = crate::tree::arbitrate(analysis, matched, &text);
-        let arbitrated = crate::tree::compose(
+        let mut arbitrated = crate::tree::compose(
             analysis,
             arbitrated,
             &lines,
@@ -572,7 +572,17 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
         // default build agree on every line the regex flagged.
         let mut findings = Vec::new();
         if let (Some(grammar), Some((tree, Some(analysis)))) = (grammar, parsed.as_ref()) {
-            findings = crate::token::find(grammar, tree, &text, analysis, engine.profile());
+            let (token, fills) =
+                crate::token::find(grammar, tree, &text, analysis, engine.profile());
+            findings = token;
+            // A weak-IV line match on a buffer that a random fill, a
+            // read or a runtime copy overwrites before its use is not
+            // a constant IV: the one engine suppression that reads
+            // data flow, so it needs the parse.
+            arbitrated.retain(|(index, line_match)| {
+                line_match.rule.rule.category != "weak-iv"
+                    || !fills.overwrites_on_line(*index, &line_match.excerpt)
+            });
             let engine_slots: Vec<(usize, &str)> = arbitrated
                 .iter()
                 .map(|(index, line_match)| (*index, line_match.rule.rule.category.as_str()))

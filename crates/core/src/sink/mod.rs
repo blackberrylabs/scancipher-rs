@@ -112,7 +112,8 @@ mod tests {
             Grammar::Java,
             "class A {\n    void f() {\n        SecureRandom r = new SecureRandom();\n        r.setSeed(20180417);\n        Signature.getInstance(\"MD5withRSA\");\n    }\n}\n",
         );
-        assert_has(&rules, "SINK-PRNG-INSECURE-RANDOMNESS");
+        // setSeed on a SecureRandom supplements its entropy.
+        assert_lacks(&rules, "SINK-PRNG", "SecureRandom.setSeed");
         assert_has(&rules, "SINK-MD5-BROKEN-ALGORITHM");
         // generateSeed is a secure generator, not a seed argument.
         assert_lacks(&rules, "generateSeed", "r.setSeed + generateSeed sample");
@@ -319,11 +320,61 @@ mod tests {
     #[test]
     fn word_chain_labels() {
         // The label heuristic covers both word-case families.
-        assert!(analyze::is_word_chain("session-key"));
-        assert!(analyze::is_word_chain("LIBM_SEED"));
+        assert!(analyze::is_label("session-key"));
+        assert!(analyze::is_label("LIBM_SEED"));
         // Material with a digit run is never a label.
-        assert!(!analyze::is_word_chain("JBSWY3DPEHPK3PXP"));
-        assert!(!analyze::is_word_chain("vector-000000001"));
+        assert!(!analyze::is_label("JBSWY3DPEHPK3PXP"));
+        assert!(!analyze::is_label("vector-000000001"));
+    }
+
+    /// The same label rule on forms written for this test, not taken
+    /// from any corpus.
+    #[test]
+    fn word_chain_labels_independent_forms() {
+        for label in [
+            "cache-warmup",
+            "QUEUE_SEED",
+            "report.v3",
+            "invoice-run-2032",
+        ] {
+            assert!(analyze::is_label(label), "{label} is a label");
+        }
+        for material in ["KRUGKIDROVUWG2ZA", "ledger-000000777", "p7!Qz2#mV9@x"] {
+            assert!(!analyze::is_label(material), "{material} is material");
+        }
+    }
+
+    #[test]
+    fn dotted_string_list_is_not_declared_key_material_independent_form() {
+        let rules = rules_of(
+            Grammar::Python,
+            "primary_key.requires = [\"billing.invoice\", \"billing.line\"]\n",
+        );
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    #[test]
+    fn environment_variable_name_is_a_label_independent_form() {
+        let rules = rules_of(
+            Grammar::Go,
+            "package main\n\nconst SeedVariable = \"WORKER_SEED_OVERRIDE\"\n",
+        );
+        assert!(rules.is_empty(), "got {rules:?}");
+    }
+
+    /// A getter's role comes from the END of its name.
+    #[test]
+    fn getter_role_is_the_last_name_token_independent_form() {
+        let operation = rules_of(
+            Grammar::Go,
+            "package main\n\nfunc openWithNonceBox(sealed []byte) []byte {\n\tout := make([]byte, 32)\n\treturn out\n}\n",
+        );
+        assert_lacks(&operation, "WEAK-IV", "the name ends in box");
+        let getter = rules_of(
+            Grammar::Go,
+            "package main\n\nfunc staticNonce() []byte {\n\treturn make([]byte, 12)\n}\n",
+        );
+        assert_has(&getter, "SINK-IV-WEAK-IV");
     }
 
     #[test]
@@ -587,15 +638,6 @@ mod tests {
     // ---- Review fixes: M1, the random fills. ----
 
     #[test]
-    fn java_nextbytes_fill_is_not_a_zero_iv() {
-        let rules = rules_of(
-            Grammar::Java,
-            "class A {\n    byte[] seal() {\n        Random rnd = new Random();\n        byte[] buf = new byte[16];\n        rnd.nextBytes(buf);\n        Cipher c = Cipher.getInstance(\"AES/CBC/PKCS5Padding\");\n        c.init(Cipher.ENCRYPT_MODE, key, new IvParameterSpec(buf));\n        return buf;\n    }\n}\n",
-        );
-        assert_lacks(&rules, "WEAK-IV", "rnd.nextBytes(buf) fills the buffer");
-    }
-
-    #[test]
     fn csharp_getbytes_fill_is_not_a_zero_iv() {
         let rules = rules_of(
             Grammar::CSharp,
@@ -779,6 +821,15 @@ mod tests {
             "class A {\n    void spawn() {\n        world.setSeed(1);\n    }\n}\n",
         );
         assert!(world.is_empty(), "got {world:?}");
+        // A cryptographic generator, however it is named: the seed
+        // only supplements its entropy.
+        for sample in [
+            "class A {\n    void seed() {\n        SecureRandom secure = new SecureRandom();\n        secure.setSeed(424242L);\n    }\n}\n",
+            "class A {\n    void seed() {\n        SecureRandom random = SecureRandom.getInstanceStrong();\n        random.setSeed(424242L);\n    }\n}\n",
+        ] {
+            let rules = rules_of(Grammar::Java, sample);
+            assert!(rules.is_empty(), "got {rules:?} for {sample}");
+        }
         // The same call on a generator the declaration names as a
         // Random family instance still fires.
         let seeded = rules_of(

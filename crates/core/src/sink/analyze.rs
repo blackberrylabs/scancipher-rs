@@ -23,6 +23,7 @@ use super::provenance::{
 use super::table::ApiTable;
 use crate::models::{PqcState, Severity};
 use crate::rules::Profile;
+use crate::token::fills::{Fills, Generator, receiver_of as method_receiver};
 use crate::token::walk::{FileFacts, line_index, line_starts, tokenize};
 use crate::token::{SecretMaterial, TokenFinding, TokenTable};
 use crate::tree::{Grammar, discriminate::Discrimination};
@@ -68,6 +69,7 @@ pub(crate) fn analyze(
 ) -> Vec<TokenFinding> {
     let ecosystem = ecosystem_of(grammar);
     let starts = line_starts(text);
+    let fills = Fills::new(facts, text);
     let mut out: Vec<TokenFinding> = Vec::new();
     let mut seen: HashSet<(usize, String)> = HashSet::new();
     let mut registry = Registry::new(facts);
@@ -223,6 +225,21 @@ pub(crate) fn analyze(
             }
         }
     }
+    // The shared write recognition also covers the fill APIs the
+    // shapes above do not spell (`getRandomValues`,
+    // `randombytes_buf`).
+    for (name, offset) in fills.sites() {
+        let Some(scope) = registry.visible_scope(name, offset) else {
+            continue;
+        };
+        if let Some(decls) = registry.decls.get_mut(name) {
+            for decl in decls.iter_mut() {
+                if decl.span.start <= offset && decl.scope == scope && decl.prng_filled.is_none() {
+                    decl.secure_filled = true;
+                }
+            }
+        }
+    }
     let registry = &registry;
 
     // ---- Pass 1: the API call sinks.
@@ -245,6 +262,14 @@ pub(crate) fn analyze(
                 .callee_none
                 .iter()
                 .any(|token| callee_set.iter().any(|t| t == token))
+            {
+                continue;
+            }
+            // Seeding a cryptographic generator only supplements its
+            // entropy: nothing becomes predictable.
+            if row.args.iter().any(|role| role == "seed")
+                && fills.generator(method_receiver(&call.callee), call.span.start)
+                    == Generator::Secure
             {
                 continue;
             }
@@ -492,7 +517,7 @@ pub(crate) fn analyze(
                     let trimmed = decl.value.trim();
                     if trimmed.starts_with(['{', '[']) {
                         for (literal, offset) in map_entries(&decl.value) {
-                            if !family_gate(family, &literal) {
+                            if !family_gate(family, &literal, false) {
                                 continue;
                             }
                             let at = decl.span.start + decl.value_offset + offset;
@@ -517,7 +542,9 @@ pub(crate) fn analyze(
                     continue;
                 }
                 let passes = match &value.literal {
-                    Some(literal) => family_gate(family, literal),
+                    Some(literal) => {
+                        family_gate(family, literal, value.kind == Kind::DecodedLiteral)
+                    }
                     None => value.kind == Kind::ByteArray && value.length >= family.min_length,
                 };
                 if !passes {
@@ -573,8 +600,8 @@ pub(crate) fn analyze(
                 continue;
             }
             // A getter RETURNS the material its name ends with:
-            // `fresh_nonce`, `ReusedIV`, `legacySessionToken`. A role
-            // token buried mid-name (`decryptFixedNonceAes`, which
+            // `next_nonce`, `staticIv`, `buildApiToken`. A role
+            // token buried mid-name (`openWithNonceBox`, which
             // returns the plaintext) names an operation, not the
             // returned value.
             if role_row
@@ -1133,7 +1160,7 @@ fn emit_role_fact(
 
 /// The algorithm a key-size argument belongs to: the tokens of the
 /// call's callee (`EVP_PKEY_CTX_set_rsa_keygen_bits`), the tokens of
-/// the constant's name (`kTicketRsaBits`), or the API's own default
+/// the constant's name (`kArchiveRsaBits`), or the API's own default
 /// (`openssl_pkey_new` generates an RSA key by default).
 fn algorithm_of_size(callee_tokens: &[String], raw: &str) -> Option<String> {
     let mut tokens: Vec<&str> = callee_tokens.iter().map(String::as_str).collect();
@@ -1165,19 +1192,14 @@ fn role_subject(role: &str) -> String {
     }
 }
 
-/// The family value gate: length, word chains, the exclusion terms
-/// and the shape requirement.
-fn family_gate(family: &super::table::SecretFamily, literal: &str) -> bool {
+/// The family value gate: length, label shapes and the shape
+/// requirement. `decoded` is true when the code decodes the literal
+/// (base64, hex, base32): the encoding itself says it is material.
+fn family_gate(family: &super::table::SecretFamily, literal: &str, decoded: bool) -> bool {
     if literal.chars().count() < family.min_length as usize {
         return false;
     }
-    // A word chain is a label - unless the family requires a
-    // generated digit run: `data-protection-key-0000000000001` is
-    // generated material that happens to read as words.
-    if !family.accept_word_chains
-        && is_word_chain(literal)
-        && family.require.as_deref() != Some("digits")
-    {
+    if !family.accept_word_chains && !decoded && is_label(literal) {
         return false;
     }
     match family.require.as_deref() {
@@ -1192,22 +1214,66 @@ fn family_gate(family: &super::table::SecretFamily, literal: &str) -> bool {
     }
 }
 
-/// A chain of plain words joined by dashes or underscores, each all
-/// lowercase or all uppercase, with no digit anywhere: the engine's
-/// label heuristic, widened to the SCREAMING_SNAKE names of
-/// configuration constants (`LIBM_SEED`, an environment variable
-/// name, is a label, not material).
-pub(crate) fn is_word_chain(value: &str) -> bool {
-    if !value.contains('-') && !value.contains('_') {
-        return false;
+/// True when a literal names something instead of being material: the
+/// engine's own reference shapes (URL, path, template, prose), or a
+/// text made of words, versions, years and dates - `seed-v2-beta`,
+/// `s3://bucket/archive`, `APP_SEED`, `org.example.seed2`. Material
+/// carries at least eight characters of segments that are none of
+/// those: an interleaved encoding, a generated digit run, symbols.
+pub(crate) fn is_label(value: &str) -> bool {
+    if value.contains("://")
+        || value.contains(['<', '>', '{', '}', '(', ')', '[', ']'])
+        || value.contains("%s")
+        || value.contains("%d")
+        || value.starts_with('/')
+        || value.starts_with("./")
+        || value.starts_with('~')
+        || value.contains(char::is_whitespace)
+    {
+        return true;
     }
-    value
-        .split(['-', '_'])
-        .filter(|segment| !segment.is_empty())
-        .all(|segment| {
-            segment.chars().all(|c| c.is_ascii_lowercase())
-                || segment.chars().all(|c| c.is_ascii_uppercase())
-        })
+    let irregular: usize = value
+        .split(['-', '_', '.', '/', ':'])
+        .filter(|segment| !is_word_segment(segment))
+        .map(|segment| segment.chars().count())
+        .sum();
+    irregular < 8
+}
+
+/// A word, a number or a versioned word: letters in a word casing
+/// with at most one group of up to four digits before or after them
+/// (`beta`, `Catalog`, `v2`, `sha256`, `2024`), or a calendar date.
+fn is_word_segment(segment: &str) -> bool {
+    if segment.chars().all(|c| c.is_ascii_digit()) {
+        return segment.len() <= 4 || is_date(segment);
+    }
+    let letters = segment.trim_matches(|c: char| c.is_ascii_digit());
+    let digits = segment.len() - letters.len();
+    let both_ends = segment.starts_with(|c: char| c.is_ascii_digit())
+        && segment.ends_with(|c: char| c.is_ascii_digit());
+    digits <= 4
+        && !both_ends
+        && letters.chars().all(|c| c.is_ascii_alphabetic())
+        && is_word_casing(letters)
+}
+
+/// All lowercase, all uppercase, or capitalized humps.
+fn is_word_casing(letters: &str) -> bool {
+    letters.chars().all(|c| c.is_ascii_lowercase())
+        || letters.chars().all(|c| c.is_ascii_uppercase())
+        || letters
+            .as_bytes()
+            .windows(2)
+            .all(|w| !w[0].is_ascii_uppercase() || w[1].is_ascii_lowercase())
+}
+
+/// `YYYYMMDD` with a plausible year, month and day.
+fn is_date(digits: &str) -> bool {
+    let part = |range: Range<usize>| digits.get(range).and_then(|p| p.parse::<u32>().ok());
+    digits.len() == 8
+        && part(0..4).is_some_and(|year| (1970..2100).contains(&year))
+        && part(4..6).is_some_and(|month| (1..=12).contains(&month))
+        && part(6..8).is_some_and(|day| (1..=31).contains(&day))
 }
 
 /// Push a generic fact finding. `source_line` is the line of the
@@ -1228,7 +1294,7 @@ fn push_fact(
 ) {
     // An integer in an IV or nonce position is a length or an
     // offset, not the IV material: `TransformFinalBlock(payload, 0,
-    // len)` and a `fresh_nonce` getter returning a status code must
+    // len)` and a `next_nonce` getter returning a status code must
     // not read as a zero IV. `GCMParameterSpec(128, iv)` is caught on
     // its iv position.
     if matches!(fact.role.as_str(), "iv" | "nonce") && value.int.is_some() {
@@ -1357,7 +1423,12 @@ fn push_secret_arg(
         title: format!("Hardcoded cryptographic material: {subject}"),
         severity: fact.severity,
         category: fact.category.clone(),
-        algorithm: "Symmetric key".to_string(),
+        algorithm: match subject {
+            "seed" => "Seed",
+            "salt" => "Salt",
+            _ => "Symmetric key",
+        }
+        .to_string(),
         pqc: PqcState::Na,
         recommendation: "The material is hardcoded in the source. Move it to a secret manager or an environment variable and rotate the value.".to_string(),
         cwe: Some(fact.cwe.clone()),

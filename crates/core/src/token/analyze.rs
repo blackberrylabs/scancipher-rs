@@ -12,6 +12,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use super::fills::{Fills, Generator, receiver_of};
 use super::table::{AlgorithmSpec, TokenTable, fold};
 use super::walk::{CallFact, FileFacts, TokenSpan, column_of, line_index, line_starts, tokenize};
 use super::{PqcState, Profile, Severity, TokenFinding};
@@ -76,6 +77,7 @@ pub(crate) fn title(category: &str, canonical: &str) -> String {
 /// of the same line and category, and hashes the stable ids.
 pub(crate) fn analyze(
     facts: &FileFacts,
+    fills: &Fills,
     text: &str,
     table: &TokenTable,
     profile: Profile,
@@ -292,6 +294,7 @@ pub(crate) fn analyze(
     for call in &facts.calls {
         if let Some(kind) = seed_kind(call, table)
             && seed_argument(&call.args)
+            && seeds_a_generator(call, fills)
         {
             let line = line_index(&starts, call.span.start);
             let rule = rule_id("PRNG", "insecure-randomness");
@@ -380,13 +383,13 @@ pub(crate) fn analyze(
     // a mode-named cipher call).
     let mut iv_lines: Vec<(usize, Range<usize>)> = Vec::new();
     for assign in &facts.assigns {
-        if iv_binding(assign, facts).is_some() {
+        if iv_binding(assign, facts, fills).is_some() {
             iv_lines.push((line_index(&starts, assign.span.start), assign.span.clone()));
         }
     }
     let weak_consts = weak_constants(facts);
     for call in &facts.calls {
-        if let Some(span) = iv_call_binding(call, &weak_consts) {
+        if let Some(span) = iv_call_binding(call, &weak_consts, fills) {
             iv_lines.push((line_index(&starts, call.span.start), call.span.clone()));
             let _ = span;
         }
@@ -547,6 +550,30 @@ fn seed_kind(call: &CallFact, table: &TokenTable) -> Option<&'static str> {
         }
     }
     None
+}
+
+/// False when a method-style seeding call cannot make anything
+/// predictable: a cryptographic or system generator (the seed only
+/// supplements its entropy, per the JCA `SecureRandom.setSeed`
+/// documentation, or is ignored), or a `setSeed` on an object nothing
+/// identifies as a generator (a world, a map, a noise function).
+fn seeds_a_generator(call: &CallFact, fills: &Fills) -> bool {
+    let method = fold(call.callee.rsplit(['.', ':', '>']).next().unwrap_or(""));
+    let method = method.replace('_', "");
+    if !matches!(method.as_str(), "seed" | "setseed" | "reseed") {
+        return true;
+    }
+    let receiver = receiver_of(&call.callee);
+    match fills.generator(receiver, call.span.start) {
+        Generator::Secure => false,
+        Generator::Weak => true,
+        Generator::Unknown => {
+            method != "setseed"
+                || tokenize(receiver).iter().any(|t| {
+                    ["random", "rand", "rng", "prng", "rnd", "generator"].contains(&t.as_str())
+                })
+        }
+    }
 }
 
 /// True when the call's argument list holds a seeding argument: an
@@ -833,7 +860,11 @@ fn named_int(arg: &str) -> Option<(String, u64, usize)> {
 /// value: a literal, an array initializer, an alloc-like fill, a
 /// slice of a key, or an identifier that resolves to a constant
 /// literal in the file.
-fn iv_binding(assign: &super::walk::AssignFact, facts: &FileFacts) -> Option<(usize, String)> {
+fn iv_binding(
+    assign: &super::walk::AssignFact,
+    facts: &FileFacts,
+    fills: &Fills,
+) -> Option<(usize, String)> {
     let (left, right) = split_assignment(&assign.text)?;
     let left_tokens = tokenize(&left);
     if !left_tokens.iter().any(|t| t == "iv" || t == "nonce") {
@@ -849,6 +880,19 @@ fn iv_binding(assign: &super::walk::AssignFact, facts: &FileFacts) -> Option<(us
     }
     let right = right.trim();
     if right.is_empty() {
+        return None;
+    }
+    // `NONCE_BYTES = 12`: an integer under a size-shaped name.
+    if int_literal(right.trim_end_matches(';')).is_some()
+        && left_tokens
+            .iter()
+            .any(|t| matches!(t.as_str(), "bytes" | "bits" | "sz"))
+    {
+        return None;
+    }
+    // A buffer a random fill, a read or a runtime copy overwrites
+    // before its use never ships the value declared here.
+    if fills.overwrites_declaration(&left, assign.span.start) {
         return None;
     }
     // A mutable binding initialized to zeros is a placeholder the
@@ -906,7 +950,11 @@ fn weak_constants(facts: &FileFacts) -> HashMap<String, bool> {
 /// call that names a cipher and a mode (`DES.new(key, MODE_CBC,
 /// b"0011")`, `openssl_encrypt($data, 'aes-128-cbc', $key, 0,
 /// 'fixediv123')`). Returns the span the finding anchors on.
-fn iv_call_binding(call: &CallFact, weak_consts: &HashMap<String, bool>) -> Option<Range<usize>> {
+fn iv_call_binding(
+    call: &CallFact,
+    weak_consts: &HashMap<String, bool>,
+    fills: &Fills,
+) -> Option<Range<usize>> {
     let args = split_args(&call.args);
     if args.is_empty() {
         return None;
@@ -935,6 +983,10 @@ fn iv_call_binding(call: &CallFact, weak_consts: &HashMap<String, bool>) -> Opti
         .any(|t| t == "iv" || t == "nonce");
     let arg_fixed = |arg: &str| -> bool {
         let trimmed = arg.trim();
+        // A buffer filled before this call is no fixed value.
+        if fills.filled_before(trimmed, call.span.start) {
+            return false;
+        }
         // A string naming a mode is the algorithm name argument
         // (`'aes-256-gcm'`), not a fixed IV.
         let arg_tokens = tokenize(trimmed);

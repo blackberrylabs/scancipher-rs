@@ -1061,7 +1061,7 @@ source = "jca-standard-names"
 # ---------------------------------------------------------------------------
 # Name roles: a declared name whose tokens mark a slot. The head of
 # the declared name is matched (the identifier before any array
-# suffix), so `iv[kIvLen]` names `iv`.
+# suffix), so `iv[IV_WIDTH]` names `iv`.
 # ---------------------------------------------------------------------------
 
 [[name_role]]
@@ -1151,12 +1151,23 @@ source = "nist-sp800-57pt1r5"
 
 [[secret_name]]
 family = "map-key-material"
-names = ["key", "keys", "secret", "seed", "psk", "dek"]
+names = ["key", "keys", "secret", "psk", "dek"]
 exclude = ["cache", "sort", "header", "field", "column", "label", "name", "alias"]
 min_length = 8
 accept_word_chains = true
 provenance = ["map-literal"]
 source = "nist-sp800-57pt1r5"
+
+# A seed-named map holds seeds: a label there is a label, like in a
+# scalar constant, so word chains are refused.
+[[secret_name]]
+family = "seed"
+names = ["seed", "seeds"]
+exclude = ["cache", "sort", "header", "field", "column", "label", "name", "alias", "source", "env", "file", "path"]
+min_length = 8
+accept_word_chains = false
+provenance = ["map-literal"]
+source = "nist-sp800-90a"
 
 # ---------------------------------------------------------------------------
 # The generic facts: role x provenance -> category. `anchor` says where

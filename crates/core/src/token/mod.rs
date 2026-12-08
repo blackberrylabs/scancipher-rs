@@ -52,6 +52,7 @@
 //! the quantum-risk severity.
 
 pub(crate) mod analyze;
+pub(crate) mod fills;
 pub(crate) mod table;
 pub(crate) mod walk;
 
@@ -158,9 +159,11 @@ pub(crate) fn find(
     text: &str,
     discrimination: &Discrimination,
     profile: Profile,
-) -> Vec<TokenFinding> {
+) -> (Vec<TokenFinding>, fills::Fills) {
     let facts = walk::walk(grammar, tree, text, discrimination);
-    analyze::analyze(&facts, text, TokenTable::shared(), profile)
+    let fills = fills::Fills::new(&facts, text);
+    let findings = analyze::analyze(&facts, &fills, text, TokenTable::shared(), profile);
+    (findings, fills)
 }
 
 #[cfg(test)]
@@ -185,7 +188,7 @@ mod tests {
         let Some(discrimination) = discrimination else {
             panic!("the discrimination collects");
         };
-        find(grammar, &tree, text, &discrimination, profile)
+        find(grammar, &tree, text, &discrimination, profile).0
     }
 
     /// The tokenizer splits the shapes the reference's aliases and

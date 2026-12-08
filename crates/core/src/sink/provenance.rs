@@ -265,8 +265,8 @@ impl Registry {
 
 /// The declared names of an assignment's left side: each part of a
 /// comma list, the head identifier before any array suffix, the word
-/// before a type colon. `iv[kIvLen]` names `iv`, `block, err :=`
-/// names `block` and `err`, `const BOARD_PSK:` names `BOARD_PSK`.
+/// before a type colon. `iv[IV_WIDTH]` names `iv`, `block, err :=`
+/// names `block` and `err`, `const ROOT_TAG:` names `ROOT_TAG`.
 /// The name keeps its case: `Key` and `key` are two names.
 pub(crate) fn declared_names(left: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -446,11 +446,7 @@ impl<'a> Classifier<'a> {
             }
             // A literal wrapped in angle brackets is a placeholder
             // to substitute (`<your-api-key>`), not material.
-            if literal.len() > 2
-                && literal.starts_with('<')
-                && literal.ends_with('>')
-                && !literal[1..literal.len() - 1].contains('<')
-            {
+            if is_placeholder(&literal) {
                 return Value::unknown();
             }
             // A concatenation is a constant only when every part is
@@ -626,6 +622,7 @@ impl<'a> Classifier<'a> {
             if is_conversion(&callee_tokens)
                 && let Some((arg, _)) = args.first()
                 && let Some((literal, _, _)) = leading_literal(arg.trim())
+                && !is_placeholder(&literal)
             {
                 return Value {
                     kind: Kind::ConvertedLiteral,
@@ -888,7 +885,7 @@ impl<'a> Classifier<'a> {
     }
 
     /// The map-element fact of a call: selecting from a literal map
-    /// by a constant key (`config["api_key"]`, `CHANNEL_KEYS.beta`).
+    /// by a constant key (`config["api_key"]`, `REGION_KEYS.west`).
     fn map_element_of(&self, args: &[(String, usize)], offset: usize) -> Option<Value> {
         for (arg, _) in args {
             let trimmed = arg.trim();
@@ -1243,6 +1240,7 @@ pub(crate) fn byte_array_of(raw: &str) -> Option<(u32, bool)> {
         .or_else(|| trimmed.strip_prefix("byte[]("))
         && let Some(inner) = rest.strip_suffix(')')
         && let Some((literal, _, _)) = leading_literal(inner.trim())
+        && !is_placeholder(&literal)
     {
         return Some((literal.len() as u32, false));
     }
@@ -1268,7 +1266,7 @@ pub(crate) fn byte_array_of(raw: &str) -> Option<(u32, bool)> {
         if let Some((literal, _, _)) = leading_literal(element) {
             // A quoted element is byte material only when it is
             // zero-shaped (`'\x00'`, `"0"`, `""`); a quoted word
-            // (`["contenttypes.contenttype"]`) is a string list - a
+            // (`["billing.invoice"]`) is a string list - a
             // label, not bytes.
             if literal
                 .trim_start_matches('\\')
@@ -1401,6 +1399,15 @@ fn is_interpolated(raw: &str, literal: &str, ecosystem: &str) -> bool {
     }
 }
 
+/// A literal wrapped in angle brackets is a placeholder to substitute
+/// (`<your-api-key>`), not material.
+fn is_placeholder(literal: &str) -> bool {
+    literal.len() > 2
+        && literal.starts_with('<')
+        && literal.ends_with('>')
+        && !literal[1..literal.len() - 1].contains('<')
+}
+
 /// True when the call converts an encoded literal to bytes: the
 /// `getBytes`/`encode` family. The literal survives the conversion,
 /// only its encoding changes.
@@ -1447,7 +1454,7 @@ fn is_decode(callee_tokens: &[String], args: &[(String, usize)]) -> bool {
 }
 
 /// The key a map selection reads: the constant between the brackets
-/// or after the dot (`CHANNEL_KEYS.beta`, `config["api_key"]`).
+/// or after the dot (`REGION_KEYS.west`, `config["api_key"]`).
 fn map_key_of(raw: &str) -> Option<String> {
     if let Some(open) = raw.find(['[', '.']) {
         let rest = &raw[open..];
