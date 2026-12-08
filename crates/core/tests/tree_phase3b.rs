@@ -219,7 +219,7 @@ fn kotlin_receiver_size_fires_at_the_setter_line() {
     let report = scan(&dir);
     assert_eq!(lines_of(&report, "SHORTKEY-JCA-RECEIVER"), vec![5]);
     assert_eq!(
-        lines_of(&report, "QUANTUM-JCA-KEYSIZE"),
+        lines_of(&report, "QUANTUM-JCA-KEYSIZE-DSA"),
         vec![11],
         "the DSA generator at 2048 confirms the quantum-era rule"
     );

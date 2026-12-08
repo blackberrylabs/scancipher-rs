@@ -316,13 +316,13 @@ fn primitive_of(item: &CryptoItem) -> &'static str {
     let contains_any = |needles: &[&str]| needles.iter().any(|n| algorithm.contains(n));
     match algorithm.as_str() {
         "md5" | "sha-1" | "sha-3" => "hash",
-        "des" | "3des" | "blowfish" | "aes-ecb" | "cbc" => "block-cipher",
+        "des" | "3des" | "blowfish" | "aes-ecb" | "ecb" | "cbc" => "block-cipher",
         "rc4" => "stream-cipher",
         "chacha20-poly1305" | "aes-gcm" => "ae",
         "iv" => "other",
         "rsa" => "pke",
-        "eddsa" | "ecdsa" => "signature",
-        "ecc" | "ecdh" | "dh" | "x25519" | "p-256" => "key-agree",
+        "eddsa" | "ecdsa" | "dsa" => "signature",
+        "ecc" | "ecdh" | "dh" | "x25519" | "x448" | "p-256" => "key-agree",
         "private key" | "symmetric key" | "certificate" | "public key" => "other",
         _ => {
             if contains_any(&["ml-kem", "mlkem", "kyber", "kem"]) {

@@ -17,13 +17,12 @@
 "ARIA" = "Reported only under the mode (CBC)."
 "Serpent" = "Reported only under the mode (CBC)."
 "AES" = "The only expect line, the bare JCA `AES`, is reported under the mode name `AES-ECB`."
-"SM4" = "Reported only under the mode rules' names (`CBC`, and `AES-ECB` for SM4-ECB)."
+"SM4" = "Reported only under the mode rules' names (`CBC`, and `ECB` for SM4-ECB)."
 "CFB" = "Its expect lines are compounds, reported under the inner cipher (DES, 3DES)."
 "OFB" = "Its expect line is a compound, reported under the inner cipher (IDEA)."
 "AES-CBC-HMAC" = "Its only expect line is reported under the inner HMAC-SHA1."
 "DES-crypt" = "Reported only under the inner cipher (DES)."
 "Composite-ML-DSA" = "Reported only under the ML-DSA component."
-"SecP256r1MLKEM768" = "Reported only under the ML-KEM component or as X25519MLKEM768."
 "ML-DSA-44" = "Reported only under the family name ML-DSA."
 "ML-DSA-87" = "Reported only under the family name ML-DSA."
 "ML-KEM-512" = "Reported only under the family name ML-KEM."
@@ -340,21 +339,7 @@ aliases = [
 ]
 
 [[group]]
-reason = "Reported only under a related or wrong algorithm name, by a rule or sink that covers several (e.g. `RSA` for Ruby `PKey::DH`, `X25519` for X448, `ECC` for `SHA256withDSA`)."
+reason = "Reported only under a related or wrong algorithm name, by a rule or sink that covers several (e.g. `X25519` for `sodium_crypto_box`, which the reference files under ECDH)."
 aliases = [
-    "java:SHA256withDSA",
-    "ruby:OpenSSL::PKey::DSA",
-    "dotnet:DSACryptoServiceProvider",
-    "ruby:OpenSSL::PKey::EC",
-    "ruby:OpenSSL::PKey::EC::DSA",
-    "dotnet:ECDsaCng",
-    "ruby:OpenSSL::PKey::DH",
     "php:sodium_crypto_box",
-    "dotnet:ECDiffieHellman",
-    "dotnet:ECDiffieHellmanCng",
-    "dotnet:ECDiffieHellman.Create",
-    "java:X448",
-    "python:X448PrivateKey",
-    "generic:SecP256r1MLKEM768",
-    "generic:secp256r1mlkem768",
 ]

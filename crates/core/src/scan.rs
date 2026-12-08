@@ -882,13 +882,33 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                 stable_id(&rule.id, &relative, &context, occurrence, None, None),
             ),
         };
+        // A rule that covers several algorithms names the one it
+        // matched, and the advice follows.
+        let variant = rule.variant_for(line, line_match.span.1);
+        let named = line_match.named_by.map_or(rule, |other| &other.rule);
+        let (title, algorithm, recommendation, migration, alternatives) = match variant {
+            Some(v) => (
+                &v.title,
+                &v.algorithm,
+                &v.recommendation,
+                &v.migration,
+                &[][..],
+            ),
+            None => (
+                &named.title,
+                &named.algorithm,
+                &named.recommendation,
+                &named.migration,
+                &named.alternatives[..],
+            ),
+        };
         let item = CryptoItem {
             id,
             rule_id: rule.id.clone(),
-            title: rule.title.clone(),
+            title: title.clone(),
             severity,
             category: rule.category.clone(),
-            algorithm: rule.algorithm.clone(),
+            algorithm: algorithm.clone(),
             pqc: rule.pqc,
             origin: Origin::FirstParty,
             location: Location::Code {
@@ -896,11 +916,11 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                 line: line_number,
                 column: line_match.column as u32,
             },
-            recommendation: rule.recommendation.clone(),
+            recommendation: recommendation.clone(),
             cwe: rule.cwe.clone(),
             referential: rule.referential.clone(),
             evidence,
-            migration: rule.migration.clone(),
+            migration: migration.clone(),
             data_lifetime: if rule.pqc == PqcState::Vulnerable {
                 Some(config.lifetime_of(&relative))
             } else {
@@ -916,7 +936,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                 None
             },
             breakable_today: rule.breakable_today,
-            alternatives: rule.alternatives.iter().map(alternative_of).collect(),
+            alternatives: alternatives.iter().map(alternative_of).collect(),
             reference: None,
         };
         items.push(item);

@@ -13,6 +13,20 @@ recommendation = "Good: a hybrid classical and ML-KEM key exchange. Keep it in p
 replacement = "X25519MLKEM768"
 referential = "ANSSI"
 
+[[rule.variant]]
+pattern = '''(?i)secp256r1mlkem768$'''
+algorithm = "SecP256r1MLKEM768"
+title = "Hybrid post-quantum key exchange"
+recommendation = "Good: a hybrid classical and ML-KEM key exchange. Keep it in place."
+replacement = "SecP256r1MLKEM768"
+
+[[rule.variant]]
+pattern = '''(?i)kyber768draft00$'''
+algorithm = "X25519Kyber768Draft00"
+title = "Pre-standard hybrid post-quantum key exchange"
+recommendation = "A draft Kyber hybrid: move to the standardized X25519MLKEM768."
+replacement = "X25519MLKEM768"
+
 [[rule]]
 id = "PQC-KEM"
 category = "pqc-detected"

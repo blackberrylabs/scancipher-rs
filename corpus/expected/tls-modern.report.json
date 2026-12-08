@@ -121,7 +121,7 @@
   },
   "scanner": {
     "reference_version": "2026-12.1",
-    "rules_version": "2026-12.16",
+    "rules_version": "2026-12.17",
     "version": "0.1.0-alpha.1"
   },
   "schema_version": 1,

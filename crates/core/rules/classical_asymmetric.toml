@@ -98,6 +98,30 @@ algorithm = "SLH-DSA"
 condition = "certification or very long-lived signatures"
 cost = "slower verification, larger signatures"
 
+[[rule.variant]]
+pattern = '''(?i)\bed(?:25519|448)\w*::(?:\w+::)*\w*(?:SigningKey|VerifyingKey)::\w+$'''
+algorithm = "EdDSA"
+title = "EdDSA signing or verifying key"
+recommendation = "EdDSA falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''(?i)\bdsa::(?:\w+::)*(?:SigningKey|VerifyingKey)::\w+$'''
+algorithm = "DSA"
+title = "DSA signing or verifying key"
+recommendation = "DSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''(?i)(?:\brsa::(?:\w+::)*|\b(?:pkcs1v15|pss)::|\bRsa)\w*(?:SigningKey|VerifyingKey)::\w+$'''
+algorithm = "RSA"
+title = "RSA signing or verifying key"
+recommendation = "RSA falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
 [[rule]]
 id = "ECDH-GENERIC"
 category = "quantum-risk"
@@ -137,6 +161,22 @@ title = "Diffie-Hellman key agreement"
 recommendation = "DH falls to a quantum adversary. Move key agreement to the ML-KEM hybrid."
 replacement = "X25519MLKEM768"
 cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''generateKeyPairSync[ \t]*\([ \t]*["'](?i:dsa)["']$'''
+algorithm = "DSA"
+title = "DSA key generation"
+recommendation = "DSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''(?:\bEC|(?i:\bec[_-]|elliptic[\s_-]?curve[\s_-]?))(?i:diffie[\s_-]?hellman)$'''
+algorithm = "ECDH"
+title = "Elliptic curve Diffie-Hellman key agreement"
+recommendation = "ECDH key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
 migration = "ML-KEM hybrid X25519MLKEM768"
 
 [[rule]]
@@ -183,6 +223,13 @@ migration = "ML-KEM hybrid X25519MLKEM768"
 analysis = "discrimination"
 suppress_in = ["string", "comment"]
 
+[[rule.variant]]
+pattern = '''\b(?:p256|p384|p521|k256)::(?:\w+::)*(?:EphemeralSecret|StaticSecret)$'''
+algorithm = "ECDH"
+title = "ECDH key agreement"
+recommendation = "ECDH key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
 
 [[rule]]
 id = "RSA-SIZE"
@@ -196,6 +243,22 @@ recommendation = "RSA (or DSA) at 2048 bits or more resists classical adversarie
 replacement = "ML-KEM hybrid X25519MLKEM768"
 cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule.variant]]
+pattern = '''(?i)(?:\bdsa\w*(?:\.|::)|\bPKey::DSA\.new|\bDSA_generate|\bnew[ \t]+DSACryptoServiceProvider|\bKeySize::DSA_|OPENSSL_KEYTYPE_DSA\b|generateKeyPair(?:Sync)?[ \t]*\([ \t]*["']dsa["'])[^;)]*$'''
+algorithm = "DSA"
+title = "DSA key at a quantum-vulnerable size"
+recommendation = "DSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''(?i)(?:\bdh\w*(?:\.|::)|\bPKey::DH\.new|\bDH_generate|\bnew[ \t]+DHCryptoServiceProvider|\bKeySize::DH_|OPENSSL_KEYTYPE_DH\b|generateKeyPair(?:Sync)?[ \t]*\([ \t]*["']dh["'])[^;)]*$'''
+algorithm = "DH"
+title = "Diffie-Hellman key at a quantum-vulnerable size"
+recommendation = "DH key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
 
 [[rule]]
 id = "SIG-JCA-RSA"
@@ -219,10 +282,18 @@ algorithm = "ECC"
 pqc = "vulnerable"
 languages = ["java", "kt"]
 pattern = "Signature\\.getInstance\\s*\\(\\s*[\"'][\\w-]*with(?:ECDSA|DSA)[\"']"
-title = "ECDSA or DSA signature through the JCA"
-recommendation = "An elliptic-curve or DSA signature scheme falls to a quantum adversary. Plan the move to ML-DSA."
+title = "ECDSA signature through the JCA"
+recommendation = "An elliptic-curve signature scheme falls to a quantum adversary. Plan the move to ML-DSA."
 replacement = "ML-DSA-65"
 cwe = "CWE-328"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''withDSA["']$'''
+algorithm = "DSA"
+title = "DSA signature through the JCA"
+recommendation = "DSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
 migration = "ML-DSA-65"
 
 [[rule]]
@@ -261,6 +332,54 @@ migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
 analysis = "discrimination"
 suppress_in = ["string", "comment"]
 
+[[rule.variant]]
+pattern = '''EVP_PKEY_RSA$'''
+algorithm = "RSA"
+title = "RSA key generation context through the OpenSSL EVP API"
+recommendation = "RSA falls to a quantum adversary. Plan the migration: ML-KEM hybrid for key exchange, ML-DSA for signatures."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule.variant]]
+pattern = '''EVP_PKEY_DSA$'''
+algorithm = "DSA"
+title = "DSA key generation context through the OpenSSL EVP API"
+recommendation = "DSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''EVP_PKEY_DH$'''
+algorithm = "DH"
+title = "Diffie-Hellman key generation context through the OpenSSL EVP API"
+recommendation = "DH key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''EVP_PKEY_X25519$'''
+algorithm = "X25519"
+title = "X25519 key through the OpenSSL EVP API"
+recommendation = "X25519 key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''EVP_PKEY_X448$'''
+algorithm = "X448"
+title = "X448 key through the OpenSSL EVP API"
+recommendation = "X448 key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''EVP_PKEY_ED(?:25519|448)$'''
+algorithm = "EdDSA"
+title = "EdDSA key through the OpenSSL EVP API"
+recommendation = "EdDSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
 [[rule]]
 id = "QUANTUM-GO-CURVE"
 category = "quantum-risk"
@@ -288,6 +407,22 @@ recommendation = "ring's RSA_PKCS1, ECDSA_P256 and ED25519 constants select clas
 replacement = "ML-DSA-65"
 cwe = "CWE-328"
 migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''ED25519$'''
+algorithm = "EdDSA"
+title = "Ed25519 constant selected through ring"
+recommendation = "EdDSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''ECDSA_P256[A-Z0-9_]*$'''
+algorithm = "ECC"
+title = "ECDSA constant selected through ring"
+recommendation = "Elliptic curve keys fall to a quantum adversary. Plan the migration: ML-DSA for signatures, ML-KEM hybrid for key exchange."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
 
 [[rule]]
 id = "QUANTUM-CS-RSAPADDING"
@@ -317,6 +452,30 @@ replacement = "ML-KEM hybrid X25519MLKEM768"
 cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
 
+[[rule.variant]]
+pattern = '''PKey::DH$'''
+algorithm = "DH"
+title = "Diffie-Hellman key through Ruby OpenSSL::PKey"
+recommendation = "DH key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''PKey::DSA$'''
+algorithm = "DSA"
+title = "DSA key through Ruby OpenSSL::PKey"
+recommendation = "DSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''PKey::EC$'''
+algorithm = "ECC"
+title = "Elliptic curve key through Ruby OpenSSL::PKey"
+recommendation = "Elliptic curve keys fall to a quantum adversary. Plan the migration: ML-DSA for signatures, ML-KEM hybrid for key exchange."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
 [[rule]]
 id = "QUANTUM-WEBCRYPTO"
 category = "quantum-risk"
@@ -330,6 +489,22 @@ recommendation = "RSASSA-PKCS1-v1_5, RSA-OAEP, ECDSA and ECDH all fall to a quan
 replacement = "ML-KEM hybrid X25519MLKEM768"
 cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
+
+[[rule.variant]]
+pattern = '''(?i)["']ECDH["']$'''
+algorithm = "ECDH"
+title = "ECDH selected through WebCrypto"
+recommendation = "ECDH key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''(?i)["']ECDSA["']$'''
+algorithm = "ECC"
+title = "ECDSA selected through WebCrypto"
+recommendation = "Elliptic curve keys fall to a quantum adversary. Plan the migration: ML-DSA for signatures, ML-KEM hybrid for key exchange."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
 
 [[rule]]
 id = "QUANTUM-JCA-RSA-CIPHER"
@@ -352,12 +527,47 @@ severity = "info"
 algorithm = "RSA"
 pqc = "vulnerable"
 languages = ["php"]
-pattern = "(?i)\\bnew\\s+RSA\\s*\\(|\\bRSA::create(?:Key|Signer)\\b|openssl_sign\\s*\\(|\\bopenssl_pkey_new\\s*\\("
+pattern = "(?i)\\bnew\\s+RSA\\s*\\(|\\bRSA::create(?:Key|Signer)\\b|openssl_sign\\s*\\(|\\bopenssl_pkey_new\\s*\\(|\\bopenssl_(?:public|private)_(?:en|de)crypt\\s*\\("
 title = "Classical asymmetric cryptography through PHP OpenSSL or phpseclib RSA"
 recommendation = "RSA signatures and openssl_pkey_new keys fall to a quantum adversary; older PHP releases also default openssl_pkey_new to 1024 bits. Plan the move to ML-DSA for signatures, ML-KEM hybrid for exchange."
 replacement = "ML-DSA-65"
 cwe = "CWE-328"
 migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[[rule.variant]]
+pattern = '''(?i)openssl_(?:public|private)_(?:en|de)crypt\s*\($'''
+algorithm = "RSA"
+title = "RSA public-key encryption through PHP OpenSSL"
+recommendation = "RSA encryption falls to a quantum adversary, and traffic recorded today can be decrypted later. Move to an ML-KEM hybrid."
+replacement = "ML-KEM hybrid X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[[rule.variant]]
+pattern = '''(?i)openssl_pkey_new\s*\(.*(?:OPENSSL_KEYTYPE_EC\b|\bcurve_name\b)'''
+whole_line = true
+algorithm = "ECC"
+title = "Elliptic curve key through PHP openssl_pkey_new"
+recommendation = "Elliptic curve keys fall to a quantum adversary. Plan the migration: ML-DSA for signatures, ML-KEM hybrid for key exchange."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[[rule.variant]]
+pattern = '''(?i)openssl_pkey_new\s*\(.*OPENSSL_KEYTYPE_DSA\b'''
+whole_line = true
+algorithm = "DSA"
+title = "DSA key through PHP openssl_pkey_new"
+recommendation = "DSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''(?i)openssl_pkey_new\s*\(.*OPENSSL_KEYTYPE_DH\b'''
+whole_line = true
+algorithm = "DH"
+title = "Diffie-Hellman key through PHP openssl_pkey_new"
+recommendation = "DH key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
 
 [[rule]]
 id = "QUANTUM-PY-PKCS1"
@@ -387,6 +597,30 @@ replacement = "ML-KEM hybrid X25519MLKEM768"
 cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
 
+[[rule.variant]]
+pattern = '''DSACryptoServiceProvider[ \t]*\($'''
+algorithm = "DSA"
+title = "DSA key through the .NET crypto service provider"
+recommendation = "DSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
+[[rule.variant]]
+pattern = '''ECDsaCng[ \t]*\($'''
+algorithm = "ECC"
+title = "ECDSA key through .NET ECDsaCng"
+recommendation = "Elliptic curve keys fall to a quantum adversary. Plan the migration: ML-DSA for signatures, ML-KEM hybrid for key exchange."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
+
+[[rule.variant]]
+pattern = '''ECDiffieHellmanCng[ \t]*\($'''
+algorithm = "ECDH"
+title = "ECDH key through .NET ECDiffieHellmanCng"
+recommendation = "ECDH key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
 [[rule]]
 id = "QUANTUM-JCA-KEYAGREEMENT"
 category = "quantum-risk"
@@ -399,6 +633,14 @@ title = "XDH key agreement through the JCA"
 recommendation = "An XDH (X25519 or X448) key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
 replacement = "X25519MLKEM768"
 cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''X448["']$'''
+algorithm = "X448"
+title = "X448 key agreement through the JCA"
+recommendation = "X448 key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
 migration = "ML-KEM hybrid X25519MLKEM768"
 
 [[rule]]
@@ -493,6 +735,14 @@ replacement = "ML-KEM hybrid X25519MLKEM768"
 cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
 
+[[rule.variant]]
+pattern = '''DSA\.Create\s*\(\s*\)$'''
+algorithm = "DSA"
+title = "DSA key through the .NET Create() factory"
+recommendation = "DSA is a signature algorithm and falls to a quantum adversary. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+migration = "ML-DSA-65"
+
 [[rule]]
 id = "QUANTUM-GO-RSA"
 category = "quantum-risk"
@@ -521,6 +771,14 @@ replacement = "X25519MLKEM768"
 cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768"
 
+[[rule.variant]]
+pattern = '''ecdh\.X25519\s*\($'''
+algorithm = "X25519"
+title = "X25519 key agreement through the Go crypto/ecdh API"
+recommendation = "X25519 key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
 [[rule]]
 id = "QUANTUM-PY-X25519"
 category = "quantum-risk"
@@ -533,6 +791,14 @@ title = "X25519 or X448 key through the Python cryptography library"
 recommendation = "An X25519 or X448 key from the cryptography library falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
 replacement = "X25519MLKEM768"
 cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[[rule.variant]]
+pattern = '''X448(?:Private|Public)Key$'''
+algorithm = "X448"
+title = "X448 key through the Python cryptography library"
+recommendation = "X448 key agreement falls to a quantum adversary. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
 migration = "ML-KEM hybrid X25519MLKEM768"
 
 [[rule]]
@@ -642,7 +908,67 @@ min = 2048
 [[rule.tree.receiver_size.factories]]
 call = "KeyPairGenerator.getInstance"
 algorithm_index = 1
-algorithms = ["RSA", "DSA", "DH", "DiffieHellman"]
+algorithms = ["RSA"]
+
+[[rule]]
+id = "QUANTUM-JCA-KEYSIZE-DSA"
+category = "quantum-risk"
+severity = "info"
+algorithm = "DSA"
+pqc = "vulnerable"
+languages = ["java", "kt"]
+pattern = '\.\s*initialize\s*\(\s*[A-Za-z0-9_]'
+title = "DSA key at a quantum-vulnerable size, set on a generator the receiver names"
+recommendation = "A DSA key at 2048 bits or more resists classical adversaries and still falls to a quantum one. Plan the move to ML-DSA."
+replacement = "ML-DSA-65"
+cwe = "CWE-328"
+migration = "ML-DSA-65"
+
+[rule.tree]
+# Same receiver fact as QUANTUM-JCA-KEYSIZE, for the DSA
+# generators: one rule per algorithm, so the finding names it.
+analysis = "receiver_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.receiver_size]
+setters = ["initialize"]
+size_index = 1
+min = 2048
+
+[[rule.tree.receiver_size.factories]]
+call = "KeyPairGenerator.getInstance"
+algorithm_index = 1
+algorithms = ["DSA"]
+
+[[rule]]
+id = "QUANTUM-JCA-KEYSIZE-DH"
+category = "quantum-risk"
+severity = "info"
+algorithm = "DH"
+pqc = "vulnerable"
+languages = ["java", "kt"]
+pattern = '\.\s*initialize\s*\(\s*[A-Za-z0-9_]'
+title = "Diffie-Hellman key at a quantum-vulnerable size, set on a generator the receiver names"
+recommendation = "A Diffie-Hellman key at 2048 bits or more resists classical adversaries and still falls to a quantum one. Move key agreement to the X25519MLKEM768 hybrid."
+replacement = "X25519MLKEM768"
+cwe = "CWE-328"
+migration = "ML-KEM hybrid X25519MLKEM768"
+
+[rule.tree]
+# Same receiver fact as QUANTUM-JCA-KEYSIZE, for the DH
+# generators: one rule per algorithm, so the finding names it.
+analysis = "receiver_size"
+suppress_in = ["string", "comment"]
+
+[rule.tree.receiver_size]
+setters = ["initialize"]
+size_index = 1
+min = 2048
+
+[[rule.tree.receiver_size.factories]]
+call = "KeyPairGenerator.getInstance"
+algorithm_index = 1
+algorithms = ["DH", "DiffieHellman"]
 
 [[rule]]
 id = "QUANTUM-PY-RSA-SIGN"
