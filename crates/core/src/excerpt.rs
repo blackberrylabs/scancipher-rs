@@ -9,9 +9,13 @@
 //! (`createCipheriv("aes-128-cbc", "<key>", iv)`), so a span cannot
 //! say which literal the finding is about. [`is_spelling`] can: it
 //! accepts the aliases of the sourced reference
-//! (`data/algorithms.toml`) and the compositions of a closed
-//! vocabulary, and nothing else. Everything it does not recognize is
-//! replaced, so an unknown spelling costs context, never a secret.
+//! (`data/algorithms.toml`), a short list of API names, and
+//! well-formed transformation strings over a closed vocabulary
+//! (separated parts, or glued the way real names glue: `HmacSHA1`,
+//! `SHA256withRSA`, `AES256GCM`), and nothing else. Everything it does
+//! not recognize is replaced, so an unknown spelling costs context. The
+//! limit of the method: a secret that is itself a real algorithm name
+//! (a password `salsa20`) cannot be told apart and stays visible.
 //!
 //! Where the literals are comes from a small lexer, not from the
 //! excerpt alone: an excerpt may start or end inside a literal. The
@@ -852,53 +856,107 @@ pub(crate) fn is_spelling(content: &str) -> bool {
     }
     let mut named = false;
     for segment in content.split(['-', '_', '/', '.', ':', '$', '=', '+']) {
-        let mut rest = segment;
-        while let Some(first) = rest.bytes().next() {
-            let digits = first.is_ascii_digit();
-            let length = rest
-                .bytes()
-                .take_while(|byte| byte.is_ascii_alphanumeric() && byte.is_ascii_digit() == digits)
-                .count();
-            if length == 0 {
-                return false;
-            }
-            let (run, tail) = rest.split_at(length);
-            if digits {
-                if !NUMBERS.contains(&run) {
-                    return false;
-                }
-            } else if !LETTERS.contains(&run) {
-                match words(run) {
-                    Some(has_name) => named |= has_name,
-                    None => return false,
-                }
-            }
-            rest = tail;
+        match composes(segment, Previous::Start, &mut HashSet::new()) {
+            Some(has_name) => named |= has_name,
+            None => return false,
         }
     }
     named
 }
 
-/// Split a run of letters into vocabulary words; Some(true) when one
-/// of them is a name, None when it does not split.
-fn words(run: &str) -> Option<bool> {
-    // best[i]: how the first i letters split.
-    let mut best: Vec<Option<bool>> = vec![None; run.len() + 1];
-    best[0] = Some(false);
-    for start in 0..run.len() {
-        let Some(named) = best[start] else {
-            continue;
-        };
+/// What precedes the next word inside one separator-free run.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Previous {
+    /// Nothing, a prefix (`Hmac`) or a connector (`with`): any name.
+    Start,
+    /// An algorithm name or a number.
+    Name,
+    /// A mode or padding scheme.
+    Mode,
+    Other,
+}
+
+/// Names a further name may be glued to (`HmacSHA1`, `PBKDF2` ...).
+const PREFIXES: &[&str] = &[
+    "hmac", "hkdf", "pbkdf", "pbe", "mbedtls", "oqs", "liboqs", "circl",
+];
+
+/// Modes and padding schemes: they may follow an algorithm or a size
+/// (`AESGCM`, `AES256GCM`, `RSAPSS`), never another mode.
+const MODES: &[&str] = &[
+    "cbc", "ecb", "gcm", "ccm", "ctr", "cfb", "ofb", "xts", "siv", "ocb", "eax", "oaep", "pss",
+];
+
+/// Names that follow a size inside a real composite (`ChaCha20Poly1305`,
+/// `X25519MLKEM768`).
+const AFTER_SIZE: &[&str] = &["poly", "mlkem"];
+
+/// True when a separator-free run reads as a name: sizes, vocabulary
+/// words and single letters in an order real transformation strings
+/// use. Two algorithm names glued without a connector (`cbcdes`) are
+/// not one. Some(true) when a name occurs, None when it does not read.
+fn composes(rest: &str, previous: Previous, dead: &mut HashSet<(usize, Previous)>) -> Option<bool> {
+    let Some(first) = rest.bytes().next() else {
+        return Some(false);
+    };
+    if dead.contains(&(rest.len(), previous)) {
+        return None;
+    }
+    if first.is_ascii_digit() {
+        let length = rest.bytes().take_while(u8::is_ascii_digit).count();
+        if NUMBERS.contains(&&rest[..length]) {
+            let found = composes(&rest[length..], Previous::Name, dead);
+            if found.is_some() {
+                return found;
+            }
+        }
+    } else {
         for (list, is_name) in [(NAMES, true), (PARTS, false)] {
             for word in list {
-                if run[start..].starts_with(word) {
-                    let end = start + word.len();
-                    best[end] = Some(best[end] == Some(true) || named || is_name);
+                let Some(tail) = rest.strip_prefix(word) else {
+                    continue;
+                };
+                let next = if !is_name {
+                    if matches!(*word, "with" | "and" | "no") {
+                        Previous::Start
+                    } else {
+                        Previous::Other
+                    }
+                } else if MODES.contains(word) {
+                    if previous == Previous::Mode {
+                        continue;
+                    }
+                    Previous::Mode
+                } else if previous == Previous::Start
+                    || (previous == Previous::Name && AFTER_SIZE.contains(word))
+                {
+                    if PREFIXES.contains(word) {
+                        Previous::Start
+                    } else {
+                        Previous::Name
+                    }
+                } else {
+                    continue;
+                };
+                if let Some(named) = composes(tail, next, dead) {
+                    return Some(named || is_name);
+                }
+            }
+        }
+        // A letter on its own, between digits or at an end.
+        for letter in LETTERS {
+            if let Some(tail) = rest.strip_prefix(letter)
+                && !tail.starts_with(|c: char| c.is_ascii_alphabetic())
+            {
+                let found = composes(tail, Previous::Other, dead);
+                if found.is_some() {
+                    return found;
                 }
             }
         }
     }
-    best[run.len()]
+    dead.insert((rest.len(), previous));
+    None
 }
 
 #[cfg(test)]
@@ -927,6 +985,13 @@ mod tests {
             assert!(is_spelling(spelling), "{spelling} is a spelling");
         }
         for material in [
+            "cbcdes",
+            "ecbctrcfbgcm",
+            "aescryptodes",
+            "sha256hmac",
+            "pkcs7pad",
+            "desaes",
+            "rsamd5",
             "Zq9!vT2#pL8@mN4$",
             "0123456789abcdef",
             "0000000000000000",
@@ -944,6 +1009,26 @@ mod tests {
             "MDAwMDAwMDAwMDAwMDAw",
         ] {
             assert!(!is_spelling(material), "{material} is material");
+        }
+    }
+
+    #[test]
+    fn glued_names_of_real_transformations_are_spellings() {
+        for spelling in [
+            "HmacSHA256",
+            "PBKDF2WithHmacSHA256",
+            "NONEwithRSA",
+            "SHA1withRSA",
+            "AES256GCM",
+            "AESGCM",
+            "RSASSA-PSS",
+            "chacha20poly1305",
+            "X25519MLKEM768",
+            "salsa20",
+            "TLSv1.2",
+            "secp384r1",
+        ] {
+            assert!(is_spelling(spelling), "{spelling} is a spelling");
         }
     }
 
