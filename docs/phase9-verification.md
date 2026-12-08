@@ -93,6 +93,26 @@ What the 166 misses have in common, read from the list the test prints:
   `rk_demo_`) but kept the lines labeled as secrets. Counting them out gives
   394/556 (70.9%); the published figure keeps them in.
 
+After the run, the expected entries were split by how their label describes
+the case. An entry counts as indirect when its label names an indirection:
+the words from, via, through, alias, constant, variable, derived, computed,
+table, map, options, profile, enum, dictionary, default, template, function,
+pointer, property, config, helper, wrapper, field, and a few others of the
+same kind. Every other entry counts as direct. The split is a keyword
+approximation made after the measurement, so it explains the published
+figure and does not replace it.
+
+| Cases | Recall |
+|---|---|
+| Direct: the algorithm, size or value is written at the call | 333/408 (81.6%) |
+| Indirect: it comes from a map, an enum, an option, another function, or the key | 61/152 (40.1%) |
+| Common weak primitives written directly (MD5, SHA-1, DES, RC4, ECB, RSA from 512 to 1536 bits, non-cryptographic PRNGs, fixed IVs) | 135/156 (86.5%) |
+
+Direct cases per category: broken-algorithm 71/75, deprecated-algorithm
+30/32, weak-mode 22/24, weak-iv 19/23, short-key 23/29 (3/21 when
+indirect). Hardcoded secrets stay the weak point even when direct, 42/63,
+because most of the missed ones are human-readable passwords.
+
 The 27 flagged clean lines are mostly `insecure-randomness` on non-security
 uses of a PRNG (10 lines) and `quantum-risk` on classical public-key code the
 labels call clean (8 lines).
