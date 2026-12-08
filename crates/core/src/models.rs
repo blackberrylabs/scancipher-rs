@@ -169,11 +169,16 @@ pub struct Summary {
     pub suppressed: u32,
 }
 
-/// Scanner and rules versions.
+/// Scanner, rules and algorithm reference versions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Scanner {
     pub version: String,
     pub rules_version: String,
+    /// Version of the algorithm reference the scanner embeds. Empty
+    /// when reading a report written before the field existed, so an
+    /// older baseline still loads.
+    #[serde(default)]
+    pub reference_version: String,
 }
 
 /// Reference-table facts of the algorithm a token finding names

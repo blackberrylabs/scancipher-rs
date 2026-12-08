@@ -177,6 +177,7 @@ mod tests {
             scanner: Scanner {
                 version: "0".to_string(),
                 rules_version: "0".to_string(),
+                reference_version: "0".to_string(),
             },
             files_scanned: 1,
             files_skipped: 0,

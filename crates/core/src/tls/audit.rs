@@ -307,6 +307,7 @@ pub fn scan_endpoint(host: &str, port: u16) -> Result<ScanReport, EndpointError>
         scanner: Scanner {
             version: env!("CARGO_PKG_VERSION").to_string(),
             rules_version: crate::rules::RULES_VERSION.to_string(),
+            reference_version: crate::REFERENCE_VERSION.to_string(),
         },
         files_scanned: 0,
         files_skipped: 0,

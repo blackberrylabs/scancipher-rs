@@ -249,6 +249,7 @@ pub fn scan_repo(root: &Path, options: &ScanOptions) -> Result<ScanReport, ScanE
         scanner: Scanner {
             version: env!("CARGO_PKG_VERSION").to_string(),
             rules_version: RULES_VERSION.to_string(),
+            reference_version: crate::REFERENCE_VERSION.to_string(),
         },
         files_scanned: files_scanned.into_inner().unwrap(),
         files_skipped: files_skipped.into_inner().unwrap() + dependency_files_skipped,
@@ -351,6 +352,7 @@ pub fn scan_single_file_at(path: &Path, root: &Path) -> Result<ScanReport, ScanE
         scanner: Scanner {
             version: env!("CARGO_PKG_VERSION").to_string(),
             rules_version: RULES_VERSION.to_string(),
+            reference_version: crate::REFERENCE_VERSION.to_string(),
         },
         files_scanned,
         files_skipped,
