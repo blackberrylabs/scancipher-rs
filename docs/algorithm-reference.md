@@ -1,10 +1,10 @@
 # Algorithm reference table
 
-`crates/core/data/algorithms.toml` is a sourced inventory of 130 cryptographic algorithms, modes, key sizes and curves. It is the single source of truth for algorithm names: the token layer reads it ([arbitration-token-semantics.md](arbitration-token-semantics.md)), and a gate holds the scanner to it (see "The coverage gate"). The consistency invariants are pinned by `crates/core/tests/algorithm_reference.rs` (parsing, unique canonicals, one canonical per alias per ecosystem, category and state values drawn from fixed sets, every cited source resolvable). The table carries its own `version` field, `2026-12.1`, which the build script of `scancipher-core` reads: reports state it as `scanner.reference_version` next to `rules_version`, and the CBOM as the `scancipher:reference-version` property of its tool component. SARIF carries neither version. Change the field whenever a row, an alias or a source changes.
+`crates/core/data/algorithms.toml` is a sourced inventory of 130 cryptographic algorithms, modes, key sizes and curves. It is the single source of truth for algorithm names: the token layer reads it, and a gate holds the scanner to it (see "The coverage gate"). The consistency invariants are pinned by `crates/core/tests/algorithm_reference.rs` (parsing, unique canonicals, one canonical per alias per ecosystem, category and state values drawn from fixed sets, every cited source resolvable). The table carries its own `version` field, `2026-12.1`, which the build script of `scancipher-core` reads: reports state it as `scanner.reference_version` next to `rules_version`, and the CBOM as the `scancipher:reference-version` property of its tool component. SARIF carries neither version. Change the field whenever a row, an alias or a source changes.
 
 ## Sources
 
-Every source below was retrieved on 2026-12-07 with a plain GET request for the public document. Nothing about this project was sent anywhere. Two ANSSI documents could not be fetched: cyber.gouv.fr and ssi.gouv.fr sit behind Imperva bot protection and answer plain GETs with a challenge page, including for direct PDF paths. Their values in the table (the 3072-bit RGS minimum for RSA and DH) are marked `source_verified = false` and rest on the project specification (SPEC sections 6.1 and 6.7) plus memory. Every other source was fetched and read.
+Every source below was retrieved on 2026-12-07 with a plain GET request for the public document. Nothing about this project was sent anywhere. Two ANSSI documents could not be fetched: cyber.gouv.fr and ssi.gouv.fr sit behind Imperva bot protection and answer plain GETs with a challenge page, including for direct PDF paths. Their values in the table (the 3072-bit RGS minimum for RSA and DH) are marked `source_verified = false` and rest on the project specification plus memory. Every other source was fetched and read.
 
 | Key | Title | Version | URL | Verified |
 |---|---|---|---|---|
@@ -125,7 +125,7 @@ To act on a refresh issue:
 2. NIST watch list: a final publication replaces the draft or the "in development" statement the table cites. Read it, then update `[sources]` and the rows.
 3. Changed documents: open the source and see whether a value the table takes from it moved. A documentation page often changes without consequence.
 4. Fetch failures: run the script again; if the address moved, update the `url` in `[sources]`.
-5. If the table changed: update `retrieved` and `version`, apply the coverage gate procedure above and regenerate the golden reports ([release.md](release.md)).
+5. If the table changed: update `retrieved` and `version`, apply the coverage gate procedure above and regenerate the golden reports (`SCANCIPHER_REGENERATE=1 cargo test -p scancipher-core --test phase3 --test tls`).
 6. Sources to check by hand: open each in a browser and compare it with what the table takes from it.
 7. Run `python3 scripts/refresh_algorithms.py --update-lock`, commit the snapshot with the changes and close the issue.
 

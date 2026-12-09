@@ -20,5 +20,11 @@ fuzz/target/
 .cargo/
 vendor/
 
-# The roadmap is a working document, kept out of the repository.
+# Internal documents, kept on the owner's disk and out of the public
+# repository: roadmap, specification, arbitrations, phase reviews and
+# the release runbook.
 /docs/ROADMAP.md
+/docs/SPEC.md
+/docs/arbitration-*.md
+/docs/phase[4-8]-verification.md
+/docs/release.md

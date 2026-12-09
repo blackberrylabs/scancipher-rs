@@ -5,7 +5,7 @@ name: Release
 # aarch64, Windows x86-64). The archives land in a draft GitHub
 # release with their SHA256SUMS; the minisign signatures are added
 # afterwards by the owner with scripts/sign-release.sh, because the
-# secret key never enters the CI (docs/release.md is the runbook).
+# secret key never enters the CI.
 #
 # Triggers: a pushed v* tag drafts the release; a manual dispatch
 # builds and uploads the archives as workflow artifacts only.
@@ -101,4 +101,4 @@ jobs:
             release/*
           echo "Draft release created. The owner now signs the archives"
           echo "with scripts/sign-release.sh, uploads the .minisig files and"
-          echo "SHA256SUMS.minisig, then publishes (docs/release.md)."
+          echo "SHA256SUMS.minisig, then publishes."

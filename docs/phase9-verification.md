@@ -28,14 +28,12 @@ the engine around three detection bases instead of one.
 - A sourced algorithm reference (`crates/core/data/algorithms.toml`,
   [algorithm-reference.md](algorithm-reference.md)) that every layer reads.
 - The token layer, which matches algorithm spellings whole against that
-  reference whatever API carries them
-  ([arbitration-token-semantics.md](arbitration-token-semantics.md)).
+  reference whatever API carries them.
 - The sink layer, which follows the value passed as a key, an IV, a nonce,
-  a salt or a seed back to its origin inside the file
-  ([arbitration-sink-provenance.md](arbitration-sink-provenance.md)). It is
-  a default feature.
+  a salt or a seed back to its origin inside the file. It is a default
+  feature.
 - One anchoring policy for value findings: a weak value is reported once, on
-  the line that introduces it ([arbitration-anchoring.md](arbitration-anchoring.md)).
+  the line that introduces it.
 - Secret rules for tokens with a published vendor format, nine of them
   adapted from gitleaks v8.28.0 (MIT, credited in
   [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)).

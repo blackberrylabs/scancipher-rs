@@ -91,7 +91,7 @@ legal but its labels add nothing the four suites above do not cover.
 
 ## 3. Mapping the labels to the scanner's categories
 
-The scanner's categories are those of SPEC section 6.1: `broken-algorithm`,
+The scanner's categories are `broken-algorithm`,
 `deprecated-algorithm`, `short-key`, `weak-mode`, `weak-iv`,
 `insecure-randomness`, `quantum-risk`, `pqc-detected`, `hardcoded-secret`,
 `versioned-material`. A benchmark family maps to the categories that
@@ -123,7 +123,7 @@ numbers never reward or punish a scope the tool never claimed.
 | Juliet CWE-338 | insecure-randomness | |
 | Juliet CWE-325, CWE-759, CWE-760 | none | missing cryptographic step, unsalted hash, predictable salt: comission flaws and salt properties |
 
-The `quantum-risk` category is an inventory finding by design (SPEC 6.4):
+The `quantum-risk` category is an inventory finding by design:
 it enters the measurement only where a benchmark family maps to it, and
 the counts of quantum findings on clean files are printed separately, not
 as false positives.
@@ -276,7 +276,7 @@ What the baseline shows, read from the missed lists:
   test file counts once, however many findings land in its bad region.
   Finding-level numbers are printed for the good-region side only.
 - The `falsepositive` directories of CamBench measure flow sensitivity, a
-  property the engine documents as out of scope (SPEC 6.2). Their findings
+  property outside the engine's scope. Their findings
   are reported, not hidden, and the precision headline keeps them.
 - CWE-321 recall is structurally zero for a pattern engine that refuses to
   flag unnamed string assignments: the benchmark hides the key behind
