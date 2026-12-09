@@ -19,3 +19,6 @@ fuzz/target/
 # weighs hundreds of megabytes; reproducibility rests on Cargo.lock).
 .cargo/
 vendor/
+
+# The roadmap is a working document, kept out of the repository.
+/docs/ROADMAP.md

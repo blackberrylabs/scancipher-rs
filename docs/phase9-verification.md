@@ -199,8 +199,7 @@ the sink layer measured 0.62 s and 5.29 s. The method is in the README.
 
 ## Limits recorded for after 0.1.0
 
-The roadmap lists them under "After 0.1.0". The ones that weigh on the
-figures above:
+The limits that weigh on the figures above:
 
 - no analysis across function calls or files;
 - human-readable secrets (passwords, passphrases, seed phrases) are not reported unless a secret-named variable or a URL carries them, and a password of letters only is never reported;

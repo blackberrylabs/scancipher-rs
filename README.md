@@ -240,7 +240,6 @@ The CI follows the same split: one job builds, tests and lints the workspace wit
 ## Documents
 
 - [docs/SPEC.md](docs/SPEC.md): the specification, version 0.10.
-- [docs/ROADMAP.md](docs/ROADMAP.md): the nine phases, with the exit criteria and the review trail of each closed phase, and the five-phase syntax-tree track.
 - [docs/arbitration-syntax-tree.md](docs/arbitration-syntax-tree.md): the written arbitration of the syntax-tree pass (what a line engine cannot cross, the grammar and cost survey, the measured speed budget).
 - [docs/arbitration-token-semantics.md](docs/arbitration-token-semantics.md), [docs/arbitration-sink-provenance.md](docs/arbitration-sink-provenance.md) and [docs/arbitration-anchoring.md](docs/arbitration-anchoring.md): the token layer, the sink layer, and where a value finding is reported.
 - [docs/algorithm-reference.md](docs/algorithm-reference.md): the sourced algorithm reference the layers read.
