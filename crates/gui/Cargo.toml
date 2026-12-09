@@ -11,7 +11,7 @@ readme = "../../README.md"
 # application needs the system webview libraries and the committed
 # frontend bundle, so the desktop application ships as a source
 # build. The release publishes the engine, the MCP server and the
-# CLI only (docs/release.md).
+# CLI only.
 publish = false
 
 [lib]

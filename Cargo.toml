@@ -66,8 +66,7 @@ schemars = "1.0"
 # WebView2 on Windows); the dialog plugin provides the save-as.
 tauri = "2"
 tauri-plugin-dialog = "2"
-# Syntax-tree confirmation (docs/arbitration-syntax-tree.md,
-# section 2). One core version loads all twelve grammars; every
+# Syntax-tree confirmation. One core version loads all twelve grammars; every
 # dependency is pinned with `=` because a grammar bump that renames
 # a node kind must be a deliberate change caught by the query
 # tests, never a silent drift. Kotlin rides the community fork

@@ -1,6 +1,5 @@
 //! Phase 3, first half: the tree analyses (c), (d) and the
-//! positional facts (docs/arbitration-syntax-tree.md, sections 1,
-//! 5 and 6) measured on NEW code samples written for these tests -
+//! positional facts measured on NEW code samples written for these tests -
 //! never a corpus file, an identifier or a line number of one, so
 //! the rules are exercised on the general construct, not on the
 //! blind2 artifacts they were tuned against. Every capability is

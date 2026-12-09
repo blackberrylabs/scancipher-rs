@@ -1,5 +1,4 @@
-//! Sink-provenance union measurement harness
-//! (docs/arbitration-sink-provenance.md). Ignored: it runs on demand
+//! Sink-provenance union measurement harness. Ignored: it runs on demand
 //! over a corpus root, taking its configuration from the
 //! environment, and prints the arbitration's tables:
 //!

@@ -1,6 +1,5 @@
 //! The tokenizer and the per-grammar walk: the facts one parse
-//! yields for the token layer (docs/arbitration-token-semantics.md,
-//! section 2). The walk reuses the phase-2 discrimination for the
+//! yields for the token layer. The walk reuses the phase-2 discrimination for the
 //! code-position gate of string literals.
 
 use std::collections::HashSet;

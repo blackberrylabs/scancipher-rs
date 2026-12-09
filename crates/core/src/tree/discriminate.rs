@@ -1,5 +1,4 @@
-//! Discrimination analysis (a) of the tree pass
-//! (docs/arbitration-syntax-tree.md, sections 5a and 6): classify
+//! Discrimination analysis (a) of the tree pass: classify
 //! the matched byte span of a regex finding as code, string or
 //! comment using the parse tree, so a rule that opts in through
 //! `[rule.tree]` can drop its findings in prose - the algorithm
@@ -97,7 +96,7 @@ pub struct Discrimination {
     getters: Vec<Getter>,
     /// Every getter fact, including the returns without a string
     /// literal - the sink-provenance layer's id/iv getter facts read
-    /// them (docs/arbitration-sink-provenance.md). Collected and kept
+    /// them. Collected and kept
     /// only under the `sink` feature: the default build keeps
     /// nothing it does not read.
     #[cfg(feature = "sink")]

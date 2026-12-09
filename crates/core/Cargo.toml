@@ -15,13 +15,11 @@ categories = ["cryptography", "development-tools", "security"]
 default = ["network", "tree", "sink"]
 # Network and TLS stack (phase 4). Code scanning does not need it.
 network = ["dep:rustls", "dep:x509-parser", "dep:webpki-roots"]
-# Syntax-tree confirmation and the algorithm-token semantic layer
-# (docs/arbitration-syntax-tree.md, docs/arbitration-token-semantics.md):
+# Syntax-tree confirmation and the algorithm-token semantic layer:
 # twelve grammars behind one tree-sitter core, parsing only
 # prefiltered candidate files, plus the token layer that reads the
 # same parse. Off, the engine is the regex-only line engine.
-# Sink-driven detection: parameter role x value provenance
-# (docs/arbitration-sink-provenance.md), renamed from `sink-proto`
+# Sink-driven detection: parameter role x value provenance, renamed from `sink-proto`
 # after the 2026-12-07 review fixes. Default since 2026-12-08 (owner
 # decision, after three independent reviews): the layer rides the
 # tree pass and reuses the token walk (about +3% scan time).

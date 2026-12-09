@@ -93,8 +93,7 @@ impl VariantSpec {
     }
 }
 
-/// Optional syntax-tree block of a rule
-/// (docs/arbitration-syntax-tree.md, section 5): `analysis` names
+/// Optional syntax-tree block of a rule: `analysis` names
 /// the tree analysis the rule participates in, `suppress_in` lists
 /// the node contexts a finding is suppressed in (the phase 2
 /// discrimination behavior, available to every rule that carries a
@@ -594,7 +593,7 @@ pub const KNOWN_TREE_ANALYSES: &[&str] = &[
 
 /// Analyses that confirm or add findings on their own and therefore
 /// need the query on every prefiltered candidate file, findings or
-/// not (docs/arbitration-syntax-tree.md, sections 5b and 5c).
+/// not.
 pub const ACTIVE_TREE_ANALYSES: &[&str] = &[
     "import_alias",
     "initializer",
@@ -624,8 +623,7 @@ pub const CONFIRMING_TREE_ANALYSES: &[&str] = &[
 /// runs them only through [`Engine::scan_line_synthetic`].
 pub const SYNTHETIC_TREE_ANALYSES: &[&str] = &["getter", "secret_binding"];
 
-/// Node contexts the tree classifies a finding into
-/// (docs/arbitration-syntax-tree.md, section 5a); the only values
+/// Node contexts the tree classifies a finding into; the only values
 /// `suppress_in` accepts.
 pub const KNOWN_TREE_CONTEXTS: &[&str] = &["string", "comment", "code"];
 
@@ -1475,7 +1473,7 @@ impl Engine {
     /// reads more than the line (the parser's gate), and whether any
     /// token-layer spelling is present (the token gate). The bucket automaton
     /// carries both literal sets, so a file is read once whatever
-    /// asks for it (docs/arbitration-token-semantics.md).
+    /// asks for it.
     #[cfg(feature = "tree")]
     pub fn gates(&self, language: &str, text: &str) -> (bool, bool, bool) {
         let filter = self.filter_for(language);
@@ -1545,8 +1543,7 @@ impl Engine {
     /// query on every prefiltered candidate file of the bucket,
     /// findings or not, because an aliased call, a multi-line
     /// initializer, a wrapper call site or an IV-getter produces a
-    /// finding on a line the regex never matched
-    /// (docs/arbitration-syntax-tree.md, section 5). The synthetic
+    /// finding on a line the regex never matched. The synthetic
     /// rules live outside the buckets and are read here directly.
     pub fn has_tree_analyses(&self, language: &str) -> bool {
         let active = |compiled: &Arc<CompiledRule>| {

@@ -48,7 +48,7 @@ cwe = "CWE-328"
 migration = "ML-DSA-65"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -84,7 +84,7 @@ cwe = "CWE-328"
 migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -136,7 +136,7 @@ cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -194,7 +194,7 @@ migration = "ML-DSA-65"
 
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the widened alternatives (Ed25519-named classes, the libsodium
 # crypto_sign family) also appear in prose, so a finding inside a
 # comment or a log string is suppressed; real code stays one.
@@ -215,7 +215,7 @@ cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -325,7 +325,7 @@ cwe = "CWE-328"
 migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a): the
+# Phase 2 discrimination: the
 # widened raw-key constructor alternative names algorithm constants
 # that also appear in prose, so a finding inside a comment or a log
 # string is suppressed; real code stays a finding.
@@ -659,7 +659,7 @@ migration = "ML-DSA-65"
 
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a): the
+# Phase 2 discrimination: the
 # algorithm name reaches the engine as a string argument, which also
 # happens in prose; a finding inside a comment or a log string is
 # suppressed, the crypto-API argument of the real call stays one.
@@ -858,7 +858,7 @@ cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
 
 [rule.tree]
-# Positional size fact (docs/arbitration-syntax-tree.md, section 5):
+# Positional size fact:
 # the regex names the call, and the finding exists only when the
 # tree confirms argument 4 holds a quantum-era size. Without the
 # tree (feature off, parse failure) the candidate is dropped, so
@@ -889,8 +889,7 @@ cwe = "CWE-328"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
 
 [rule.tree]
-# Receiver size propagation
-# (docs/arbitration-syntax-tree.md, section 5b): the candidate is a
+# Receiver size propagation: the candidate is a
 # size-setter call on a receiver; the tree confirms it only when the
 # receiver's declaration initializer is one of the rule's algorithm
 # factories and the size argument falls in the rule's range. The
@@ -985,8 +984,7 @@ cwe = "CWE-328"
 migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (key exchange)"
 
 [rule.tree]
-# Receiver factory propagation
-# (docs/arbitration-syntax-tree.md, section 5b): the candidate is a
+# Receiver factory propagation: the candidate is a
 # call on a receiver whose RSA-ness the line alone cannot prove; the
 # tree confirms it only when the receiver's declaration initializer
 # is one of the rule's factory calls - a private key loaded from

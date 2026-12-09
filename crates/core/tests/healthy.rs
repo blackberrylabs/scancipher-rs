@@ -10,7 +10,7 @@ use scancipher_core::scan::{ScanOptions, scan_repo};
 /// findings over 2,906 files (see corpus/healthy/ORIGINS.md); the
 /// library-family widening of the rules (2026-12.3 and 2026-12.4)
 /// grew the measured count to 84, and the token-semantic union
-/// (rules 2026-12.10, docs/arbitration-token-semantics.md) adds 35
+/// (rules 2026-12.10) adds 35
 /// true detections - django's MD5/SHA-1/SHA-224 hasher, checksum
 /// and database-function machinery and five fixed-seed PRNGs,
 /// each verdicted in ORIGINS.md - for 119 at the union. The guard

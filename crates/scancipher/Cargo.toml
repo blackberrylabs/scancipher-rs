@@ -9,8 +9,7 @@ repository.workspace = true
 readme = "../../README.md"
 # Not published: a re-export of the engine with no content of its own,
 # it exists so that `scancipher::` resolves inside the workspace. The
-# release publishes `scancipher-core` and `scancipher-rs` only
-# (docs/release.md).
+# release publishes `scancipher-core` and `scancipher-rs` only.
 publish = false
 
 [dependencies]

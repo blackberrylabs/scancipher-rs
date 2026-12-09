@@ -181,7 +181,7 @@ cwe = "CWE-327"
 referential = "NIST"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a): the
+# Phase 2 discrimination: the
 # widened `\brc4\w*\s*\(` alternative also names hand-rolled and
 # wrapper functions, so a finding inside a comment or a prose string
 # is suppressed; real code stays a finding.
@@ -208,8 +208,7 @@ cwe = "CWE-327"
 referential = "NIST"
 
 [rule.tree]
-# Import-alias resolution and prose suppression
-# (docs/arbitration-syntax-tree.md, 5a and 5c): an aliased binding
+# Import-alias resolution and prose suppression: an aliased binding
 # (`import { createDecipheriv as dec } from "crypto"`) reaches the
 # call through the import table, and a mention of the constructor in
 # a comment or a log string stays silent.
@@ -232,7 +231,7 @@ cwe = "CWE-327"
 referential = "NIST"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a): the
+# Phase 2 discrimination: the
 # widened ARCFOUR standard name also appears in prose, so a finding
 # inside a comment or a log string is suppressed; the crypto-API
 # argument of the real call stays a finding.
@@ -301,8 +300,7 @@ cwe = "CWE-327"
 referential = "NIST"
 
 [rule.tree]
-# Multi-line literal initializers (docs/arbitration-syntax-tree.md,
-# 5d): a constant whose SHA-1-named declaration and pin value sit on
+# Multi-line literal initializers: a constant whose SHA-1-named declaration and pin value sit on
 # separate lines is flattened to its declaration line and scanned
 # with this same pattern, so the finding anchors where the constant
 # is declared. The suppress_in list keeps prose mentions silent.

@@ -1,6 +1,6 @@
 # Blind evaluation corpus 4: expectations and clean lines.
 # Lines are 1-based and relative to corpus/blind4.
-# Anchoring convention (docs/arbitration-anchoring.md): label the line
+# Anchoring convention: label the line
 # where the weakness is INTRODUCED (the seed literal, the constant IV or
 # key construction, the zero allocation, the weak constructor); label
 # the use line only if the weakness is visible on it alone.

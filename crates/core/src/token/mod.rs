@@ -1,5 +1,4 @@
-//! Algorithm-token semantic layer
-//! (docs/arbitration-token-semantics.md): the union engine's second
+//! Algorithm-token semantic layer: the union engine's second
 //! detection basis, behind the `tree` feature, on by default. With
 //! `--no-default-features` the layer does not exist and the engine
 //! keeps today's regex-only behavior exactly.

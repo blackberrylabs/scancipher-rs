@@ -1,6 +1,5 @@
 //! Value provenance: what a value is born from, read from the syntax
-//! tree within one file (docs/arbitration-sink-provenance.md,
-//! section 3 of the design). One level of in-file resolution, the
+//! tree within one file. One level of in-file resolution, the
 //! same depth the existing propagation analyses use: a bare
 //! identifier resolves to its declaration's right side, a map
 //! element to the literal it selects, a slice to the key-named value

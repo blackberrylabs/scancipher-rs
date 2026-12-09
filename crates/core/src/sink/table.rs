@@ -1,6 +1,5 @@
 //! The sink API signature table, loaded from
-//! `crates/core/data/api_roles.toml`
-//! (docs/arbitration-sink-provenance.md): per ecosystem, the crypto
+//! `crates/core/data/api_roles.toml`: per ecosystem, the crypto
 //! calls whose parameters carry a cryptographic role, the non-crypto
 //! PRNG markers, the name roles, the secret name families, the
 //! signature-name spellings resolved through the algorithm reference,

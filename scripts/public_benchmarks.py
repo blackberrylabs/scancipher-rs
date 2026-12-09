@@ -5,8 +5,7 @@ Runs the release binary over the benchmarks fetched by
 scripts/fetch-public-benchmarks.sh (CamBench_Cap, CryptoAPI-Bench,
 the cryptographic CWE directories of the Juliet Test Suite for Java
 and for C/C++) and computes recall and precision against each
-benchmark's own labels, mapped to the scanner's detection categories
-(docs/SPEC.md section 6.1). The numbers are a baseline measurement,
+benchmark's own labels, mapped to the scanner's detection categories. The numbers are a baseline measurement,
 not a tuning signal: nothing here modifies the rules.
 
 Measurement granularity follows each benchmark's own ground truth:
@@ -58,7 +57,7 @@ import subprocess
 import sys
 from collections import defaultdict
 
-# Scanner categories (docs/SPEC.md 6.1): broken-algorithm,
+# Scanner categories: broken-algorithm,
 # deprecated-algorithm, short-key, weak-mode, weak-iv,
 # insecure-randomness, quantum-risk, pqc-detected, hardcoded-secret,
 # versioned-material.

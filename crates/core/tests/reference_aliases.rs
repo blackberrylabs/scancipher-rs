@@ -234,7 +234,7 @@ fn reference_alias_corpus_union_invariants() {
     );
     // The original alias surface keeps its catches: the 584 expect
     // lines of the non-ok rows measured 516 catches at the corpus's
-    // adoption (docs/arbitration-token-semantics.md, section 9);
+    // adoption;
     // the relabeled ok-row compounds and curves only add to it.
     assert!(
         c.matched_total >= 516,

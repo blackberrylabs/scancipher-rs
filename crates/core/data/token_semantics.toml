@@ -1,4 +1,4 @@
-# Token-layer engine data (docs/arbitration-token-semantics.md).
+# Token-layer engine data.
 #
 # Engine configuration, never an algorithm row: the canonical names
 # and spellings live in crates/core/data/algorithms.toml, the sourced
@@ -27,8 +27,9 @@
 #   the bare word is a hump of bcrypt and crypt-and-tag shapes more
 #   often than the Unix password hash; the composed form (`des
 #   crypt`) stays active.
-# - `guard_tokens` (F2) and `path_words` (F1): see
-#   docs/arbitration-token-semantics.md section 4.
+# - `guard_tokens` (F2) and `path_words` (F1): an identifier holding a
+#   guard verb checks the algorithm rather than using it, and a
+#   compound holding a path word names a location.
 # - `[signal."CANONICAL"]`: the crypto-context lists of the row's
 #   ambiguous spellings and the stricter list a string literal
 #   needs (F1), plus `local_only` spellings whose file-level signal
@@ -42,8 +43,7 @@
 
 version = "1"
 
-# - `guard_tokens` (F2) and `path_words` (F1): see
-#   docs/arbitration-token-semantics.md section 4. Root keys: a
+# - `guard_tokens` (F2) and `path_words` (F1). Root keys: a
 #   TOML key after a table header belongs to that table.
 guard_tokens = ["check", "verify", "validate", "test", "assert", "ensure"]
 path_words = ["url", "uri", "href", "link", "path"]

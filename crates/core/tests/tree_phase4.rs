@@ -1,5 +1,4 @@
-//! Phase 4 of the syntax-tree track
-//! (docs/arbitration-syntax-tree.md, section 6): the performance
+//! Phase 4 of the syntax-tree track: the performance
 //! freeze and the duplicate collapse.
 //!
 //! The freeze: on a generated mixed tree of files across the ten

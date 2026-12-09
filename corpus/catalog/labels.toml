@@ -1,7 +1,7 @@
 # Catalog corpus labels: one expect per (file, line, category), one
 # clean per line that must carry no finding at all. Same shape as the
 # blind corpora labels.
-# Anchoring convention (docs/arbitration-anchoring.md): label the line
+# Anchoring convention: label the line
 # where the weakness is INTRODUCED (the seed literal, the constant IV or
 # key construction, the zero allocation, the weak constructor); label
 # the use line only if the weakness is visible on it alone.

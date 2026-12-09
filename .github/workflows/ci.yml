@@ -110,8 +110,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build the release binary
         # Default features, which is what ships: the `tree` feature is
-        # on (docs/arbitration-syntax-tree.md, phase 4), so this guard
-        # measures the syntax-tree pass, not the regex-only engine.
+        # on, so this guard measures the syntax-tree pass, not the regex-only engine.
         # The pass parses only the files the prefilter keeps (about
         # one percent of this corpus, pinned by a test), which is
         # what keeps the 60 s floor below reachable.

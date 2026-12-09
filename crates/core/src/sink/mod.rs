@@ -1,5 +1,4 @@
-//! Sink-driven detection: parameter role x value provenance
-//! (docs/arbitration-sink-provenance.md), behind the `sink`
+//! Sink-driven detection: parameter role x value provenance, behind the `sink`
 //! feature, on by default. The API signature table
 //! (`crates/core/data/api_roles.toml`) assigns a cryptographic role
 //! to the parameters and receivers of the main crypto APIs of the

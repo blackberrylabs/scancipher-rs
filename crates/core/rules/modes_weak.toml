@@ -121,8 +121,7 @@ cwe = "CWE-329"
 referential = "NIST"
 
 [rule.tree]
-# Multi-line literal initializers (docs/arbitration-syntax-tree.md,
-# 5d): the tree pass synthesizes the single-line form of a
+# Multi-line literal initializers: the tree pass synthesizes the single-line form of a
 # multi-line array or brace initializer bound to the declarator and
 # runs the rule's pattern over it, so the finding anchors on the
 # declaration line. The suppress_in list keeps prose mentions
@@ -201,7 +200,7 @@ cwe = "CWE-329"
 referential = "NIST"
 
 [rule.tree]
-# Getter propagation (docs/arbitration-syntax-tree.md, section 5b):
+# Getter propagation:
 # a synthetic-only rule. The tree pass synthesizes the
 # `<function name> = <returned expression>` form of every function
 # whose return expression holds a string literal, and runs this
@@ -225,7 +224,7 @@ cwe = "CWE-329"
 referential = "NIST"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a): the
+# Phase 2 discrimination: the
 # value is an identifier whose name can appear in prose (a log line
 # or a comment describing the assignment), so a finding inside a
 # comment or a prose string is suppressed; the setter of real code

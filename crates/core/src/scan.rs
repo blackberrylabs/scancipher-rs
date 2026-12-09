@@ -470,8 +470,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
     let mut occurrences: HashMap<(String, [u8; 32]), u32> = HashMap::new();
     // Whole-file gates: the rule prefilter, and with the tree
     // feature the token table's own literal gate - the union keeps
-    // any file either detection basis can reach
-    // (docs/arbitration-token-semantics.md, section 2). The token
+    // any file either detection basis can reach. The token
     // layer only runs on buckets with a grammar, so a config or
     // material file stays under the rule prefilter alone.
     #[cfg(feature = "tree")]
@@ -552,8 +551,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             matched.push((index, line_match));
         }
     }
-    // Tree pass (docs/arbitration-syntax-tree.md, sections 5 and
-    // 6): only files a gate kept reach the parser - the tree
+    // Tree pass: only files a gate kept reach the parser - the tree
     // confirms, enriches or suppresses what the regex already
     // found, and the token layer reads the same parse, so a file
     // is parsed once whatever asked for it. The discrimination
@@ -606,7 +604,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             |line| engine.scan_line_resolved(language, line),
             |line, analysis| engine.scan_line_synthetic(language, line, analysis),
         );
-        // The token layer (docs/arbitration-token-semantics.md):
+        // The token layer:
         // the union's second detection basis, over the same parse
         // and the same discrimination. A token finding that lands
         // on a line an engine item of the same category already
@@ -640,8 +638,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
                 line_match.rule.rule.category != "weak-iv"
                     || !fills.overwrites_on_line(*index, &line_match.excerpt)
             });
-            // A value is reported where it is introduced, once
-            // (docs/arbitration-anchoring.md): a call that only seeds
+            // A value is reported where it is introduced, once: a call that only seeds
             // from a named value, or draws from a generator object
             // built on another line, gives its item up when nothing
             // else on the line speaks of randomness.
@@ -698,8 +695,7 @@ fn scan_file(root: &Path, path: &Path, engine: &Engine, config: &ScanConfig) -> 
             findings.retain(|finding| {
                 !engine_slots.contains(&(finding.line, finding.category.as_str()))
             });
-            // The sink-provenance layer
-            // (docs/arbitration-sink-provenance.md): parameter role
+            // The sink-provenance layer: parameter role
             // x value provenance over the same parse, the same walk
             // shape and the same discrimination. A sink finding that
             // lands on a line an engine item OR a token item of the

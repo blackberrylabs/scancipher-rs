@@ -1,5 +1,4 @@
-;; Context query of the tree pass
-;; (docs/arbitration-syntax-tree.md, sections 5a and 6). Phase 2
+;; Context query of the tree pass. Phase 2
 ;; adds the discrimination captures: the string and comment nodes a
 ;; finding is classified into, the argument lists of calls whose
 ;; names mark them as logging, printing or formatting (their
@@ -52,8 +51,7 @@
   function: (attribute object: (identifier) @receiver))
 (expression_statement (assignment left: (identifier) @decl.name right: (_))) @decl
 
-;; --- Phase 3 (docs/arbitration-syntax-tree.md, sections 5c, 5d
-;; and the positional facts). The import-alias table (imp.alias with
+;; --- Phase 3. The import-alias table (imp.alias with
 ;; its target: the path itself, or the module and the original name
 ;; of a from-import), the plain calls with their argument lists
 ;; (call.name with call.args.node, the positional facts' data) and
@@ -69,7 +67,7 @@
 (expression_statement (assignment left: (identifier) @init.name right: (tuple) @init.value))
 (expression_statement (assignment left: (identifier) @init.name right: (string) @init.value))
 
-;; --- Phase 3b (docs/arbitration-syntax-tree.md, section 5b):
+;; --- Phase 3b:
 ;; intra-file constant and variable propagation. The assignments
 ;; whose initializer is a call (prop.decl.*), the receiver calls
 ;; with their arguments (prop.call.*), the integer and string

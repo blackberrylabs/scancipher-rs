@@ -1,5 +1,5 @@
 //! Phase 1 plumbing and phase 2 discrimination of the syntax-tree
-//! pass (docs/arbitration-syntax-tree.md, section 6): the
+//! pass: the
 //! candidates-only gate, the internal parsed-file count, the
 //! fallbacks, and the suppression decisions of the discrimination
 //! analysis on real scans. The recall corpora pin the aggregate

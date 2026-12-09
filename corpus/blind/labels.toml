@@ -1,7 +1,7 @@
 # Labels for the blind evaluation corpus. Lines point at the
 # line where the algorithm is named or selected; clean lines
 # must never be flagged.
-# Anchoring convention (docs/arbitration-anchoring.md): label the line
+# Anchoring convention: label the line
 # where the weakness is INTRODUCED (the seed literal, the constant IV or
 # key construction, the zero allocation, the weak constructor); label
 # the use line only if the weakness is visible on it alone.

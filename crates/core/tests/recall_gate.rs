@@ -92,7 +92,7 @@ fn hold(bounds: &[(&str, usize, usize)]) {
 }
 
 // The bounds follow the labels relabeled on 2026-12-08 to the line
-// that introduces a weakness (docs/arbitration-anchoring.md). Without
+// that introduces a weakness. Without
 // `sink`, blind4 went from 301 to 302: the token layer now reads the
 // named seed of `py/etl_signer.py` on its constant. With it, the four
 // relabeled blind4 seeds are found on their new lines, so 340 stays.

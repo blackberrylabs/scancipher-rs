@@ -3,8 +3,7 @@
 # positional argument, each named argument, the receiver where it
 # matters, the documented SIGNATURE of the call (the per-row
 # argument-index test checks the role positions against it), and a
-# cited documentation source per row.
-# (docs/arbitration-sink-provenance.md). Data only: the engine reads
+# cited documentation source per row. Data only: the engine reads
 # it at load; nothing here is corpus-specific. Sources were fetched
 # with plain GET requests on 2026-12-07 (see [sources]); the rows
 # cite them by key, the way algorithms.toml does.

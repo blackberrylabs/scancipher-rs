@@ -1,5 +1,5 @@
 //! Phase 3, second half: the propagation analyses of section 5b
-//! (docs/arbitration-syntax-tree.md) measured on NEW code samples
+//! measured on NEW code samples
 //! written for these tests - never a corpus file, an identifier or
 //! a line number of one, so the rules are exercised on the general
 //! construct, not on the blind2 artifacts they were tuned against.

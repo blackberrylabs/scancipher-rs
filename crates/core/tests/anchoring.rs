@@ -1,4 +1,4 @@
-//! Where a value finding sits (docs/arbitration-anchoring.md): on the
+//! Where a value finding sits: on the
 //! line that introduces the value, through `scan_repo`.
 
 #![cfg(feature = "tree")]

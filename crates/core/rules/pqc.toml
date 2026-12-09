@@ -40,7 +40,7 @@ replacement = "ML-KEM"
 referential = "NIST"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -62,7 +62,7 @@ replacement = "ML-DSA"
 referential = "NIST"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -84,7 +84,7 @@ replacement = "SLH-DSA"
 referential = "NIST"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -106,7 +106,7 @@ replacement = "ML-KEM"
 referential = "NIST"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -128,7 +128,7 @@ replacement = "ML-DSA"
 referential = "NIST"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -150,7 +150,7 @@ replacement = "SLH-DSA"
 referential = "NIST"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -172,7 +172,7 @@ replacement = "FN-DSA (when published)"
 referential = "NIST"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code
@@ -193,7 +193,7 @@ recommendation = "liboqs is a research library, not a certified implementation. 
 replacement = "FIPS 203/204/205 implementations"
 
 [rule.tree]
-# Phase 2 discrimination (docs/arbitration-syntax-tree.md, 5a):
+# Phase 2 discrimination:
 # the match is an algorithm name that legitimately appears in prose
 # (a log line, a comment), so a finding inside a comment or a
 # prose string is suppressed; a crypto-API argument and real code

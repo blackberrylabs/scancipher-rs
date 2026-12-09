@@ -1,5 +1,5 @@
 //! Parser registry: the twelve grammar crates of the arbitration
-//! (docs/arbitration-syntax-tree.md, section 2) behind one
+//! behind one
 //! tree-sitter core. Ten language buckets need twelve grammars:
 //! js and ts are two grammars, c and cpp are two, resolved by
 //! file extension. Languages are created from the pinned crates'

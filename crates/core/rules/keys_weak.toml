@@ -29,8 +29,7 @@ condition = "CNSA 2.0 compliance"
 cost = "larger signatures"
 
 [rule.tree]
-# Wrapper parameter propagation
-# (docs/arbitration-syntax-tree.md, section 5b): the tree pass
+# Wrapper parameter propagation: the tree pass
 # reifies the generator call of a wrapper function with the integer
 # literal its caller passes for the parameter that reaches the
 # call's keyword size argument, and runs this rule's pattern over
@@ -253,7 +252,7 @@ referential = "NIST"
 migration = "ML-KEM hybrid X25519MLKEM768"
 
 [rule.tree]
-# Positional size fact (docs/arbitration-syntax-tree.md, section 5):
+# Positional size fact:
 # the regex names the call, and the finding exists only when the
 # tree confirms argument 1 is an undersized prime. Without the tree
 # (feature off, parse failure) the candidate is dropped, so the
@@ -285,8 +284,7 @@ referential = "NIST"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
 
 [rule.tree]
-# Receiver size propagation
-# (docs/arbitration-syntax-tree.md, section 5b): the candidate is
+# Receiver size propagation: the candidate is
 # a size-setter call on a receiver; the tree confirms it only when
 # the receiver's declaration initializer is one of the rule's
 # algorithm factories - a call whose argument names the algorithm -
@@ -386,8 +384,7 @@ referential = "NIST"
 migration = "ML-KEM hybrid X25519MLKEM768 (key exchange) or ML-DSA-65 (signatures)"
 
 [rule.tree]
-# Positional size fact, as a range (docs/arbitration-syntax-tree.md,
-# section 5): any size below 2048 at argument 4 confirms the
+# Positional size fact, as a range: any size below 2048 at argument 4 confirms the
 # short-key candidate, whatever its exact value.
 analysis = "positional_size"
 suppress_in = ["string", "comment"]
@@ -441,8 +438,7 @@ referential = "NIST"
 migration = "ML-DSA-65 (signatures) or ML-KEM hybrid X25519MLKEM768 (exchange)"
 
 [rule.tree]
-# Receiver size propagation, the elliptic curve variant
-# (docs/arbitration-syntax-tree.md, section 5b): the same setter
+# Receiver size propagation, the elliptic curve variant: the same setter
 # fact as SHORTKEY-JCA-RECEIVER read against the curve threshold -
 # an EC curve below 224 bits is breakable today, while the RSA
 # sizes 256 to 2048 are normal EC strengths and stay silent.

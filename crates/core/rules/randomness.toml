@@ -23,7 +23,7 @@ referential = "NIST"
 prose_evidence = true
 
 [rule.tree]
-# Import-alias resolution (docs/arbitration-syntax-tree.md, 5c):
+# Import-alias resolution:
 # `import random as rnd` binds the module through the import, which
 # a line engine cannot see. The tree pass rewrites an aliased call
 # to its fully qualified form and runs the resolved pattern - the
@@ -61,7 +61,7 @@ cwe = "CWE-338"
 referential = "NIST"
 
 [rule.tree]
-# Import-alias resolution (docs/arbitration-syntax-tree.md, 5c):
+# Import-alias resolution:
 # Kotlin binds `import java.util.Random as JRandom` through the
 # alias; the resolved pattern names the fully qualified class, so
 # the rewrite `JRandom(..)` -> `java.util.Random(..)` fires and a
@@ -84,7 +84,7 @@ cwe = "CWE-338"
 referential = "NIST"
 
 [rule.tree]
-# Range confirmation (docs/arbitration-syntax-tree.md, section 5):
+# Range confirmation:
 # `.random()` is a candidate the line engine cannot type - it also
 # names List.random() - so the candidate is a finding only when the
 # tree confirms the call draws from a range expression
@@ -114,7 +114,7 @@ cwe = "CWE-338"
 referential = "NIST"
 
 [rule.tree]
-# Import-alias resolution (docs/arbitration-syntax-tree.md, 5c):
+# Import-alias resolution:
 # the tree pass rewrites `mrand.Intn(..)` to its fully qualified
 # `math/rand.Intn(..)` form and runs the resolved pattern - which
 # names the package, so a crypto/rand binding never satisfies it -

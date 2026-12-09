@@ -1,7 +1,6 @@
 //! The findings of one parsed file: the algorithm tokens (part 1)
-//! and the three semantic facts - PRNG seeding, key size, IV binding
-//! (docs/arbitration-token-semantics.md, section 2) - with the
-//! precision controls of the arbitration's section 4 folded in as
+//! and the three semantic facts - PRNG seeding, key size, IV binding -
+//! with the precision controls of the arbitration's section 4 folded in as
 //! data: F1 (string-position gating), F2 (guard functions), F3
 //! (receiver-use duplicates). The findings deduplicate to one per
 //! line per canonical algorithm and one per line per fact rule; a
@@ -439,8 +438,7 @@ pub(crate) fn analyze(
     // a mode-named cipher call).
     // The finding sits where the value is introduced: the
     // declaration when the IV is a name bound in this file, the call
-    // or the assignment when the value is written there
-    // (docs/arbitration-anchoring.md).
+    // or the assignment when the value is written there.
     let mut iv_lines: Vec<(usize, Range<usize>, Option<usize>)> = Vec::new();
     let mut anchor = |expr: Option<&str>, site: &Range<usize>| {
         let span = expr

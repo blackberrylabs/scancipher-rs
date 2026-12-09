@@ -1,6 +1,5 @@
 //! The sink-provenance findings of one parsed file: the API
-//! signature rows assign a role to each argument of a call
-//! (docs/arbitration-sink-provenance.md), the name roles and secret
+//! signature rows assign a role to each argument of a call, the name roles and secret
 //! families assign one to a declaration or getter, the provenance
 //! classifier says what the value is born from, and the fact table
 //! maps `role x provenance` to a category. The findings reuse the

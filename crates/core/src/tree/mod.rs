@@ -1,5 +1,4 @@
-//! Syntax-tree pass over prefiltered candidate files
-//! (docs/arbitration-syntax-tree.md, sections 1, 5 and 6).
+//! Syntax-tree pass over prefiltered candidate files.
 //!
 //! The tree confirms, enriches or suppresses what the regex
 //! prefilter already found; it never goes looking on its own, so it
@@ -101,7 +100,7 @@ pub fn grammar_for(bucket: &str, extension: Option<&str>) -> Option<Grammar> {
 }
 
 /// The tree pass with the parse kept: the token layer
-/// (docs/arbitration-token-semantics.md) reuses the same tree and
+/// reuses the same tree and
 /// the same discrimination for its own walk, so a file is parsed
 /// once per scan whatever asks for it. The parse count is taken
 /// here, once.
@@ -217,8 +216,7 @@ fn line_starts(text: &str) -> Vec<usize> {
     starts
 }
 
-/// Compose the tree pass over the arbitrated matches of one file
-/// (docs/arbitration-syntax-tree.md, section 5): confirm the
+/// Compose the tree pass over the arbitrated matches of one file: confirm the
 /// candidates of the confirming analyses (`positional_size`,
 /// `range_draw`), add the findings the regex could not see - an
 /// aliased call resolved to its package, a multi-line literal
@@ -451,8 +449,7 @@ struct Reported<'a> {
     categories: Vec<(usize, &'a str)>,
 }
 
-/// The alias-resolved additions (docs/arbitration-syntax-tree.md,
-/// 5c): each line holding an aliased call is rewritten to the fully
+/// The alias-resolved additions: each line holding an aliased call is rewritten to the fully
 /// qualified form and scanned with the `import_alias` rules'
 /// resolved patterns; a rule that already matched the original line
 /// keeps its own finding, a resolved match whose line and category a
@@ -617,8 +614,7 @@ fn call_argument_additions<'a>(
     out
 }
 
-/// The multi-line initializer additions
-/// (docs/arbitration-syntax-tree.md, 5d): the declaration is
+/// The multi-line initializer additions: the declaration is
 /// flattened to `name = <initializer>` and scanned with the
 /// `initializer` rules' own patterns, which keeps every constant
 /// check of the pattern - name shape, literal shape - over the
@@ -920,7 +916,7 @@ fn decoded_byte_array(value: &str) -> Option<(String, u32, bool)> {
     None
 }
 
-/// The getter additions (docs/arbitration-syntax-tree.md, 5b): a
+/// The getter additions: a
 /// function whose body returns an expression holding a string
 /// literal is synthesized as `<name> = <expression>` and scanned
 /// with the getter rules' own patterns - the name shape and the
@@ -997,7 +993,7 @@ fn getter_additions<'a>(
     out
 }
 
-/// The wrapper additions (docs/arbitration-syntax-tree.md, 5b): a
+/// The wrapper additions: a
 /// wrapper function whose parameter reaches a call's keyword
 /// argument is called with an integer literal at that parameter's
 /// position; the call inside the wrapper is reified with the

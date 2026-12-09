@@ -1,5 +1,4 @@
-//! Union-engine measurement harness of the token-semantic track
-//! (docs/arbitration-token-semantics.md). Ignored: it runs on demand
+//! Union-engine measurement harness of the token-semantic track. Ignored: it runs on demand
 //! over a corpus root, taking its configuration from the
 //! environment, and prints the arbitration's tables:
 //!

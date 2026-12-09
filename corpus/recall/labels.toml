@@ -2,7 +2,7 @@
 # `file` is relative to corpus/recall; `line` is 1-based.
 # A finding matches an expect when file, line and category agree.
 # A clean entry names a line that must not be flagged at all.
-# Anchoring convention (docs/arbitration-anchoring.md): label the line
+# Anchoring convention: label the line
 # where the weakness is INTRODUCED (the seed literal, the constant IV or
 # key construction, the zero allocation, the weak constructor); label
 # the use line only if the weakness is visible on it alone.
@@ -4274,8 +4274,7 @@ line = 26
 category = "weak-mode"
 algorithm = "EcbDecryptor::<aes::Aes128>"
 
-# Rules 2026-12.10, token union (docs/arbitration-token-semantics.md
-# section 4): line 19 was labeled clean, but the Dsa::generate call
+# Rules 2026-12.10, token union: line 19 was labeled clean, but the Dsa::generate call
 # is a classical DSA key generation the arbitration verdicted a
 # quantum-risk finding ("the label disagrees with both" engines);
 # the expectation follows the arbitration.

@@ -25,13 +25,13 @@ pub mod tree;
 
 // The algorithm-token semantic layer rides the same `tree`
 // feature: it reads the tree the tree pass parsed, and without the
-// feature neither exists (docs/arbitration-token-semantics.md).
+// feature neither exists.
 #[cfg(feature = "tree")]
 pub mod token;
 
 // The sink-provenance prototype layer rides the same parse and walk
 // behind a non-default feature: without it the engine is identical
-// to main (docs/arbitration-sink-provenance.md).
+// to main.
 #[cfg(feature = "sink")]
 pub mod sink;
 
